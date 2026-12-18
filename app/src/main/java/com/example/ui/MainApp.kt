@@ -75,6 +75,12 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainApp(viewModel: PosViewModel) {
+    val isWelcomeSetupCompleted by viewModel.isWelcomeSetupCompleted.collectAsStateWithLifecycle()
+    if (!isWelcomeSetupCompleted) {
+        WelcomeSetupScreen(viewModel)
+        return
+    }
+
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val backupMode by viewModel.backupMode.collectAsStateWithLifecycle()
     val bcvRate by viewModel.bcvRate.collectAsStateWithLifecycle()

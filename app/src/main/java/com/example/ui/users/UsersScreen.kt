@@ -212,6 +212,7 @@ fun UsersScreen(viewModel: PosViewModel) {
         var selectedRoutes by remember(userToEdit) {
             mutableStateOf(ModulePermissions.resolveAllowedRoutes(userToEdit))
         }
+        var isDeviceAuthorized by remember(userToEdit) { mutableStateOf(userToEdit.isDeviceAuthorized) }
         val lockUsersForSelf = userToEdit.id == currentUser?.id &&
             selectedRole.equals("ADMIN", ignoreCase = true)
         var roleExpanded by remember { mutableStateOf(false) }
@@ -327,6 +328,30 @@ fun UsersScreen(viewModel: PosViewModel) {
                         }
                     }
 
+                    Card(
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isDeviceAuthorized) Color(0xFF0284C7).copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        ),
+                        border = BorderStroke(1.dp, if (isDeviceAuthorized) Color(0xFF0284C7).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Habilitar en este dispositivo", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                Text("Permite que este usuario aparezca en la pantalla de inicio de sesión de este dispositivo.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = isDeviceAuthorized,
+                                onCheckedChange = { isDeviceAuthorized = it }
+                            )
+                        }
+                    }
+
                     UserModulesSelector(
                         selectedRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes,
                         roleForPreset = selectedRole,
@@ -348,7 +373,8 @@ fun UsersScreen(viewModel: PosViewModel) {
                             avatarUrl = finalAvatarUrl,
                             role = selectedRole,
                             canEarnCommission = finalCanEarn,
-                            allowedModules = ModulePermissions.encodeAllowedRoutes(finalRoutes)
+                            allowedModules = ModulePermissions.encodeAllowedRoutes(finalRoutes),
+                            isDeviceAuthorized = isDeviceAuthorized
                         )
                         viewModel.updateUser(updatedUser)
                         showEditDialog = false
@@ -378,7 +404,7 @@ fun UsersScreen(viewModel: PosViewModel) {
     if (showAddDialog) {
         AddUserDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { username, pin, role, avatarUrl, canEarnCommission, selectedRoutes ->
+            onConfirm = { username, pin, role, avatarUrl, canEarnCommission, isDeviceAuthorized, selectedRoutes ->
                 if (username.isNotBlank() && pin.isNotBlank()) {
                     val finalCanEarn = if (role.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
                     viewModel.insertUser(
@@ -388,7 +414,8 @@ fun UsersScreen(viewModel: PosViewModel) {
                             role = role,
                             avatarUrl = avatarUrl.trim(),
                             canEarnCommission = finalCanEarn,
-                            allowedModules = ModulePermissions.encodeAllowedRoutes(selectedRoutes)
+                            allowedModules = ModulePermissions.encodeAllowedRoutes(selectedRoutes),
+                            isDeviceAuthorized = isDeviceAuthorized
                         )
                     )
                     showAddDialog = false
@@ -408,6 +435,7 @@ fun AddUserDialog(
         role: String,
         avatarUrl: String,
         canEarnCommission: Boolean,
+        isDeviceAuthorized: Boolean,
         allowedRoutes: Set<String>
     ) -> Unit
 ) {
@@ -416,6 +444,7 @@ fun AddUserDialog(
     var avatarUrl by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("CASHIER") }
     var canEarnCommission by remember { mutableStateOf(true) }
+    var isDeviceAuthorized by remember { mutableStateOf(false) }
     var selectedRoutes by remember { mutableStateOf(ModulePermissions.defaultRoutesForRole("CASHIER")) }
     var hasCustomizedModules by remember { mutableStateOf(false) }
     var roleExpanded by remember { mutableStateOf(false) }
@@ -539,6 +568,30 @@ fun AddUserDialog(
                     }
                 }
 
+                Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDeviceAuthorized) Color(0xFF0284C7).copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    ),
+                    border = BorderStroke(1.dp, if (isDeviceAuthorized) Color(0xFF0284C7).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Habilitar en este dispositivo", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            Text("Permite que este usuario aparezca en la pantalla de inicio de sesión de este dispositivo.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = isDeviceAuthorized,
+                            onCheckedChange = { isDeviceAuthorized = it }
+                        )
+                    }
+                }
+
                 UserModulesSelector(
                     selectedRoutes = selectedRoutes,
                     roleForPreset = selectedRole,
@@ -553,7 +606,7 @@ fun AddUserDialog(
         confirmButton = {
             val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
             TextButton(
-                onClick = { onConfirm(username, pin, selectedRole, avatarUrl, finalCanEarn, selectedRoutes) },
+                onClick = { onConfirm(username, pin, selectedRole, avatarUrl, finalCanEarn, isDeviceAuthorized, selectedRoutes) },
                 modifier = Modifier.testTag("add_user_save_button")
             ) { Text("Guardar") }
         },

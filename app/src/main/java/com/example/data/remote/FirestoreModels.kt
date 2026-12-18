@@ -1,11 +1,12 @@
 package com.example.data.remote
 
 import androidx.annotation.Keep
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
-import com.google.firebase.Timestamp
+import java.util.Calendar
 
 @Keep
 @IgnoreExtraProperties
@@ -19,9 +20,9 @@ data class FsUserAccount(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "email" to email,
-        "displayName" to displayName,
+        "userId" to uid.take(128),
+        "email" to email.take(200),
+        "displayName" to displayName.take(120),
         "lastActiveAt" to FieldValue.serverTimestamp(),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -47,18 +48,32 @@ data class FsCompanyProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "googleEmail" to googleEmail,
-        "storeName" to storeName,
-        "storeRif" to storeRif,
-        "storePhone" to storePhone,
-        "storeAddress" to storeAddress,
-        "bcvRate" to bcvRate,
+        "userId" to uid.take(128),
+        "googleEmail" to googleEmail.take(200),
+        "storeName" to storeName.take(120),
+        "storeRif" to storeRif.take(40),
+        "storePhone" to storePhone.take(40),
+        "storeAddress" to storeAddress.take(300),
+        "bcvRate" to maxOf(1.0, bcvRate),
         "minProfitMarginEnabled" to minProfitMarginEnabled,
-        "minProfitMarginPercent" to minProfitMarginPercent,
+        "minProfitMarginPercent" to maxOf(0.0, minProfitMarginPercent),
         "cashRegisterCommissionEnabled" to cashRegisterCommissionEnabled,
-        "commissionEnabledRegisters" to commissionEnabledRegisters,
+        "commissionEnabledRegisters" to commissionEnabledRegisters.take(200),
         "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "googleEmail" to googleEmail.take(200),
+        "storeName" to storeName.take(120),
+        "storeRif" to storeRif.take(40),
+        "storePhone" to storePhone.take(40),
+        "storeAddress" to storeAddress.take(300),
+        "bcvRate" to maxOf(1.0, bcvRate),
+        "minProfitMarginEnabled" to minProfitMarginEnabled,
+        "minProfitMarginPercent" to maxOf(0.0, minProfitMarginPercent),
+        "cashRegisterCommissionEnabled" to cashRegisterCommissionEnabled,
+        "commissionEnabledRegisters" to commissionEnabledRegisters.take(200),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -95,31 +110,58 @@ data class FsProduct(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "code" to code,
-        "name" to name,
-        "category" to category,
-        "priceUsd" to priceUsd,
-        "stock" to stock,
-        "costPriceUsd" to costPriceUsd,
-        "invoiceNumber" to invoiceNumber,
+        "userId" to uid.take(128),
+        "code" to code.take(80),
+        "name" to name.trim().ifBlank { "Producto" }.take(200),
+        "category" to category.ifBlank { "General" }.take(80),
+        "priceUsd" to maxOf(0.0, priceUsd),
+        "stock" to maxOf(0.0, stock),
+        "costPriceUsd" to maxOf(0.0, costPriceUsd),
+        "invoiceNumber" to invoiceNumber.take(80),
         "taxExempt" to taxExempt,
         "hasCommission" to hasCommission,
-        "commissionPercentage" to commissionPercentage,
-        "commissionAmountUsd" to commissionAmountUsd,
+        "commissionPercentage" to maxOf(0.0, commissionPercentage),
+        "commissionAmountUsd" to maxOf(0.0, commissionAmountUsd),
         "recipe" to recipe,
         "combo" to combo,
-        "comboItemsJson" to comboItemsJson,
+        "comboItemsJson" to comboItemsJson.take(4000),
         "allowDecimalQuantity" to allowDecimalQuantity,
         "priceModifiable" to priceModifiable,
-        "wholesalePriceUsd" to wholesalePriceUsd,
-        "aisleNumber" to aisleNumber,
-        "aisleQuantity" to aisleQuantity,
-        "depotQuantity" to depotQuantity,
-        "counterQuantity" to counterQuantity,
-        "minStockAlertQuantity" to minStockAlertQuantity,
+        "wholesalePriceUsd" to maxOf(0.0, wholesalePriceUsd),
+        "aisleNumber" to aisleNumber.take(40),
+        "aisleQuantity" to maxOf(0.0, aisleQuantity),
+        "depotQuantity" to maxOf(0.0, depotQuantity),
+        "counterQuantity" to maxOf(0.0, counterQuantity),
+        "minStockAlertQuantity" to maxOf(0.0, minStockAlertQuantity),
         "lowStockAlertEnabled" to lowStockAlertEnabled,
         "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "code" to code.take(80),
+        "name" to name.trim().ifBlank { "Producto" }.take(200),
+        "category" to category.ifBlank { "General" }.take(80),
+        "priceUsd" to maxOf(0.0, priceUsd),
+        "stock" to maxOf(0.0, stock),
+        "costPriceUsd" to maxOf(0.0, costPriceUsd),
+        "invoiceNumber" to invoiceNumber.take(80),
+        "taxExempt" to taxExempt,
+        "hasCommission" to hasCommission,
+        "commissionPercentage" to maxOf(0.0, commissionPercentage),
+        "commissionAmountUsd" to maxOf(0.0, commissionAmountUsd),
+        "recipe" to recipe,
+        "combo" to combo,
+        "comboItemsJson" to comboItemsJson.take(4000),
+        "allowDecimalQuantity" to allowDecimalQuantity,
+        "priceModifiable" to priceModifiable,
+        "wholesalePriceUsd" to maxOf(0.0, wholesalePriceUsd),
+        "aisleNumber" to aisleNumber.take(40),
+        "aisleQuantity" to maxOf(0.0, aisleQuantity),
+        "depotQuantity" to maxOf(0.0, depotQuantity),
+        "counterQuantity" to maxOf(0.0, counterQuantity),
+        "minStockAlertQuantity" to maxOf(0.0, minStockAlertQuantity),
+        "lowStockAlertEnabled" to lowStockAlertEnabled,
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -164,38 +206,38 @@ data class FsSale(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "customerName" to customerName,
-        "customerDocument" to customerDocument,
-        "timestampMs" to timestampMs,
-        "rateBcv" to rateBcv,
-        "totalUsd" to totalUsd,
-        "totalBs" to totalBs,
-        "paymentCashUsd" to paymentCashUsd,
-        "paymentMobileBs" to paymentMobileBs,
-        "paymentCardBs" to paymentCardBs,
-        "paymentCreditUsd" to paymentCreditUsd,
-        "paymentCasheaUsd" to paymentCasheaUsd,
+        "userId" to uid.take(128),
+        "customerName" to customerName.take(160),
+        "customerDocument" to customerDocument.take(60),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "rateBcv" to maxOf(1.0, rateBcv),
+        "totalUsd" to maxOf(0.0, totalUsd),
+        "totalBs" to maxOf(0.0, totalBs),
+        "paymentCashUsd" to maxOf(0.0, paymentCashUsd),
+        "paymentMobileBs" to maxOf(0.0, paymentMobileBs),
+        "paymentCardBs" to maxOf(0.0, paymentCardBs),
+        "paymentCreditUsd" to maxOf(0.0, paymentCreditUsd),
+        "paymentCasheaUsd" to maxOf(0.0, paymentCasheaUsd),
         "creditPaid" to creditPaid,
-        "creditPaidAmountUsd" to creditPaidAmountUsd,
-        "creditDueDate" to creditDueDate,
-        "creditNotes" to creditNotes,
-        "igtfUsd" to igtfUsd,
-        "igtfBs" to igtfBs,
-        "baseTaxableUsd" to baseTaxableUsd,
-        "baseExemptUsd" to baseExemptUsd,
-        "ivaUsd" to ivaUsd,
-        "discountUsd" to discountUsd,
-        "cashierName" to cashierName,
-        "cashRegisterNumber" to cashRegisterNumber,
-        "totalCommissionUsd" to totalCommissionUsd,
-        "retencionIvaUsd" to retencionIvaUsd,
-        "retencionIvaPercentage" to retencionIvaPercentage,
-        "retencionIslrUsd" to retencionIslrUsd,
-        "retencionIslrPercentage" to retencionIslrPercentage,
-        "withholdingVoucherNumber" to withholdingVoucherNumber,
-        "withholdingStatus" to withholdingStatus,
-        "deviceId" to deviceId,
+        "creditPaidAmountUsd" to maxOf(0.0, creditPaidAmountUsd),
+        "creditDueDate" to maxOf(0L, creditDueDate),
+        "creditNotes" to creditNotes.take(500),
+        "igtfUsd" to maxOf(0.0, igtfUsd),
+        "igtfBs" to maxOf(0.0, igtfBs),
+        "baseTaxableUsd" to maxOf(0.0, baseTaxableUsd),
+        "baseExemptUsd" to maxOf(0.0, baseExemptUsd),
+        "ivaUsd" to maxOf(0.0, ivaUsd),
+        "discountUsd" to maxOf(0.0, discountUsd),
+        "cashierName" to cashierName.take(80),
+        "cashRegisterNumber" to cashRegisterNumber.take(40),
+        "totalCommissionUsd" to maxOf(0.0, totalCommissionUsd),
+        "retencionIvaUsd" to maxOf(0.0, retencionIvaUsd),
+        "retencionIvaPercentage" to maxOf(0.0, retencionIvaPercentage),
+        "retencionIslrUsd" to maxOf(0.0, retencionIslrUsd),
+        "retencionIslrPercentage" to maxOf(0.0, retencionIslrPercentage),
+        "withholdingVoucherNumber" to withholdingVoucherNumber.take(80),
+        "withholdingStatus" to withholdingStatus.take(40),
+        "deviceId" to deviceId.take(128),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -217,14 +259,14 @@ data class FsSaleItem(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "saleCloudId" to saleCloudId,
-        "productCloudId" to productCloudId,
-        "productName" to productName,
-        "quantity" to quantity,
-        "priceUsd" to priceUsd,
+        "userId" to uid.take(128),
+        "saleCloudId" to saleCloudId.ifBlank { "sale" }.take(128),
+        "productCloudId" to productCloudId.take(128),
+        "productName" to productName.trim().ifBlank { "Producto" }.take(200),
+        "quantity" to maxOf(0.0, quantity),
+        "priceUsd" to maxOf(0.0, priceUsd),
         "taxExempt" to taxExempt,
-        "commissionUsd" to commissionUsd,
+        "commissionUsd" to maxOf(0.0, commissionUsd),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -247,16 +289,28 @@ data class FsCustomer(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "name" to name,
-        "documentId" to documentId,
-        "address" to address,
-        "phone" to phone,
-        "clientType" to clientType,
+        "userId" to uid.take(128),
+        "name" to name.trim().ifBlank { "Cliente" }.take(160),
+        "documentId" to documentId.take(60),
+        "address" to address.take(300),
+        "phone" to phone.take(40),
+        "clientType" to clientType.take(40),
         "withholdingAgent" to withholdingAgent,
-        "ivaRetentionPercentage" to ivaRetentionPercentage,
-        "islrRetentionPercentage" to islrRetentionPercentage,
+        "ivaRetentionPercentage" to maxOf(0.0, ivaRetentionPercentage),
+        "islrRetentionPercentage" to maxOf(0.0, islrRetentionPercentage),
         "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "name" to name.trim().ifBlank { "Cliente" }.take(160),
+        "documentId" to documentId.take(60),
+        "address" to address.take(300),
+        "phone" to phone.take(40),
+        "clientType" to clientType.take(40),
+        "withholdingAgent" to withholdingAgent,
+        "ivaRetentionPercentage" to maxOf(0.0, ivaRetentionPercentage),
+        "islrRetentionPercentage" to maxOf(0.0, islrRetentionPercentage),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -287,26 +341,29 @@ data class FsQuote(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    private fun normalizedStatus(): String =
+        if (status in listOf("VIGENTE", "ACEPTADO", "FACTURADO", "ANULADO")) status else "VIGENTE"
+
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "quoteNumber" to quoteNumber,
-        "customerName" to customerName,
-        "customerDocument" to customerDocument,
-        "customerPhone" to customerPhone,
-        "timestampMs" to timestampMs,
-        "validityDays" to validityDays,
-        "validUntil" to validUntil,
-        "rateBcv" to rateBcv,
-        "baseTaxableUsd" to baseTaxableUsd,
-        "baseExemptUsd" to baseExemptUsd,
-        "ivaUsd" to ivaUsd,
-        "discountUsd" to discountUsd,
-        "totalUsd" to totalUsd,
-        "totalBs" to totalBs,
-        "notesOrConditions" to notesOrConditions,
-        "status" to status,
-        "cashierName" to cashierName,
-        "cashRegisterNumber" to cashRegisterNumber,
+        "userId" to uid.take(128),
+        "quoteNumber" to quoteNumber.take(40),
+        "customerName" to customerName.take(160),
+        "customerDocument" to customerDocument.take(60),
+        "customerPhone" to customerPhone.take(40),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "validityDays" to validityDays.coerceIn(1, 3650),
+        "validUntil" to maxOf(0L, validUntil),
+        "rateBcv" to maxOf(1.0, rateBcv),
+        "baseTaxableUsd" to maxOf(0.0, baseTaxableUsd),
+        "baseExemptUsd" to maxOf(0.0, baseExemptUsd),
+        "ivaUsd" to maxOf(0.0, ivaUsd),
+        "discountUsd" to maxOf(0.0, discountUsd),
+        "totalUsd" to maxOf(0.0, totalUsd),
+        "totalBs" to maxOf(0.0, totalBs),
+        "notesOrConditions" to notesOrConditions.take(500),
+        "status" to normalizedStatus(),
+        "cashierName" to cashierName.take(80),
+        "cashRegisterNumber" to cashRegisterNumber.take(40),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -327,12 +384,12 @@ data class FsQuoteItem(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "quoteCloudId" to quoteCloudId,
-        "productCloudId" to productCloudId,
-        "productName" to productName,
-        "quantity" to quantity,
-        "priceUsd" to priceUsd,
+        "userId" to uid.take(128),
+        "quoteCloudId" to quoteCloudId.ifBlank { "quote" }.take(128),
+        "productCloudId" to productCloudId.take(128),
+        "productName" to productName.trim().ifBlank { "Producto" }.take(200),
+        "quantity" to maxOf(0.0, quantity),
+        "priceUsd" to maxOf(0.0, priceUsd),
         "taxExempt" to taxExempt,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -360,21 +417,24 @@ data class FsDeliveryNote(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    private fun normalizedStatus(): String =
+        if (status in listOf("ENTREGADO", "FACTURADO", "ANULADO")) status else "ENTREGADO"
+
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "noteNumber" to noteNumber,
-        "customerName" to customerName,
-        "customerDocument" to customerDocument,
-        "recipientName" to recipientName,
-        "reasonOrObservation" to reasonOrObservation,
-        "timestampMs" to timestampMs,
-        "totalEstimatedUsd" to totalEstimatedUsd,
-        "totalEstimatedBs" to totalEstimatedBs,
-        "rateBcv" to rateBcv,
-        "status" to status,
-        "cashierName" to cashierName,
-        "cashRegisterNumber" to cashRegisterNumber,
-        "displayCurrency" to displayCurrency,
+        "userId" to uid.take(128),
+        "noteNumber" to noteNumber.take(40),
+        "customerName" to customerName.take(160),
+        "customerDocument" to customerDocument.take(60),
+        "recipientName" to recipientName.take(160),
+        "reasonOrObservation" to reasonOrObservation.take(400),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "totalEstimatedUsd" to maxOf(0.0, totalEstimatedUsd),
+        "totalEstimatedBs" to maxOf(0.0, totalEstimatedBs),
+        "rateBcv" to maxOf(1.0, rateBcv),
+        "status" to normalizedStatus(),
+        "cashierName" to cashierName.take(80),
+        "cashRegisterNumber" to cashRegisterNumber.take(40),
+        "displayCurrency" to displayCurrency.take(16),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -394,12 +454,12 @@ data class FsDeliveryNoteItem(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "deliveryNoteCloudId" to deliveryNoteCloudId,
-        "productCloudId" to productCloudId,
-        "productName" to productName,
-        "quantity" to quantity,
-        "priceUsd" to priceUsd,
+        "userId" to uid.take(128),
+        "deliveryNoteCloudId" to deliveryNoteCloudId.ifBlank { "dn" }.take(128),
+        "productCloudId" to productCloudId.take(128),
+        "productName" to productName.trim().ifBlank { "Producto" }.take(200),
+        "quantity" to maxOf(0.0, quantity),
+        "priceUsd" to maxOf(0.0, priceUsd),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -423,16 +483,16 @@ data class FsExpense(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "category" to category,
-        "invoiceNumber" to invoiceNumber,
-        "amountUsd" to amountUsd,
-        "amountBs" to amountBs,
-        "bcvRateUsed" to bcvRateUsed,
-        "paymentMethod" to paymentMethod,
-        "description" to description,
-        "timestampMs" to timestampMs,
-        "registeredBy" to registeredBy,
+        "userId" to uid.take(128),
+        "category" to category.take(100),
+        "invoiceNumber" to invoiceNumber.take(80),
+        "amountUsd" to maxOf(0.0, amountUsd),
+        "amountBs" to maxOf(0.0, amountBs),
+        "bcvRateUsed" to maxOf(1.0, bcvRateUsed),
+        "paymentMethod" to paymentMethod.take(60),
+        "description" to description.take(400),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "registeredBy" to registeredBy.take(80),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -451,11 +511,11 @@ data class FsSupplier(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "name" to name,
-        "documentId" to documentId,
-        "phone" to phone,
-        "address" to address,
+        "userId" to uid.take(128),
+        "name" to name.trim().ifBlank { "Proveedor" }.take(160),
+        "documentId" to documentId.take(60),
+        "phone" to phone.take(40),
+        "address" to address.take(300),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -487,24 +547,24 @@ data class FsPurchaseInvoice(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "supplierCloudId" to supplierCloudId,
-        "invoiceNumber" to invoiceNumber,
-        "timestampMs" to timestampMs,
-        "totalAmount" to totalAmount,
-        "description" to description,
+        "userId" to uid.take(128),
+        "supplierCloudId" to supplierCloudId.take(128),
+        "invoiceNumber" to invoiceNumber.take(80),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "totalAmount" to maxOf(0.0, totalAmount),
+        "description" to description.take(400),
         "paid" to paid,
-        "paidTimestamp" to paidTimestamp,
-        "dueDate" to dueDate,
-        "paymentNotes" to paymentNotes,
-        "subtotalUsd" to subtotalUsd,
-        "taxAmountUsd" to taxAmountUsd,
-        "retencionIvaUsd" to retencionIvaUsd,
-        "retencionIvaPercentage" to retencionIvaPercentage,
-        "retencionIslrUsd" to retencionIslrUsd,
-        "retencionIslrPercentage" to retencionIslrPercentage,
-        "withholdingVoucherNumber" to withholdingVoucherNumber,
-        "withholdingStatus" to withholdingStatus,
+        "paidTimestamp" to maxOf(0L, paidTimestamp),
+        "dueDate" to maxOf(0L, dueDate),
+        "paymentNotes" to paymentNotes.take(400),
+        "subtotalUsd" to maxOf(0.0, subtotalUsd),
+        "taxAmountUsd" to maxOf(0.0, taxAmountUsd),
+        "retencionIvaUsd" to maxOf(0.0, retencionIvaUsd),
+        "retencionIvaPercentage" to maxOf(0.0, retencionIvaPercentage),
+        "retencionIslrUsd" to maxOf(0.0, retencionIslrUsd),
+        "retencionIslrPercentage" to maxOf(0.0, retencionIslrPercentage),
+        "withholdingVoucherNumber" to withholdingVoucherNumber.take(80),
+        "withholdingStatus" to withholdingStatus.take(40),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -524,15 +584,28 @@ data class FsPosUser(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    private fun normalizedRole(): String =
+        if (role in listOf("ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO")) role else "CAJERO"
+
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "username" to username,
-        "pin" to pin,
-        "role" to role,
-        "avatarUrl" to avatarUrl,
+        "userId" to uid.take(128),
+        "username" to username.trim().ifBlank { "Usuario" }.take(80),
+        "pin" to pin.ifBlank { "0000" }.take(40),
+        "role" to normalizedRole(),
+        "avatarUrl" to avatarUrl.take(500),
         "earnCommission" to earnCommission,
-        "allowedModules" to allowedModules,
+        "allowedModules" to allowedModules.take(500),
         "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "username" to username.trim().ifBlank { "Usuario" }.take(80),
+        "pin" to pin.ifBlank { "0000" }.take(40),
+        "role" to normalizedRole(),
+        "avatarUrl" to avatarUrl.take(500),
+        "earnCommission" to earnCommission,
+        "allowedModules" to allowedModules.take(500),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -549,9 +622,9 @@ data class FsDevice(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
-        "deviceModel" to deviceModel,
-        "googleEmail" to googleEmail,
+        "userId" to uid.take(128),
+        "deviceModel" to deviceModel.take(120),
+        "googleEmail" to googleEmail.take(200),
         "lastActiveAt" to FieldValue.serverTimestamp(),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -578,17 +651,17 @@ data class FsEncryptedBackup(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
-        "userId" to uid,
+        "userId" to uid.take(128),
         "googleEmail" to googleEmail.take(200),
         "storeName" to storeName.take(120),
         "storeRif" to storeRif.take(40),
         "deviceId" to deviceId.take(128),
         "deviceModel" to deviceModel.take(120),
-        "formatVersion" to formatVersion,
-        "productsCount" to productsCount,
-        "salesCount" to salesCount,
-        "customersCount" to customersCount,
-        "exportedAtMs" to exportedAtMs,
+        "formatVersion" to formatVersion.coerceIn(1, 10),
+        "productsCount" to maxOf(0, productsCount),
+        "salesCount" to maxOf(0, salesCount),
+        "customersCount" to maxOf(0, customersCount),
+        "exportedAtMs" to maxOf(0L, exportedAtMs),
         "encryptedPayload" to encryptedPayload,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
@@ -600,12 +673,186 @@ data class FsEncryptedBackup(
         "storeRif" to storeRif.take(40),
         "deviceId" to deviceId.take(128),
         "deviceModel" to deviceModel.take(120),
-        "formatVersion" to formatVersion,
-        "productsCount" to productsCount,
-        "salesCount" to salesCount,
-        "customersCount" to customersCount,
-        "exportedAtMs" to exportedAtMs,
+        "formatVersion" to formatVersion.coerceIn(1, 10),
+        "productsCount" to maxOf(0, productsCount),
+        "salesCount" to maxOf(0, salesCount),
+        "customersCount" to maxOf(0, customersCount),
+        "exportedAtMs" to maxOf(0L, exportedAtMs),
         "encryptedPayload" to encryptedPayload,
         "updatedAt" to FieldValue.serverTimestamp()
     )
+}
+
+enum class LicenseDurationPlan(
+    val code: String,
+    val label: String,
+    val durationMonths: Int
+) {
+    NONE("NONE", "Sin Licencia", 0),
+    ONE_MONTH("1_MONTH", "1 Mes", 1),
+    THREE_MONTHS("3_MONTHS", "3 Meses", 3),
+    SIX_MONTHS("6_MONTHS", "6 Meses", 6),
+    ONE_YEAR("1_YEAR", "1 Año", 12),
+    FIVE_YEARS("5_YEARS", "5 Años", 60),
+    LIFETIME("LIFETIME", "Permanente", 0),
+    CUSTOM("CUSTOM", "Personalizado", 0);
+
+    companion object {
+        fun fromCodeOrMonths(code: String, months: Int): LicenseDurationPlan {
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) }?.let { return it }
+            return when (months) {
+                1 -> ONE_MONTH
+                3 -> THREE_MONTHS
+                6 -> SIX_MONTHS
+                12 -> ONE_YEAR
+                60 -> FIVE_YEARS
+                else -> if (months > 0) CUSTOM else NONE
+            }
+        }
+
+        val assignablePresets: List<LicenseDurationPlan>
+            get() = listOf(ONE_MONTH, THREE_MONTHS, SIX_MONTHS, ONE_YEAR, FIVE_YEARS, LIFETIME)
+    }
+}
+
+fun addMonthsToTimestamp(startMs: Long, months: Int): Long {
+    if (months <= 0) return 0L
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = startMs
+        add(Calendar.MONTH, months)
+    }
+    return cal.timeInMillis
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FsAccountLicense(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val ownerUid: String = "",
+    val active: Boolean = false,
+    val status: String = "LIMITED",
+    val planCode: String = "NONE",
+    val planLabel: String = "Sin Licencia",
+    val durationMonths: Int = 0,
+    val activatedAtMs: Long = 0L,
+    val expiryTimestampMs: Long = 0L,
+    val unlimitedInventory: Boolean = false,
+    val customProductLimit: Int = 10,
+    val unlimitedDailyInvoices: Boolean = false,
+    val customDailyInvoiceLimit: Int = 5,
+    val maxDevices: Int = 3,
+    val fullTime: Boolean = false,
+    val notes: String = "",
+    val updatedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun normalizedEmail(): String = email.trim().lowercase()
+
+    fun resolvedPlan(): LicenseDurationPlan =
+        LicenseDurationPlan.fromCodeOrMonths(planCode, durationMonths)
+
+    fun computeEffectiveExpiryMs(fallbackStartMs: Long = System.currentTimeMillis()): Long {
+        if (!active || status.equals("DISABLED", ignoreCase = true) || status.equals("LIMITED", ignoreCase = true)) {
+            return maxOf(0L, expiryTimestampMs)
+        }
+        if (expiryTimestampMs > 0L) return expiryTimestampMs
+        if (planCode.equals("LIFETIME", ignoreCase = true)) return 0L
+        val effectiveMonths = if (durationMonths > 0) durationMonths else resolvedPlan().durationMonths
+        if (effectiveMonths > 0) {
+            val baseStart = when {
+                activatedAtMs > 0L -> activatedAtMs
+                updatedAt != null -> updatedAt.toDate().time
+                else -> fallbackStartMs
+            }
+            return addMonthsToTimestamp(baseStart, effectiveMonths)
+        }
+        return 0L
+    }
+
+    fun isCurrentlyValid(now: Long = System.currentTimeMillis()): Boolean {
+        if (!active) return false
+        if (status.equals("DISABLED", ignoreCase = true) ||
+            status.equals("LIMITED", ignoreCase = true) ||
+            status.equals("EXPIRED", ignoreCase = true)
+        ) return false
+        val effExpiry = computeEffectiveExpiryMs(now)
+        return effExpiry == 0L || now < effExpiry
+    }
+
+    fun effectiveStatus(now: Long = System.currentTimeMillis()): String {
+        if (!active || status.equals("DISABLED", ignoreCase = true)) {
+            return if (status.equals("LIMITED", ignoreCase = true)) "LIMITED" else "DISABLED"
+        }
+        if (status.equals("LIMITED", ignoreCase = true)) return "LIMITED"
+        val effExpiry = computeEffectiveExpiryMs(now)
+        return if (effExpiry > 0L && now >= effExpiry) "EXPIRED" else "ACTIVE"
+    }
+
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "email" to normalizedEmail().take(200),
+        "ownerUid" to ownerUid.take(128),
+        "active" to active,
+        "status" to status.take(24),
+        "planCode" to planCode.take(24),
+        "planLabel" to planLabel.take(80),
+        "durationMonths" to durationMonths.coerceIn(0, 600),
+        "activatedAtMs" to maxOf(0L, activatedAtMs),
+        "expiryTimestampMs" to maxOf(0L, expiryTimestampMs),
+        "unlimitedInventory" to unlimitedInventory,
+        "customProductLimit" to customProductLimit.coerceIn(0, 10_000_000),
+        "unlimitedDailyInvoices" to unlimitedDailyInvoices,
+        "customDailyInvoiceLimit" to customDailyInvoiceLimit.coerceIn(0, 10_000_000),
+        "maxDevices" to maxDevices.coerceIn(1, 100),
+        "fullTime" to fullTime,
+        "notes" to notes.take(300),
+        "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "ownerUid" to ownerUid.take(128),
+        "active" to active,
+        "status" to status.take(24),
+        "planCode" to planCode.take(24),
+        "planLabel" to planLabel.take(80),
+        "durationMonths" to durationMonths.coerceIn(0, 600),
+        "activatedAtMs" to maxOf(0L, activatedAtMs),
+        "expiryTimestampMs" to maxOf(0L, expiryTimestampMs),
+        "unlimitedInventory" to unlimitedInventory,
+        "customProductLimit" to customProductLimit.coerceIn(0, 10_000_000),
+        "unlimitedDailyInvoices" to unlimitedDailyInvoices,
+        "customDailyInvoiceLimit" to customDailyInvoiceLimit.coerceIn(0, 10_000_000),
+        "maxDevices" to maxDevices.coerceIn(1, 100),
+        "fullTime" to fullTime,
+        "notes" to notes.take(300),
+        "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    companion object {
+        fun selfRegisterLimited(uid: String, emailLower: String): Map<String, Any> = mapOf(
+            "email" to emailLower.trim().lowercase().take(200),
+            "ownerUid" to uid.take(128),
+            "active" to false,
+            "status" to "LIMITED",
+            "planCode" to LicenseDurationPlan.NONE.code,
+            "planLabel" to LicenseDurationPlan.NONE.label,
+            "durationMonths" to 0,
+            "activatedAtMs" to 0L,
+            "expiryTimestampMs" to 0L,
+            "unlimitedInventory" to false,
+            "customProductLimit" to 10,
+            "unlimitedDailyInvoices" to false,
+            "customDailyInvoiceLimit" to 5,
+            "maxDevices" to 1,
+            "fullTime" to false,
+            "notes" to "",
+            "updatedByEmail" to emailLower.trim().lowercase().take(200),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
 }

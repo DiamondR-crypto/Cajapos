@@ -1,0 +1,260 @@
+package com.example.data.repository
+
+import android.util.Log
+import com.example.data.local.PreferencesManager
+import com.example.data.local.Sale
+import com.example.data.local.SaleItem
+import com.example.data.remote.ImprentaAuthRequest
+import com.example.data.remote.ImprentaDigitalApiService
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class ImprentaDigitalRepository(
+    private val prefs: PreferencesManager
+) {
+    companion object {
+        private const val TAG = "ImprentaDigitalRepo"
+    }
+
+    private val moshi = Moshi.Builder()
+        .add(KotlinJsonAdapterFactory())
+        .build()
+
+    private fun getService(): ImprentaDigitalApiService {
+        val baseUrl = prefs.imprentaDigitalBaseUrl.ifBlank { "https://api.imprentadigital.com" }
+        val cleanUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        return Retrofit.Builder()
+            .baseUrl(cleanUrl)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(ImprentaDigitalApiService::class.java)
+    }
+
+    suspend fun authenticate(): Result<String> = withContext(Dispatchers.IO) {
+        val user = prefs.imprentaDigitalUser.trim()
+        val clave = prefs.imprentaDigitalPassword.trim()
+        if (user.isBlank() || clave.isBlank()) {
+            return@withContext Result.failure(Exception("Configura el usuario y clave de la Imprenta Digital API en Ajustes."))
+        }
+        try {
+            val service = getService()
+            val response = service.autenticar(ImprentaAuthRequest(user, clave))
+            if (response.isSuccessful) {
+                val body = response.body()
+                val token = body?.get("token") as? String
+                    ?: body?.get("accessToken") as? String
+                    ?: body?.get("access_token") as? String
+                    ?: body?.get("access-token") as? String
+
+                if (!token.isNullOrBlank()) {
+                    prefs.imprentaDigitalToken = token
+                    Log.i(TAG, "Autenticación exitosa en Imprenta Digital API")
+                    Result.success(token)
+                } else {
+                    Result.failure(Exception("La API respondió exitosamente pero no se encontró el token de acceso."))
+                }
+            } else {
+                val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
+                Result.failure(Exception("Error de autenticación Imprenta Digital: $errorBody"))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error autenticando en Imprenta Digital", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun emitirFacturaFiscal(
+        sale: Sale,
+        items: List<SaleItem>,
+        customerEmail: String = ""
+    ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
+        if (!prefs.isImprentaDigitalEnabled) {
+            return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+
+        var token = prefs.imprentaDigitalToken.trim()
+        if (token.isBlank()) {
+            val authResult = authenticate()
+            if (authResult.isFailure) {
+                return@withContext Result.failure(authResult.exceptionOrNull() ?: Exception("No se pudo autenticar en Imprenta Digital API"))
+            }
+            token = prefs.imprentaDigitalToken.trim()
+        }
+
+        try {
+            val service = getService()
+            val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+            val timeFormat = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
+            val now = Date(sale.timestamp)
+            val fechaStr = dateFormat.format(now)
+            val horaStr = timeFormat.format(now)
+
+            val numeroDoc = String.format(Locale.getDefault(), "%08d", sale.id.coerceAtLeast(1))
+
+            val finalEmail = customerEmail.trim().ifBlank {
+                sale.customerEmail.trim().ifBlank {
+                    prefs.companyGoogleAccount.ifBlank {
+                        prefs.googleAccount.ifBlank {
+                            prefs.licenseGoogleAccount.ifBlank { "facturacion@cajapos.com" }
+                        }
+                    }
+                }
+            }
+
+            val itemsList = items.mapIndexed { idx, item ->
+                val lineNum = (idx + 1).toString()
+                val isExempt = item.isTaxExempt
+                val taxCode = if (isExempt) "E" else "G"
+                val tasaIva = if (isExempt) "0" else "16"
+                val valorIva = if (isExempt) 0.0 else (item.priceUsd * item.quantity * 0.16)
+                val totalItem = (item.priceUsd * item.quantity) + valorIva
+
+                mapOf(
+                    "NumeroLinea" to lineNum,
+                    "CodigoCIIU" to "0000",
+                    "CodigoPLU" to "PLU${item.productId}",
+                    "IndicadorBienoServicio" to "1",
+                    "Descripcion" to item.productName.take(200),
+                    "Cantidad" to item.quantity.toString(),
+                    "UnidadMedida" to "UNT",
+                    "PrecioUnitario" to String.format(Locale.US, "%.4f", item.priceUsd),
+                    "DescuentoMonto" to "0.00",
+                    "RecargoMonto" to "0.00",
+                    "PrecioItem" to String.format(Locale.US, "%.2f", item.priceUsd * item.quantity),
+                    "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", item.priceUsd * item.quantity),
+                    "CodigoImpuesto" to taxCode,
+                    "TasaIVA" to tasaIva,
+                    "ValorIVA" to String.format(Locale.US, "%.2f", valorIva),
+                    "ValorTotalItem" to String.format(Locale.US, "%.2f", totalItem),
+                    "InfoAdicionalItem" to emptyList<Any>()
+                )
+            }
+
+            val formasPago = mutableListOf<Map<String, Any>>()
+            if (sale.paymentCashUsd > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Efectivo Divisa",
+                    "Fecha" to fechaStr,
+                    "Forma" to "01",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCashUsd * sale.rateBcv),
+                    "Moneda" to "VES",
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                ))
+            }
+            if (sale.paymentMobileBs > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Pago Movil",
+                    "Fecha" to fechaStr,
+                    "Forma" to "02",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentMobileBs),
+                    "Moneda" to "VES",
+                    "TipoCambio" to "0.0000"
+                ))
+            }
+            if (sale.paymentCardBs > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Tarjeta de Credito / Debito",
+                    "Fecha" to fechaStr,
+                    "Forma" to "03",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCardBs),
+                    "Moneda" to "VES",
+                    "TipoCambio" to "0.0000"
+                ))
+            }
+            if (formasPago.isEmpty()) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Inmediato",
+                    "Fecha" to fechaStr,
+                    "Forma" to "01",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.totalBs),
+                    "Moneda" to "VES",
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                ))
+            }
+
+            val payload = mapOf(
+                "DocumentoElectronico" to mapOf(
+                    "Encabezado" to mapOf(
+                        "IdentificacionDocumento" to mapOf(
+                            "TipoDocumento" to "01", // Factura
+                            "TipoTransaccion" to "01",
+                            "NumeroDocumento" to numeroDoc,
+                            "FechaEmision" to fechaStr,
+                            "FechaVencimiento" to fechaStr,
+                            "HoraEmision" to horaStr,
+                            "TipoDePago" to "Inmediato",
+                            "Serie" to "",
+                            "Sucursal" to "0001",
+                            "TipoDeVenta" to "Interna",
+                            "Moneda" to "VES"
+                        ),
+                        "Vendedor" to mapOf(
+                            "Codigo" to "001",
+                            "Nombre" to sale.cashierName.ifBlank { "Cajero" },
+                            "NumCajero" to sale.cashRegisterNumber.ifBlank { "01" }
+                        ),
+                        "Comprador" to mapOf(
+                            "TipoIdentificacion" to sale.customerDocument.take(1).ifBlank { "V" },
+                            "NumeroIdentificacion" to sale.customerDocument.drop(1).ifBlank { "12345678" },
+                            "RazonSocial" to sale.customerName.ifBlank { "Cliente Consumidor Final" },
+                            "Direccion" to "Dirección del Cliente",
+                            "Pais" to "VE",
+                            "Notificar" to "Si",
+                            "Telefono" to listOf("04140000000"),
+                            "Correo" to listOf(finalEmail)
+                        ),
+                        "Totales" to mapOf(
+                            "NroItems" to items.size.toString(),
+                            "MontoGravadoTotal" to String.format(Locale.US, "%.2f", sale.baseTaxableUsd * sale.rateBcv),
+                            "MontoExentoTotal" to String.format(Locale.US, "%.2f", sale.baseExemptUsd * sale.rateBcv),
+                            "MontoPercibidoTotal" to "0.00",
+                            "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
+                            "Subtotal" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
+                            "TotalIVA" to String.format(Locale.US, "%.2f", sale.ivaUsd * sale.rateBcv),
+                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", sale.totalBs),
+                            "TotalAPagar" to String.format(Locale.US, "%.2f", sale.totalBs),
+                            "MontoEnLetras" to "Total en bolívares según factura fiscal",
+                            "ImpuestosSubtotal" to listOf(
+                                mapOf(
+                                    "CodigoTotalImp" to "G",
+                                    "AlicuotaImp" to "16.00",
+                                    "BaseImponibleImp" to String.format(Locale.US, "%.2f", sale.baseTaxableUsd * sale.rateBcv),
+                                    "ValorTotalImp" to String.format(Locale.US, "%.2f", sale.ivaUsd * sale.rateBcv)
+                                )
+                            ),
+                            "FormasPago" to formasPago
+                        )
+                    ),
+                    "DetallesItems" to itemsList,
+                    "InfoAdicional" to listOf(
+                        mapOf("Campo" to "Caja", "Valor" to sale.cashRegisterNumber),
+                        mapOf("Campo" to "TasaBCV", "Valor" to sale.rateBcv.toString())
+                    )
+                )
+            )
+
+            val response = service.emitirDocumento(authHeader, payload)
+            if (response.isSuccessful) {
+                val body = response.body() ?: emptyMap()
+                Log.i(TAG, "Documento fiscal emitido exitosamente en Imprenta Digital: $body")
+                Result.success(body)
+            } else {
+                val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
+                Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital: $errorBody")
+                Result.failure(Exception(errorBody))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Excepción emitiendo factura fiscal en Imprenta Digital", e)
+            Result.failure(e)
+        }
+    }
+}

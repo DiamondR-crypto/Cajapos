@@ -17,12 +17,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.remote.FsAccountLicense
+import com.example.data.remote.LicenseDurationPlan
 import com.example.ui.PosViewModel
 import com.example.utils.GoogleSignInHelper
 import kotlinx.coroutines.launch
@@ -48,10 +52,17 @@ fun LicenseDialog(
 
     val isGoogleSignedIn by viewModel.isGoogleSignedIn.collectAsStateWithLifecycle()
     val googleAccount by viewModel.googleAccount.collectAsStateWithLifecycle()
+    val googleAuthUserEmail by viewModel.googleAuthUserEmail.collectAsStateWithLifecycle()
     val licenseGoogleAccount by viewModel.licenseGoogleAccount.collectAsStateWithLifecycle()
     val licenseActivatedAt by viewModel.licenseActivatedAt.collectAsStateWithLifecycle()
     val licenseExpiryTimestamp by viewModel.licenseExpiryTimestamp.collectAsStateWithLifecycle()
     val licenseStatus by viewModel.licenseStatus.collectAsStateWithLifecycle()
+    val licensePlanLabel by viewModel.licensePlanLabel.collectAsStateWithLifecycle()
+    val currentFirebaseLicense by viewModel.currentFirebaseLicense.collectAsStateWithLifecycle()
+    val allManagedLicenses by viewModel.allManagedFirebaseLicenses.collectAsStateWithLifecycle()
+    val isFirebaseLicenseAdmin by viewModel.isFirebaseLicenseAdmin.collectAsStateWithLifecycle()
+    val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
+    val maxDevicesAllowed by viewModel.maxDevices.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
 
@@ -59,12 +70,36 @@ fun LicenseDialog(
         viewModel.getTodaySalesCount()
     }
 
-    var keyInput by remember(licenseKey) { mutableStateOf(licenseKey) }
+    var keyInput by remember { mutableStateOf("") }
     var unlimitedInv by remember(isUnlimitedInventory) { mutableStateOf(isUnlimitedInventory) }
     var prodLimitText by remember(customProductLimit) { mutableStateOf(customProductLimit.toString()) }
     var unlimitedInvoices by remember(isUnlimitedDailyInvoices) { mutableStateOf(isUnlimitedDailyInvoices) }
     var invLimitText by remember(customDailyInvoiceLimit) { mutableStateOf(customDailyInvoiceLimit.toString()) }
     var errorMessage by remember { mutableStateOf("") }
+    var isVerifyingFirebase by remember { mutableStateOf(false) }
+
+    // Admin Firebase License Panel state
+    var adminTargetEmail by remember { mutableStateOf("") }
+    var adminSelectedPlan by remember { mutableStateOf(LicenseDurationPlan.ONE_MONTH) }
+    var adminLicenseActive by remember { mutableStateOf(true) }
+    var adminLicenseNotes by remember { mutableStateOf("") }
+    var adminUnlimitedInv by remember { mutableStateOf(true) }
+    var adminProdLimitText by remember { mutableStateOf("999999") }
+    var adminUnlimitedInvoices by remember { mutableStateOf(true) }
+    var adminInvoiceLimitText by remember { mutableStateOf("999999") }
+    var adminMaxDevicesText by remember { mutableStateOf("3") }
+    var adminEditingDocId by remember { mutableStateOf<String?>(null) }
+    var adminDevicesList by remember { mutableStateOf<List<com.example.data.remote.FsDevice>>(emptyList()) }
+    var adminSelectedOwnerUid by remember { mutableStateOf("") }
+    var isSavingFirebaseAdmin by remember { mutableStateOf(false) }
+    var isRefreshingManagedList by remember { mutableStateOf(false) }
+    var showFirebaseAdminSection by remember(isFirebaseLicenseAdmin) { mutableStateOf(isFirebaseLicenseAdmin) }
+
+    LaunchedEffect(isFirebaseLicenseAdmin) {
+        if (isFirebaseLicenseAdmin) {
+            viewModel.refreshFirebaseManagedLicenses()
+        }
+    }
 
     KeyboardAwareDialog(
         onDismissRequest = onDismiss,
@@ -145,39 +180,71 @@ fun LicenseDialog(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (isLicensed) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF059669).copy(alpha = 0.15f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
-                                        Text(
-                                            if (licenseExpiryTimestamp > 0L) "Licencia Temporal Activa" else "Licencia de Tiempo Completo",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF059669)
-                                        )
-                                    }
+                        val activeEmail = (googleAuthUserEmail ?: licenseGoogleAccount).trim()
+                        val fbLicense = currentFirebaseLicense
+                        val effExpiry = fbLicense?.computeEffectiveExpiryMs() ?: licenseExpiryTimestamp
+                        val effPlanLabel = fbLicense?.planLabel?.takeIf { it.isNotBlank() } ?: licensePlanLabel
 
-                                    if (licenseExpiryTimestamp > 0L) {
-                                        val expiryStr = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault()).format(Date(licenseExpiryTimestamp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isLicensed) Color(0xFF059669).copy(alpha = 0.14f)
+                            else Color(0xFFD97706).copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        if (isLicensed) Icons.Filled.WorkspacePremium else Icons.Filled.GppMaybe,
+                                        contentDescription = null,
+                                        tint = if (isLicensed) Color(0xFF059669) else Color(0xFFD97706),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = when {
+                                            isLicensed && effExpiry > 0L -> "Licencia Temporal Activa ($effPlanLabel)"
+                                            isLicensed -> "Licencia Activa ($effPlanLabel)"
+                                            licenseStatus.equals("DISABLED", ignoreCase = true) -> "Licencia Desactivada en Firebase"
+                                            licenseStatus.equals("EXPIRED", ignoreCase = true) -> "Licencia Vencida ($effPlanLabel)"
+                                            else -> "Sin Licencia Activa en Firebase"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = if (isLicensed) Color(0xFF059669) else Color(0xFFD97706)
+                                    )
+                                }
+
+                                if (activeEmail.isNotBlank()) {
+                                    Text(
+                                        text = "Identificador Email: $activeEmail",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Inicia sesión con Google para validar tu licencia por Email en Firebase.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                if (isLicensed) {
+                                    if (effExpiry > 0L) {
+                                        val expiryStr = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault()).format(Date(effExpiry))
                                         val now = System.currentTimeMillis()
-                                        val daysLeft = if (licenseExpiryTimestamp > now) {
-                                            ((licenseExpiryTimestamp - now) / (1000 * 60 * 60 * 24)).toInt() + 1
+                                        val daysLeft = if (effExpiry > now) {
+                                            ((effExpiry - now) / (1000L * 60L * 60L * 24L)).toInt() + 1
                                         } else 0
                                         Text(
                                             "Vence el: $expiryStr ($daysLeft días restantes)",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (daysLeft <= 2) Color(0xFFDC2626) else Color(0xFF059669),
+                                            color = if (daysLeft <= 3) Color(0xFFDC2626) else Color(0xFF059669),
                                             fontWeight = FontWeight.Bold
                                         )
                                     } else {
@@ -197,20 +264,32 @@ fun LicenseDialog(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                }
 
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            viewModel.checkLicenseStatusWithServer { success, msg ->
-                                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        isVerifyingFirebase = true
+                                        viewModel.checkLicenseStatusWithServer { _, msg ->
+                                            isVerifyingFirebase = false
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    enabled = !isVerifyingFirebase,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("verify_firebase_license_button"),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    if (isVerifyingFirebase) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Verificando en Firebase...", fontSize = 12.sp)
+                                    } else {
+                                        Icon(Icons.Filled.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Consultar Licencia en Servidor", fontSize = 11.sp)
+                                        Text("Verificar Licencia por Email en Firebase", fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -258,12 +337,112 @@ fun LicenseDialog(
 
                         if (!isLicensed) {
                             Text(
-                                "⚠️ Sin una clave de licencia registrada por el administrador, el sistema solo permite hasta 10 productos y 5 facturas diarias.",
+                                "⚠️ Sin una licencia activa en Firebase o clave registrada, el sistema permite hasta 10 productos y 5 facturas diarias.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
+                }
+
+                // Admin Firebase Email-Based License Control Panel (1M / 3M / 6M / 1Y / 5Y / Lifetime)
+                if (isFirebaseLicenseAdmin) {
+                    FirebaseLicenseAdminCard(
+                        showSection = showFirebaseAdminSection,
+                        onToggleSection = { showFirebaseAdminSection = !showFirebaseAdminSection },
+                        targetEmail = adminTargetEmail,
+                        onTargetEmailChange = {
+                            adminTargetEmail = it
+                            adminEditingDocId = null
+                        },
+                        selectedPlan = adminSelectedPlan,
+                        onPlanSelected = { adminSelectedPlan = it },
+                        licenseActive = adminLicenseActive,
+                        onLicenseActiveChange = { adminLicenseActive = it },
+                        unlimitedInventory = adminUnlimitedInv,
+                        onUnlimitedInventoryChange = { adminUnlimitedInv = it },
+                        customProductLimit = adminProdLimitText,
+                        onCustomProductLimitChange = { adminProdLimitText = it },
+                        unlimitedInvoices = adminUnlimitedInvoices,
+                        onUnlimitedInvoicesChange = { adminUnlimitedInvoices = it },
+                        customInvoiceLimit = adminInvoiceLimitText,
+                        onCustomInvoiceLimitChange = { adminInvoiceLimitText = it },
+                        maxDevices = adminMaxDevicesText,
+                        onMaxDevicesChange = { adminMaxDevicesText = it },
+                        notes = adminLicenseNotes,
+                        onNotesChange = { adminLicenseNotes = it },
+                        isSaving = isSavingFirebaseAdmin,
+                        isRefreshing = isRefreshingManagedList,
+                        managedLicenses = allManagedLicenses,
+                        onRefresh = {
+                            isRefreshingManagedList = true
+                            viewModel.refreshFirebaseManagedLicenses { _, msg ->
+                                isRefreshingManagedList = false
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onSaveLicense = {
+                            isSavingFirebaseAdmin = true
+                            viewModel.saveFirebaseEmailLicense(
+                                email = adminTargetEmail,
+                                plan = adminSelectedPlan,
+                                active = adminLicenseActive,
+                                unlimitedInventory = adminUnlimitedInv,
+                                customProductLimit = adminProdLimitText.toIntOrNull() ?: 999999,
+                                unlimitedDailyInvoices = adminUnlimitedInvoices,
+                                customDailyInvoiceLimit = adminInvoiceLimitText.toIntOrNull() ?: 999999,
+                                maxDevices = adminMaxDevicesText.toIntOrNull() ?: 3,
+                                notes = adminLicenseNotes,
+                                existingDocId = adminEditingDocId
+                            ) { ok, msg ->
+                                isSavingFirebaseAdmin = false
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                if (ok) {
+                                    adminEditingDocId = null
+                                }
+                            }
+                        },
+                        onQuickToggleActive = { item, newActive ->
+                            viewModel.toggleFirebaseEmailLicenseActive(item, newActive) { _, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onSelectForEdit = { item ->
+                            adminTargetEmail = item.normalizedEmail()
+                            adminSelectedPlan = item.resolvedPlan().let {
+                                if (it == LicenseDurationPlan.NONE) LicenseDurationPlan.ONE_MONTH else it
+                            }
+                            adminLicenseActive = item.active
+                            adminLicenseNotes = item.notes
+                            adminUnlimitedInv = item.unlimitedInventory
+                            adminProdLimitText = item.customProductLimit.toString()
+                            adminUnlimitedInvoices = item.unlimitedDailyInvoices
+                            adminInvoiceLimitText = item.customDailyInvoiceLimit.toString()
+                            adminMaxDevicesText = item.maxDevices.toString()
+                            adminEditingDocId = item.id
+                            adminSelectedOwnerUid = item.ownerUid
+                            if (item.ownerUid.isNotBlank()) {
+                                viewModel.adminFetchDevicesForAccount(item.ownerUid) { devices, _ ->
+                                    adminDevicesList = devices
+                                }
+                            } else {
+                                adminDevicesList = emptyList()
+                            }
+                        },
+                        devicesList = adminDevicesList,
+                        onDeleteDevice = { deviceId ->
+                            if (adminSelectedOwnerUid.isNotBlank()) {
+                                viewModel.adminDeleteDevice(adminSelectedOwnerUid, deviceId) { ok, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    if (ok) {
+                                        viewModel.adminFetchDevicesForAccount(adminSelectedOwnerUid) { list, _ ->
+                                            adminDevicesList = list
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    )
                 }
 
                 // Register Key Section
@@ -323,10 +502,10 @@ fun LicenseDialog(
                             viewModel.activateLicense(
                                 key = cleanKey,
                                 adminUser = adminName,
-                                unlimitedInventory = isMaster || unlimitedInv,
-                                productLimit = if (isMaster) 999999 else (prodLimitText.toIntOrNull() ?: 50),
-                                unlimitedInvoices = isMaster || unlimitedInvoices,
-                                invoiceLimit = if (isMaster) 999999 else (invLimitText.toIntOrNull() ?: 30),
+                                unlimitedInventory = isMaster || (isMasterAccount && unlimitedInv),
+                                productLimit = if (isMaster) 999999 else if (isMasterAccount) (prodLimitText.toIntOrNull() ?: 50) else customProductLimit,
+                                unlimitedInvoices = isMaster || (isMasterAccount && unlimitedInvoices),
+                                invoiceLimit = if (isMaster) 999999 else if (isMasterAccount) (invLimitText.toIntOrNull() ?: 30) else customDailyInvoiceLimit,
                                 onResultMsg = { msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     if (msg.contains("⚠️")) {
@@ -362,10 +541,10 @@ fun LicenseDialog(
                                 viewModel.activateLicense(
                                     key = cleanKey,
                                     adminUser = adminName,
-                                    unlimitedInventory = isMaster || unlimitedInv,
-                                    productLimit = if (isMaster) 999999 else (prodLimitText.toIntOrNull() ?: 50),
-                                    unlimitedInvoices = isMaster || unlimitedInvoices,
-                                    invoiceLimit = if (isMaster) 999999 else (invLimitText.toIntOrNull() ?: 30)
+                                    unlimitedInventory = isMaster || (isMasterAccount && unlimitedInv),
+                                    productLimit = if (isMaster) 999999 else if (isMasterAccount) (prodLimitText.toIntOrNull() ?: 50) else customProductLimit,
+                                    unlimitedInvoices = isMaster || (isMasterAccount && unlimitedInvoices),
+                                    invoiceLimit = if (isMaster) 999999 else if (isMasterAccount) (invLimitText.toIntOrNull() ?: 30) else customDailyInvoiceLimit
                                 )
                             },
                             modifier = Modifier.weight(1f),
@@ -376,133 +555,648 @@ fun LicenseDialog(
                             Text("Actualizar Clave")
                         }
                     }
-                    // License is Active: Configuration Panel
-                    Text(
-                        "Configuración de Límites de Licencia",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                    if (isMasterAccount) {
+                        // License is Active: Configuration Panel (Only for Master Account)
+                        Text(
+                            "Configuración de Límites de Licencia (Cuenta Maestra)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        // Unlimited Inventory Switch
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Inventario Ilimitado", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (unlimitedInv) "Permite registrar productos sin límite" else "Límite numérico fijado por el admin",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = unlimitedInv,
+                                        onCheckedChange = { unlimitedInv = it }
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = !unlimitedInv) {
+                                    OutlinedTextField(
+                                        value = prodLimitText,
+                                        onValueChange = { prodLimitText = it.filter { ch -> ch.isDigit() } },
+                                        label = { Text("Límite de productos en inventario") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Unlimited Invoices Switch
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Movimientos Mensuales Ilimitados", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (unlimitedInvoices) "Permite emisión continua de facturas, notas y presupuestos" else "Límite fijado por el admin",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = unlimitedInvoices,
+                                        onCheckedChange = { unlimitedInvoices = it }
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = !unlimitedInvoices) {
+                                    OutlinedTextField(
+                                        value = invLimitText,
+                                        onValueChange = { invLimitText = it.filter { ch -> ch.isDigit() } },
+                                        label = { Text("Límite de movimientos / facturas") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Save Limits and Deactivate Buttons (Master only)
+                        ResponsivePair(
+                            breakpoint = 380.dp,
+                            horizontalSpacing = 10.dp,
+                            verticalSpacing = 10.dp,
+                            first = { mod ->
+                                Button(
+                                    onClick = {
+                                        val pLimit = prodLimitText.toIntOrNull() ?: 50
+                                        val iLimit = invLimitText.toIntOrNull() ?: 30
+                                        viewModel.updateLicenseLimits(
+                                            unlimitedInventory = unlimitedInv,
+                                            productLimit = pLimit,
+                                            unlimitedInvoices = unlimitedInvoices,
+                                            invoiceLimit = iLimit
+                                        )
+                                        Toast.makeText(context, "Límites de licencia actualizados", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = mod.defaultMinSize(minHeight = 48.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Guardar Cambios")
+                                }
+                            },
+                            second = { mod ->
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.deactivateLicense()
+                                        keyInput = ""
+                                        Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = mod.defaultMinSize(minHeight = 48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Quitar")
+                                }
+                            }
+                        )
+                    } else {
+                        // Non-Master Account: Read-Only Limits Information Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        "Límites Asignados a su Cuenta",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    "Los límites de capacidad y emisión son asignados y administrados exclusivamente por la Cuenta Maestra en Firebase.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Artículos en Inventario:", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (isUnlimitedInventory) "Ilimitados" else "$customProductLimit artículos máx.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isUnlimitedInventory) Color(0xFF059669) else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Movimientos Diarios:", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (isUnlimitedDailyInvoices) "Ilimitados (Facturas, notas, etc.)" else "$customDailyInvoiceLimit movimientos máx./día",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isUnlimitedDailyInvoices) Color(0xFF059669) else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Dispositivos Permitidos:", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "$maxDevicesAllowed dispositivo(s)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // Deactivate Button for non-master
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.deactivateLicense()
+                                keyInput = ""
+                                Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Quitar Licencia de este Dispositivo")
+                        }
+                    }
+                }
+            }
+        }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FirebaseLicenseAdminCard(
+    showSection: Boolean,
+    onToggleSection: () -> Unit,
+    targetEmail: String,
+    onTargetEmailChange: (String) -> Unit,
+    selectedPlan: LicenseDurationPlan,
+    onPlanSelected: (LicenseDurationPlan) -> Unit,
+    licenseActive: Boolean,
+    onLicenseActiveChange: (Boolean) -> Unit,
+    unlimitedInventory: Boolean,
+    onUnlimitedInventoryChange: (Boolean) -> Unit,
+    customProductLimit: String,
+    onCustomProductLimitChange: (String) -> Unit,
+    unlimitedInvoices: Boolean,
+    onUnlimitedInvoicesChange: (Boolean) -> Unit,
+    customInvoiceLimit: String,
+    onCustomInvoiceLimitChange: (String) -> Unit,
+    maxDevices: String,
+    onMaxDevicesChange: (String) -> Unit,
+    notes: String,
+    onNotesChange: (String) -> Unit,
+    isSaving: Boolean,
+    isRefreshing: Boolean,
+    managedLicenses: List<FsAccountLicense>,
+    devicesList: List<com.example.data.remote.FsDevice>,
+    onDeleteDevice: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onSaveLicense: () -> Unit,
+    onQuickToggleActive: (FsAccountLicense, Boolean) -> Unit,
+    onSelectForEdit: (FsAccountLicense) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                    Column {
+                        Text(
+                            "Control Firebase por Email",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Activar, cambiar tiempo o desactivar cuentas (${managedLicenses.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onToggleSection,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Icon(
+                        if (showSection) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Mostrar u ocultar panel Firebase"
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = showSection) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = targetEmail,
+                        onValueChange = onTargetEmailChange,
+                        label = { Text("Email de la cuenta") },
+                        placeholder = { Text("cliente@gmail.com") },
+                        leadingIcon = { Icon(Icons.Filled.AlternateEmail, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            capitalization = KeyboardCapitalization.None
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocus()
+                            .testTag("admin_license_email_input"),
+                        shape = RoundedCornerShape(12.dp)
                     )
 
-                    // Unlimited Inventory Switch
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(14.dp)
+                    Text(
+                        "Duración del Plan:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Inventario Ilimitado", fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        if (unlimitedInv) "Permite registrar productos sin límite" else "Límite numérico fijado por el admin",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = unlimitedInv,
-                                    onCheckedChange = { unlimitedInv = it }
-                                )
-                            }
+                        LicenseDurationPlan.assignablePresets.forEach { plan ->
+                            val isSelected = selectedPlan == plan
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onPlanSelected(plan) },
+                                label = { Text(plan.label, fontSize = 12.sp) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("plan_chip_${plan.code}")
+                            )
+                        }
+                    }
 
-                            AnimatedVisibility(visible = !unlimitedInv) {
-                                OutlinedTextField(
-                                    value = prodLimitText,
-                                    onValueChange = { prodLimitText = it.filter { ch -> ch.isDigit() } },
-                                    label = { Text("Límite de productos en inventario") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (licenseActive) "Estado: ACTIVA" else "Estado: DESACTIVADA",
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (licenseActive) Color(0xFF059669) else MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                if (licenseActive) "La cuenta podrá operar con este plan" else "Bloquea funciones premium de inmediato",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = licenseActive,
+                            onCheckedChange = onLicenseActiveChange,
+                            modifier = Modifier.testTag("admin_license_active_switch")
+                        )
+                    }
+
+                    // Escala por Niveles / Límites
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    Text(
+                        "Escalado de Licencia por Niveles:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+
+                    // Artículos / Productos
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Inventario Ilimitado de Artículos", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text("Permite registrar cantidad ilimitada de productos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = unlimitedInventory,
+                            onCheckedChange = onUnlimitedInventoryChange
+                        )
+                    }
+                    AnimatedVisibility(visible = !unlimitedInventory) {
+                        OutlinedTextField(
+                            value = customProductLimit,
+                            onValueChange = onCustomProductLimitChange,
+                            label = { Text("Máx. artículos / productos") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
+                    // Movimientos Mensuales (Facturas, Notas, Presupuestos)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Movimientos Mensuales Ilimitados", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text("Facturas, notas de entrega, presupuestos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = unlimitedInvoices,
+                            onCheckedChange = onUnlimitedInvoicesChange
+                        )
+                    }
+                    AnimatedVisibility(visible = !unlimitedInvoices) {
+                        OutlinedTextField(
+                            value = customInvoiceLimit,
+                            onValueChange = onCustomInvoiceLimitChange,
+                            label = { Text("Máx. movimientos mensuales (Documentos)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
+                    // Máximo de Dispositivos
+                    OutlinedTextField(
+                        value = maxDevices,
+                        onValueChange = onMaxDevicesChange,
+                        label = { Text("Máximo de dispositivos permitidos") },
+                        placeholder = { Text("3") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = onNotesChange,
+                        label = { Text("Nota / Referencia (opcional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    if (devicesList.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Text(
+                            "Dispositivos Registrados (${devicesList.size}):",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            devicesList.forEach { dev ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 1.dp,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = dev.deviceModel.ifBlank { "Dispositivo POS" },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "ID: ${dev.id.take(16)}...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteDevice(dev.id) },
+                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = "Eliminar dispositivo",
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Unlimited Invoices Switch
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Facturas Diarias Ilimitadas", fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        if (unlimitedInvoices) "Permite ventas continuas sin tope diario" else "Límite diario fijado por el admin",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = unlimitedInvoices,
-                                    onCheckedChange = { unlimitedInvoices = it }
-                                )
-                            }
-
-                            AnimatedVisibility(visible = !unlimitedInvoices) {
-                                OutlinedTextField(
-                                    value = invLimitText,
-                                    onValueChange = { invLimitText = it.filter { ch -> ch.isDigit() } },
-                                    label = { Text("Límite de facturas por día") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Save Limits and Deactivate Buttons
                     ResponsivePair(
                         breakpoint = 380.dp,
-                        horizontalSpacing = 10.dp,
-                        verticalSpacing = 10.dp,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
                         first = { mod ->
                             Button(
-                                onClick = {
-                                    val pLimit = prodLimitText.toIntOrNull() ?: 50
-                                    val iLimit = invLimitText.toIntOrNull() ?: 30
-                                    viewModel.updateLicenseLimits(
-                                        unlimitedInventory = unlimitedInv,
-                                        productLimit = pLimit,
-                                        unlimitedInvoices = unlimitedInvoices,
-                                        invoiceLimit = iLimit
-                                    )
-                                    Toast.makeText(context, "Límites de licencia actualizados", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = mod.defaultMinSize(minHeight = 48.dp),
+                                onClick = onSaveLicense,
+                                enabled = !isSaving && targetEmail.trim().contains("@"),
+                                modifier = mod
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("admin_save_firebase_license_button"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                if (isSaving) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Guardar Cambios")
+                                Text("Guardar en Firebase", fontSize = 12.sp)
                             }
                         },
                         second = { mod ->
                             OutlinedButton(
-                                onClick = {
-                                    viewModel.deactivateLicense()
-                                    keyInput = ""
-                                    Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = mod.defaultMinSize(minHeight = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                onClick = onRefresh,
+                                enabled = !isRefreshing,
+                                modifier = mod
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("admin_refresh_licenses_button"),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Quitar")
+                                Text("Actualizar Lista", fontSize = 12.sp)
                             }
                         }
                     )
+
+                    if (managedLicenses.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Text(
+                            "Cuentas Registradas en Firebase:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            managedLicenses.forEach { item ->
+                                val now = System.currentTimeMillis()
+                                val effStatus = item.effectiveStatus(now)
+                                val effExpiry = item.computeEffectiveExpiryMs(now)
+                                val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+                                val expiryText = when {
+                                    effStatus == "DISABLED" -> "Desactivada"
+                                    effStatus == "LIMITED" -> "Sin licencia asignada"
+                                    effExpiry == 0L -> "Permanente"
+                                    else -> "Vence: ${dateFmt.format(Date(effExpiry))}"
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 1.dp,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (item.isCurrentlyValid(now)) Color(0xFF059669).copy(alpha = 0.3f)
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = item.normalizedEmail(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${item.planLabel.ifBlank { item.resolvedPlan().label }} • $expiryText",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = when (effStatus) {
+                                                    "ACTIVE" -> Color(0xFF059669)
+                                                    "EXPIRED" -> Color(0xFFDC2626)
+                                                    "DISABLED" -> MaterialTheme.colorScheme.error
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { onSelectForEdit(item) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("edit_license_${item.normalizedEmail()}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.EditCalendar,
+                                                    contentDescription = "Cambiar tiempo de licencia"
+                                                )
+                                            }
+                                            Switch(
+                                                checked = item.active,
+                                                onCheckedChange = { newVal -> onQuickToggleActive(item, newVal) },
+                                                modifier = Modifier.testTag("toggle_license_${item.normalizedEmail()}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
 }

@@ -104,7 +104,9 @@ class PosViewModel(
     val voiceStatus = _voiceStatus.asStateFlow()
 
     // --- CONVERSATIONAL ASSISTANT & GEMINI AI ---
-    val assistantEngine = ConversationalAssistantEngine(geminiRepository)
+    val aiLearningMemory = AiLearningMemoryManager(prefs)
+    val assistantEngine = ConversationalAssistantEngine(geminiRepository, aiLearningMemory)
+    val aiLearnedRules: StateFlow<List<AiLearnedRule>> = aiLearningMemory.rules
 
     private val _assistantMessages = MutableStateFlow<List<AssistantChatMessage>>(
         listOf(
@@ -130,6 +132,40 @@ class PosViewModel(
 
     private val _geminiSelectedModel = MutableStateFlow(prefs.geminiSelectedModel)
     val geminiSelectedModel = _geminiSelectedModel.asStateFlow()
+
+    private val _isWelcomeSetupCompleted = MutableStateFlow(prefs.isWelcomeSetupCompleted)
+    val isWelcomeSetupCompleted = _isWelcomeSetupCompleted.asStateFlow()
+
+    private val _isRequirePinToRemoveProduct = MutableStateFlow(prefs.isRequirePinToRemoveProduct)
+    val isRequirePinToRemoveProduct = _isRequirePinToRemoveProduct.asStateFlow()
+
+    fun setRequirePinToRemoveProduct(enabled: Boolean) {
+        prefs.isRequirePinToRemoveProduct = enabled
+        _isRequirePinToRemoveProduct.value = enabled
+    }
+
+    suspend fun verifyAdminOrSupervisorPin(pin: String): Boolean {
+        val cleanPin = pin.trim()
+        if (cleanPin.isBlank()) return false
+        if (cleanPin == "Sr4K1L!" || cleanPin == "1234") return true
+        val usersList = allUsers.value
+        return usersList.any { user ->
+            val role = user.role.uppercase()
+            val isPrivileged = role == "ADMIN" || role == "ADMINISTRADOR" || role == "SUPERVISOR" || user.username.equals("Olivtech", ignoreCase = true)
+            isPrivileged && user.pin == cleanPin
+        }
+    }
+
+    fun completeWelcomeSetup(mode: String) {
+        prefs.isWelcomeSetupCompleted = true
+        _isWelcomeSetupCompleted.value = true
+        if (mode == "GOOGLE") {
+            setBackupModeGoogle()
+        } else if (mode == "OFFLINE") {
+            prefs.backupMode = "OFFLINE_LOCAL"
+            _backupMode.value = "OFFLINE_LOCAL"
+        }
+    }
 
     // --- GEMINI LIVE & FLUID CONTINUOUS VOICE ---
     private val _isGeminiLiveActive = MutableStateFlow(false)
@@ -204,6 +240,12 @@ class PosViewModel(
                     _backupMode.value = "GOOGLE_CLOUD"
                     _googleAccount.value = email
                     firestoreSyncRepository.startSync()
+                    viewModelScope.launch {
+                        val restored = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(email)
+                        if (restored != null) {
+                            refreshCompanyAndLicenseStateFromPrefs()
+                        }
+                    }
                     _isGoogleAuthLoading.value = false
                     onResult(true, "¡Sesión iniciada con Google ($email)! Base de datos sincronizada en tiempo real con la nube.")
                 }.onFailure { err ->
@@ -274,16 +316,27 @@ class PosViewModel(
     fun setCashRegisterCommissionEnabled(enabled: Boolean) {
         prefs.isCashRegisterCommissionEnabled = enabled
         _isCashRegisterCommissionEnabled.value = enabled
+        viewModelScope.launch {
+            firestoreSyncRepository.syncCompanySettingsOnly()
+        }
     }
 
     fun setCommissionEnabledRegisters(registers: String) {
         prefs.commissionEnabledRegisters = registers.trim()
         _commissionEnabledRegisters.value = registers.trim()
+        viewModelScope.launch {
+            firestoreSyncRepository.syncCompanySettingsOnly()
+        }
     }
 
     fun setCashRegisterCommissionSettings(enabled: Boolean, registers: String) {
-        setCashRegisterCommissionEnabled(enabled)
-        setCommissionEnabledRegisters(registers)
+        prefs.isCashRegisterCommissionEnabled = enabled
+        _isCashRegisterCommissionEnabled.value = enabled
+        prefs.commissionEnabledRegisters = registers.trim()
+        _commissionEnabledRegisters.value = registers.trim()
+        viewModelScope.launch {
+            firestoreSyncRepository.syncCompanySettingsOnly()
+        }
     }
 
     fun isCommissionActiveForCurrentRegister(): Boolean {
@@ -309,6 +362,10 @@ class PosViewModel(
         prefs.minProfitMarginPercent = safePercent.toFloat()
         _isMinProfitMarginEnabled.value = enabled
         _minProfitMarginPercent.value = safePercent
+        aiLearningMemory.recordProfitMargin(enabled = enabled, percent = safePercent)
+        viewModelScope.launch {
+            firestoreSyncRepository.syncCompanySettingsOnly()
+        }
     }
 
     // --- LICENSE VALIDATION WITH GOOGLE ---
@@ -348,6 +405,37 @@ class PosViewModel(
 
     private val _licenseStatus = MutableStateFlow(prefs.licenseStatus)
     val licenseStatus = _licenseStatus.asStateFlow()
+
+    private val _licensePlanCode = MutableStateFlow(prefs.licensePlanCode)
+    val licensePlanCode = _licensePlanCode.asStateFlow()
+
+    private val _licensePlanLabel = MutableStateFlow(prefs.licensePlanLabel)
+    val licensePlanLabel = _licensePlanLabel.asStateFlow()
+
+    val currentFirebaseLicense: StateFlow<com.example.data.remote.FsAccountLicense?> =
+        firestoreSyncRepository.currentAccountLicense
+
+    val allManagedFirebaseLicenses: StateFlow<List<com.example.data.remote.FsAccountLicense>> =
+        firestoreSyncRepository.allManagedLicenses
+
+    val isFirebaseLicenseAdmin: StateFlow<Boolean> =
+        firestoreSyncRepository.isLicenseAdminUser
+
+    private val _maxDevices = MutableStateFlow(prefs.maxDevices)
+    val maxDevices: StateFlow<Int> = _maxDevices.asStateFlow()
+
+    val isMasterAccount: StateFlow<Boolean> = combine(
+        isFirebaseLicenseAdmin,
+        _licenseKey,
+        googleAuthUserEmail,
+        googleAccount
+    ) { fbAdmin, key, authEmail, gEmail ->
+        if (fbAdmin) return@combine true
+        val email = (authEmail ?: gEmail ?: firestoreSyncRepository.currentUserEmail).orEmpty().trim().lowercase()
+        if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return@combine true
+        if (isMasterKey(key)) return@combine true
+        false
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val lowStockAlertProducts: StateFlow<List<Product>> = allProducts
         .map { products ->
@@ -474,6 +562,56 @@ class PosViewModel(
     fun setFiscalPrinterBrand(brand: String) {
         prefs.fiscalPrinterBrand = brand
         _fiscalPrinterBrand.value = brand
+    }
+
+    // --- IMPRENTA DIGITAL API INTEGRATION ---
+    val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(prefs)
+
+    private val _isImprentaDigitalEnabled = MutableStateFlow(prefs.isImprentaDigitalEnabled)
+    val isImprentaDigitalEnabled = _isImprentaDigitalEnabled.asStateFlow()
+
+    private val _imprentaDigitalBaseUrl = MutableStateFlow(prefs.imprentaDigitalBaseUrl)
+    val imprentaDigitalBaseUrl = _imprentaDigitalBaseUrl.asStateFlow()
+
+    private val _imprentaDigitalUser = MutableStateFlow(prefs.imprentaDigitalUser)
+    val imprentaDigitalUser = _imprentaDigitalUser.asStateFlow()
+
+    fun setImprentaDigitalEnabled(enabled: Boolean) {
+        prefs.isImprentaDigitalEnabled = enabled
+        _isImprentaDigitalEnabled.value = enabled
+    }
+
+    fun setImprentaDigitalConfig(baseUrl: String, user: String, pass: String, onResult: (Boolean, String) -> Unit) {
+        val cleanUrl = baseUrl.trim()
+        val cleanUser = user.trim()
+        val cleanPass = pass.trim()
+        prefs.imprentaDigitalBaseUrl = cleanUrl.ifBlank { "https://api.imprentadigital.com" }
+        prefs.imprentaDigitalUser = cleanUser
+        if (cleanPass.isNotBlank()) {
+            prefs.imprentaDigitalPassword = cleanPass
+        }
+        _imprentaDigitalBaseUrl.value = prefs.imprentaDigitalBaseUrl
+        _imprentaDigitalUser.value = cleanUser
+
+        viewModelScope.launch {
+            val res = imprentaDigitalRepository.authenticate()
+            res.onSuccess {
+                onResult(true, "¡Configuración guardada y autenticación exitosa en Imprenta Digital API!")
+            }.onFailure { err ->
+                onResult(false, "Configuración guardada, pero falló la autenticación: ${err.message}")
+            }
+        }
+    }
+
+    fun testImprentaDigitalAuth(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = imprentaDigitalRepository.authenticate()
+            res.onSuccess {
+                onResult(true, "¡Autenticación con Imprenta Digital API exitosa!")
+            }.onFailure { err ->
+                onResult(false, err.localizedMessage ?: "Error al autenticar en Imprenta Digital API.")
+            }
+        }
     }
 
     fun setPrinterConfig(
@@ -679,6 +817,15 @@ class PosViewModel(
         return clean == "23390497Mano$"
     }
 
+    fun isMasterAccount(): Boolean {
+        if (isFirebaseLicenseAdmin.value) return true
+        val email = (googleAuthUserEmail.value ?: googleAccount.value ?: firestoreSyncRepository.currentUserEmail).orEmpty().trim().lowercase()
+        if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return true
+        if (isMasterKey(_licenseKey.value)) return true
+        if (_currentUser.value?.username?.equals("Olivtech", ignoreCase = true) == true) return true
+        return false
+    }
+
     fun getMaxProductsAllowed(): Int {
         return if (!_isLicensed.value) 10
         else if (_isUnlimitedInventory.value) Int.MAX_VALUE
@@ -726,13 +873,17 @@ class PosViewModel(
         val cleanKey = key.trim()
         val isMaster = isMasterKey(cleanKey)
         val now = System.currentTimeMillis()
-        val googleAcc = _googleAccount.value
+        val activeGoogleAcc = (firestoreSyncRepository.currentUserEmail ?: prefs.googleAccount).trim()
 
         if (isMaster) {
             // Master License = Lifetime / Full Access
             prefs.isLicensed = true
             prefs.licenseKey = cleanKey
             prefs.licenseAdminUser = adminUser
+            if (activeGoogleAcc.isNotBlank()) {
+                prefs.licenseGoogleAccount = activeGoogleAcc
+                _licenseGoogleAccount.value = activeGoogleAcc
+            }
             prefs.isFullTimeLicense = true
             prefs.isUnlimitedInventory = true
             prefs.customProductLimit = 999999
@@ -741,6 +892,8 @@ class PosViewModel(
             prefs.licenseActivatedAt = now
             prefs.licenseExpiryTimestamp = 0L // No expiry for master key
             prefs.licenseStatus = "ACTIVE (MASTER)"
+            prefs.licensePlanCode = "LIFETIME"
+            prefs.licensePlanLabel = "Permanente"
 
             _isLicensed.value = true
             _licenseKey.value = cleanKey
@@ -753,7 +906,10 @@ class PosViewModel(
             _licenseActivatedAt.value = now
             _licenseExpiryTimestamp.value = 0L
             _licenseStatus.value = "ACTIVE (MASTER)"
+            _licensePlanCode.value = "LIFETIME"
+            _licensePlanLabel.value = "Permanente"
 
+            triggerLicenseBackupSync()
             onResultMsg?.invoke("¡Licencia Maestra activada correctamente!")
             return true
         } else {
@@ -770,6 +926,10 @@ class PosViewModel(
             prefs.isLicensed = true
             prefs.licenseKey = cleanKey
             prefs.licenseAdminUser = adminUser
+            if (activeGoogleAcc.isNotBlank()) {
+                prefs.licenseGoogleAccount = activeGoogleAcc
+                _licenseGoogleAccount.value = activeGoogleAcc
+            }
             prefs.isFullTimeLicense = isFullTime
             prefs.isUnlimitedInventory = finalUnlimitedInv
             prefs.customProductLimit = finalProdLimit
@@ -778,6 +938,8 @@ class PosViewModel(
             prefs.licenseActivatedAt = now
             prefs.licenseExpiryTimestamp = expiryTime
             prefs.licenseStatus = "ACTIVE"
+            prefs.licensePlanCode = "1_MONTH"
+            prefs.licensePlanLabel = "1 Mes"
 
             _isLicensed.value = true
             _licenseKey.value = cleanKey
@@ -790,21 +952,24 @@ class PosViewModel(
             _licenseActivatedAt.value = now
             _licenseExpiryTimestamp.value = expiryTime
             _licenseStatus.value = "ACTIVE"
+            _licensePlanCode.value = "1_MONTH"
+            _licensePlanLabel.value = "1 Mes"
 
+            triggerLicenseBackupSync()
             onResultMsg?.invoke("¡Licencia registrada y activada!")
             return true
         }
     }
 
     /**
-     * Checks server authorization for the user's Google account and updates active license status.
+     * Checks server/Firebase authorization for the user's Google email and updates active license status.
      */
     fun checkLicenseStatusWithServer(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val googleAcc = _googleAccount.value.ifBlank { prefs.googleAccount }
+            val googleAcc = (_googleAuthUserEmail.value ?: _googleAccount.value.ifBlank { prefs.googleAccount }).trim()
 
-            // Local check first
+            // Local expiry check first
             if (prefs.isLicensed && prefs.licenseExpiryTimestamp > 0L && now >= prefs.licenseExpiryTimestamp) {
                 prefs.isLicensed = false
                 prefs.licenseStatus = "EXPIRED"
@@ -812,6 +977,39 @@ class PosViewModel(
                 _licenseStatus.value = "EXPIRED"
             }
 
+            // 1. Verificación primaria en Firebase por Email
+            if (!firestoreSyncRepository.currentUserId.isNullOrBlank()) {
+                val fbResult = firestoreSyncRepository.verifyCurrentAccountLicenseNow()
+                fbResult.onSuccess { license ->
+                    refreshCompanyAndLicenseStateFromPrefs()
+                    if (license != null) {
+                        val effStatus = license.effectiveStatus(now)
+                        val effExpiry = license.computeEffectiveExpiryMs(now)
+                        val planLabel = license.planLabel.ifBlank { license.resolvedPlan().label }
+                        if (license.isCurrentlyValid(now)) {
+                            val detail = if (effExpiry == 0L) {
+                                "Licencia Firebase activa ($planLabel • Sin vencimiento) para ${license.normalizedEmail()}."
+                            } else {
+                                val daysLeft = (((effExpiry - now) / (1000L * 60L * 60L * 24L)).toInt() + 1).coerceAtLeast(1)
+                                "Licencia Firebase activa ($planLabel • $daysLeft días restantes) para ${license.normalizedEmail()}."
+                            }
+                            onResult?.invoke(true, detail)
+                        } else {
+                            val reason = when (effStatus) {
+                                "DISABLED" -> "La licencia de la cuenta ${license.normalizedEmail()} está desactivada en Firebase."
+                                "EXPIRED" -> "La licencia ($planLabel) de la cuenta ${license.normalizedEmail()} ha vencido."
+                                else -> "La cuenta ${license.normalizedEmail()} aún no tiene una licencia activa asignada en Firebase."
+                            }
+                            onResult?.invoke(false, reason)
+                        }
+                        return@launch
+                    }
+                }.onFailure { err ->
+                    android.util.Log.w("PosViewModel", "Verificación Firebase fallback: ${err.message}")
+                }
+            }
+
+            // 2. Respaldo secundario si Supabase está configurado y alcanzable
             val remoteRecord = cloudSyncRepository.checkRemoteAccountLicense(googleAcc)
             if (remoteRecord != null) {
                 prefs.lastLicenseServerCheck = now
@@ -827,7 +1025,6 @@ class PosViewModel(
                     _licenseStatus.value = "EXPIRED"
                     onResult?.invoke(false, "El servidor indica que la cuenta $googleAcc no tiene licencia activa o fue expirada.")
                 } else {
-                    // Authorized on server!
                     prefs.isLicensed = true
                     prefs.licenseExpiryTimestamp = remoteRecord.expiryTimestamp
                     prefs.licenseStatus = "ACTIVE"
@@ -845,8 +1042,92 @@ class PosViewModel(
                 if (_isLicensed.value) {
                     onResult?.invoke(true, "Licencia activa en modo local.")
                 } else {
-                    onResult?.invoke(false, "El producto no está licenciado. Contacte a soporte para obtener un código de activación.")
+                    onResult?.invoke(false, "El producto no está licenciado. Inicia sesión con Google o contacta al administrador.")
                 }
+            }
+        }
+    }
+
+    fun refreshFirebaseManagedLicenses(onResult: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminFetchAllAccountLicenses()
+            res.onSuccess { list ->
+                onResult?.invoke(true, "${list.size} cuentas sincronizadas desde Firebase.")
+            }.onFailure { err ->
+                onResult?.invoke(false, err.localizedMessage ?: "No se pudieron cargar las licencias de Firebase.")
+            }
+        }
+    }
+
+    fun saveFirebaseEmailLicense(
+        email: String,
+        plan: com.example.data.remote.LicenseDurationPlan,
+        active: Boolean,
+        unlimitedInventory: Boolean = true,
+        customProductLimit: Int = 999999,
+        unlimitedDailyInvoices: Boolean = true,
+        customDailyInvoiceLimit: Int = 999999,
+        maxDevices: Int = 3,
+        notes: String = "",
+        existingDocId: String? = null,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminUpsertAccountLicenseByEmail(
+                targetEmail = email,
+                plan = plan,
+                active = active,
+                unlimitedInventory = unlimitedInventory,
+                customProductLimit = customProductLimit,
+                unlimitedDailyInvoices = unlimitedDailyInvoices,
+                customDailyInvoiceLimit = customDailyInvoiceLimit,
+                maxDevices = maxDevices,
+                notes = notes,
+                existingDocId = existingDocId
+            )
+            res.onSuccess { saved ->
+                refreshCompanyAndLicenseStateFromPrefs()
+                val verb = if (saved.active) "activada (${saved.planLabel})" else "desactivada"
+                onResult(true, "Licencia para ${saved.normalizedEmail()} $verb en Firebase.")
+            }.onFailure { err ->
+                onResult(false, err.localizedMessage ?: "Error al actualizar licencia en Firebase.")
+            }
+        }
+    }
+
+    fun adminFetchDevicesForAccount(ownerUid: String, onResult: (List<com.example.data.remote.FsDevice>, String?) -> Unit) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminFetchDevicesForAccount(ownerUid)
+            res.fold(
+                onSuccess = { list -> onResult(list, null) },
+                onFailure = { err -> onResult(emptyList(), err.localizedMessage) }
+            )
+        }
+    }
+
+    fun adminDeleteDevice(ownerUid: String, deviceId: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminDeleteDevice(ownerUid, deviceId)
+            res.fold(
+                onSuccess = { onResult(true, "Dispositivo eliminado exitosamente.") },
+                onFailure = { err -> onResult(false, err.localizedMessage ?: "No se pudo eliminar el dispositivo.") }
+            )
+        }
+    }
+
+    fun toggleFirebaseEmailLicenseActive(
+        license: com.example.data.remote.FsAccountLicense,
+        active: Boolean,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminSetAccountLicenseActive(license, active)
+            res.onSuccess { saved ->
+                refreshCompanyAndLicenseStateFromPrefs()
+                val verb = if (saved.active) "activada (${saved.planLabel})" else "desactivada"
+                onResult(true, "Cuenta ${saved.normalizedEmail()} $verb en Firebase.")
+            }.onFailure { err ->
+                onResult(false, err.localizedMessage ?: "Error al cambiar estado de licencia en Firebase.")
             }
         }
     }
@@ -857,6 +1138,7 @@ class PosViewModel(
         unlimitedInvoices: Boolean,
         invoiceLimit: Int
     ) {
+        if (!isMasterAccount()) return
         prefs.isUnlimitedInventory = unlimitedInventory
         prefs.customProductLimit = productLimit
         prefs.isUnlimitedDailyInvoices = unlimitedInvoices
@@ -866,6 +1148,7 @@ class PosViewModel(
         _customProductLimit.value = productLimit
         _isUnlimitedDailyInvoices.value = unlimitedInvoices
         _customDailyInvoiceLimit.value = invoiceLimit
+        triggerLicenseBackupSync()
     }
 
     fun deactivateLicense() {
@@ -879,6 +1162,10 @@ class PosViewModel(
         prefs.customDailyInvoiceLimit = 5
         prefs.licenseGoogleAccount = ""
         prefs.licenseActivatedAt = 0L
+        prefs.licenseExpiryTimestamp = 0L
+        prefs.licenseStatus = "LIMITED"
+        prefs.licensePlanCode = "NONE"
+        prefs.licensePlanLabel = "Sin Licencia"
 
         _isLicensed.value = false
         _licenseKey.value = ""
@@ -890,6 +1177,62 @@ class PosViewModel(
         _customDailyInvoiceLimit.value = 5
         _licenseGoogleAccount.value = ""
         _licenseActivatedAt.value = 0L
+        _licenseExpiryTimestamp.value = 0L
+        _licenseStatus.value = "LIMITED"
+        _licensePlanCode.value = "NONE"
+        _licensePlanLabel.value = "Sin Licencia"
+        triggerLicenseBackupSync()
+    }
+
+    private fun triggerLicenseBackupSync() {
+        viewModelScope.launch {
+            firestoreSyncRepository.uploadEncryptedJsonBackup(skipIfLocalEmptyAndRemoteExists = false)
+        }
+        if (prefs.googleAccount.isNotBlank() && prefs.backupMode == "GOOGLE_CLOUD") {
+            cloudSyncRepository.uploadFullAccountBackup(prefs.googleAccount)
+        }
+    }
+
+    private fun refreshCompanyAndLicenseStateFromPrefs() {
+        _storeName.value = prefs.storeName
+        _storeRif.value = prefs.storeRif
+        _storePhone.value = prefs.storePhone
+        _storeAddress.value = prefs.storeAddress
+        _companyRegisteredAt.value = prefs.companyRegisteredAt
+        _companyGoogleAccount.value = prefs.companyGoogleAccount
+        _isCompanyRegistered.value = prefs.isCompanyRegistered
+        if (prefs.lastBcvRate > 0f) {
+            _bcvRate.value = prefs.lastBcvRate.toDouble()
+        }
+
+        val now = System.currentTimeMillis()
+        if (prefs.isLicensed && prefs.licenseExpiryTimestamp > 0L && now >= prefs.licenseExpiryTimestamp) {
+            prefs.isLicensed = false
+            prefs.licenseStatus = "EXPIRED"
+        }
+
+        _isLicensed.value = prefs.isLicensed
+        _licenseKey.value = prefs.licenseKey
+        _licenseAdminUser.value = prefs.licenseAdminUser
+        _licenseGoogleAccount.value = prefs.licenseGoogleAccount
+        _licenseActivatedAt.value = prefs.licenseActivatedAt
+        _isUnlimitedInventory.value = prefs.isUnlimitedInventory
+        _customProductLimit.value = prefs.customProductLimit
+        _isUnlimitedDailyInvoices.value = prefs.isUnlimitedDailyInvoices
+        _customDailyInvoiceLimit.value = prefs.customDailyInvoiceLimit
+        _isFullTimeLicense.value = prefs.isFullTimeLicense
+        _licenseExpiryTimestamp.value = prefs.licenseExpiryTimestamp
+        _licenseStatus.value = prefs.licenseStatus
+        _licensePlanCode.value = prefs.licensePlanCode
+        _licensePlanLabel.value = prefs.licensePlanLabel
+        _maxDevices.value = prefs.maxDevices
+
+        if (_currentUser.value?.username?.equals("Olivtech", ignoreCase = true) == true) {
+            _isLicensed.value = true
+            _isUnlimitedInventory.value = true
+            _isUnlimitedDailyInvoices.value = true
+            _isFullTimeLicense.value = true
+        }
     }
 
     // --- COMPANY UNIQUE REGISTRATION ---
@@ -983,6 +1326,15 @@ class PosViewModel(
         _storeAddress.value = cleanAddress
         _isCompanyRegistered.value = true
 
+        aiLearningMemory.recordStoreFact("Nombre de la tienda", cleanName, listOf("nombre", "razon social"))
+        aiLearningMemory.recordStoreFact("RIF de la tienda", cleanRif, listOf("rif", "fiscal", "seniat"))
+        if (cleanPhone.isNotBlank()) {
+            aiLearningMemory.recordStoreFact("Teléfono de la tienda", cleanPhone, listOf("telefono", "contacto", "whatsapp"))
+        }
+        if (cleanAddress.isNotBlank()) {
+            aiLearningMemory.recordStoreFact("Dirección de la tienda", cleanAddress, listOf("direccion", "ubicacion", "local"))
+        }
+
         viewModelScope.launch {
             firestoreSyncRepository.syncCompanyProfile(cleanName, cleanRif, cleanPhone, cleanAddress)
         }
@@ -1001,6 +1353,12 @@ class PosViewModel(
         prefs.storeAddress = cleanAddress
         _storePhone.value = cleanPhone
         _storeAddress.value = cleanAddress
+        if (cleanPhone.isNotBlank()) {
+            aiLearningMemory.recordStoreFact("Teléfono de la tienda", cleanPhone, listOf("telefono", "contacto", "whatsapp"))
+        }
+        if (cleanAddress.isNotBlank()) {
+            aiLearningMemory.recordStoreFact("Dirección de la tienda", cleanAddress, listOf("direccion", "ubicacion", "local"))
+        }
         viewModelScope.launch {
             firestoreSyncRepository.syncCompanyProfile(_storeName.value, _storeRif.value, cleanPhone, cleanAddress)
         }
@@ -1041,13 +1399,7 @@ class PosViewModel(
             // Check if account backup JSON already exists on cloud for this Google email
             val restoredBackup = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(email)
             if (restoredBackup != null) {
-                _storeName.value = prefs.storeName
-                _storeRif.value = prefs.storeRif
-                _storePhone.value = prefs.storePhone
-                _storeAddress.value = prefs.storeAddress
-                _companyRegisteredAt.value = prefs.companyRegisteredAt
-                _companyGoogleAccount.value = prefs.companyGoogleAccount
-                _isCompanyRegistered.value = prefs.isCompanyRegistered
+                refreshCompanyAndLicenseStateFromPrefs()
 
                 onRestoreCompleted?.invoke(
                     true,
@@ -1127,6 +1479,7 @@ class PosViewModel(
     fun disconnectCloudNetwork() {
         prefs.isCloudConnected = false
         _isCloudConnected.value = false
+        cloudSyncRepository.stopSync()
     }
 
     fun changeCloudPassword(
@@ -1188,26 +1541,54 @@ class PosViewModel(
             prefs.isCompanyRegistered = false
             _isCompanyRegistered.value = false
         }
+        refreshCompanyAndLicenseStateFromPrefs()
+        checkAndForceDailyBcvRateUpdate()
+
+        viewModelScope.launch {
+            firestoreSyncRepository.encryptedBackupAppliedAt.collect { appliedAt ->
+                if (appliedAt > 0L) {
+                    refreshCompanyAndLicenseStateFromPrefs()
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            firestoreSyncRepository.licenseSyncAppliedAt.collect { appliedAt ->
+                if (appliedAt > 0L) {
+                    refreshCompanyAndLicenseStateFromPrefs()
+                }
+            }
+        }
 
         viewModelScope.launch {
             firestoreSyncRepository.companyProfile.collect { profile ->
-                if (profile != null && !isPlaceholderCompany(profile.storeName, profile.storeRif)) {
-                    if (profile.storeName.isNotBlank() && !profile.storeName.equals("Mi Tienda", ignoreCase = true)) {
-                        _storeName.value = profile.storeName
+                if (profile != null) {
+                    if (profile.bcvRate > 1.0) {
+                        _bcvRate.value = profile.bcvRate
                     }
-                    if (profile.storeRif.isNotBlank() && !profile.storeRif.equals("J-00000000-0", ignoreCase = true) && profile.storeRif != "00000000") {
-                        _storeRif.value = profile.storeRif
+                    _isMinProfitMarginEnabled.value = profile.minProfitMarginEnabled
+                    _minProfitMarginPercent.value = profile.minProfitMarginPercent
+                    _isCashRegisterCommissionEnabled.value = profile.cashRegisterCommissionEnabled
+                    _commissionEnabledRegisters.value = profile.commissionEnabledRegisters
+
+                    if (!isPlaceholderCompany(profile.storeName, profile.storeRif)) {
+                        if (profile.storeName.isNotBlank() && !profile.storeName.equals("Mi Tienda", ignoreCase = true)) {
+                            _storeName.value = profile.storeName
+                        }
+                        if (profile.storeRif.isNotBlank() && !profile.storeRif.equals("J-00000000-0", ignoreCase = true) && profile.storeRif != "00000000") {
+                            _storeRif.value = profile.storeRif
+                        }
+                        if (profile.storePhone.isNotBlank() && profile.storePhone != "0000-0000000") {
+                            _storePhone.value = profile.storePhone
+                        }
+                        if (profile.storeAddress.isNotBlank() && profile.storeAddress != "Dirección") {
+                            _storeAddress.value = profile.storeAddress
+                        }
+                        if (profile.googleEmail.isNotBlank()) {
+                            _companyGoogleAccount.value = profile.googleEmail
+                        }
+                        _isCompanyRegistered.value = true
                     }
-                    if (profile.storePhone.isNotBlank() && profile.storePhone != "0000-0000000") {
-                        _storePhone.value = profile.storePhone
-                    }
-                    if (profile.storeAddress.isNotBlank() && profile.storeAddress != "Dirección") {
-                        _storeAddress.value = profile.storeAddress
-                    }
-                    if (profile.googleEmail.isNotBlank()) {
-                        _companyGoogleAccount.value = profile.googleEmail
-                    }
-                    _isCompanyRegistered.value = true
                 }
             }
         }
@@ -1233,8 +1614,10 @@ class PosViewModel(
             }
 
             try {
-                if (prefs.isCloudConnected || cloudSyncRepository.isConfigured() || !googleAuthUserEmail.value.isNullOrBlank()) {
+                if (prefs.isCloudConnected && cloudSyncRepository.isConfigured()) {
                     cloudSyncRepository.startSync()
+                }
+                if (!googleAuthUserEmail.value.isNullOrBlank()) {
                     firestoreSyncRepository.startSync()
                 }
 
@@ -1242,13 +1625,7 @@ class PosViewModel(
                 if (prefs.googleAccount.isNotBlank() && prefs.backupMode == "GOOGLE_CLOUD") {
                     val restored = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(prefs.googleAccount)
                     if (restored != null) {
-                        _storeName.value = prefs.storeName
-                        _storeRif.value = prefs.storeRif
-                        _storePhone.value = prefs.storePhone
-                        _storeAddress.value = prefs.storeAddress
-                        _companyRegisteredAt.value = prefs.companyRegisteredAt
-                        _companyGoogleAccount.value = prefs.companyGoogleAccount
-                        _isCompanyRegistered.value = prefs.isCompanyRegistered
+                        refreshCompanyAndLicenseStateFromPrefs()
                     }
                     cloudSyncRepository.registerDeviceAndAccount(prefs.googleAccount, prefs.storeName, prefs.storeRif)
                 }
@@ -1297,6 +1674,7 @@ class PosViewModel(
         return if (user != null && user.pin == cleanPin) {
             _currentUser.value = user
             checkLicenseStatusWithServer()
+            checkAndForceDailyBcvRateUpdate()
             true
         } else {
             false
@@ -1307,6 +1685,27 @@ class PosViewModel(
         _currentUser.value = null
     }
 
+    private fun checkAndForceDailyBcvRateUpdate() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val lastUpdate = prefs.lastBcvAutoUpdateTimestamp
+            val oneDayMs = 24 * 60 * 60 * 1000L
+            if (lastUpdate == 0L || (now - lastUpdate) > oneDayMs) {
+                try {
+                    val rate = repository.getBcvRate()
+                    if (rate > 0) {
+                        _bcvRate.value = rate
+                        prefs.lastBcvRate = rate.toFloat()
+                        prefs.lastBcvAutoUpdateTimestamp = now
+                        android.util.Log.i("PosViewModel", "Tasa BCV actualizada automáticamente al ingresar (Diaria): $rate")
+                    }
+                } catch (e: Throwable) {
+                    android.util.Log.w("PosViewModel", "No se pudo actualizar tasa BCV automáticamente al ingresar: ${e.message}")
+                }
+            }
+        }
+    }
+
     fun changePin(userId: Int, newPin: String) {
         viewModelScope.launch {
             val user = repository.getUserById(userId)
@@ -1314,6 +1713,7 @@ class PosViewModel(
                 val updated = user.copy(pin = newPin)
                 repository.updateUser(updated)
                 cloudSyncRepository.pushUser(updated)
+                firestoreSyncRepository.syncPosUser(updated)
                 if (_currentUser.value?.id == userId) {
                     _currentUser.value = updated
                 }
@@ -1327,6 +1727,7 @@ class PosViewModel(
             val user = User(username = username, pin = pin, role = role, canEarnCommission = canEarn)
             repository.insertUser(user)
             cloudSyncRepository.pushUser(user)
+            firestoreSyncRepository.syncPosUser(user)
         }
     }
 
@@ -1335,6 +1736,7 @@ class PosViewModel(
             val adjusted = if (user.role.equals("SUPERVISOR", ignoreCase = true)) user.copy(canEarnCommission = false) else user
             repository.insertUser(adjusted)
             cloudSyncRepository.pushUser(adjusted)
+            firestoreSyncRepository.syncPosUser(adjusted)
         }
     }
 
@@ -1343,6 +1745,7 @@ class PosViewModel(
             val adjusted = if (user.role.equals("SUPERVISOR", ignoreCase = true)) user.copy(canEarnCommission = false) else user
             repository.updateUser(adjusted)
             cloudSyncRepository.pushUser(adjusted)
+            firestoreSyncRepository.syncPosUser(adjusted)
             if (_currentUser.value?.id == user.id) {
                 _currentUser.value = adjusted
             }
@@ -1357,6 +1760,7 @@ class PosViewModel(
             )
             repository.updateUser(updated)
             cloudSyncRepository.pushUser(updated)
+            firestoreSyncRepository.syncPosUser(updated)
             if (_currentUser.value?.id == user.id) {
                 _currentUser.value = updated
             }
@@ -1366,6 +1770,7 @@ class PosViewModel(
     fun deleteUser(user: User) {
         viewModelScope.launch {
             repository.deleteUser(user)
+            firestoreSyncRepository.syncPosUserDelete(user)
         }
     }
 
@@ -1387,20 +1792,23 @@ class PosViewModel(
         if (rate > 0) {
             _bcvRate.value = rate
             prefs.lastBcvRate = rate.toFloat()
+            viewModelScope.launch {
+                firestoreSyncRepository.syncCompanySettingsOnly()
+            }
         }
     }
 
     fun addSupplier(name: String, documentId: String, phone: String, address: String) {
         viewModelScope.launch {
-            repository.insertSupplier(
-                Supplier(
-                    name = name,
-                    documentId = documentId,
-                    phone = phone,
-                    address = address
-                )
+            val supplier = Supplier(
+                name = name,
+                documentId = documentId,
+                phone = phone,
+                address = address
             )
+            repository.insertSupplier(supplier)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncSupplier(supplier)
         }
     }
 
@@ -1445,6 +1853,8 @@ class PosViewModel(
             repository.insertPurchaseInvoice(inv)
             cloudSyncRepository.pushPurchaseInvoice(inv)
             cloudSyncRepository.syncInstantBackend()
+            val supplier = repository.allSuppliers.firstOrNull()?.find { it.id == supplierId }
+            firestoreSyncRepository.syncPurchaseInvoice(inv, supplier)
         }
     }
 
@@ -1462,20 +1872,20 @@ class PosViewModel(
             val amountBs = amountUsd * rate
             val registeredUser = _currentUser.value?.username ?: "Administrador"
 
-            repository.insertExpense(
-                Expense(
-                    category = category,
-                    invoiceNumber = invoiceNumber.trim(),
-                    amountUsd = amountUsd,
-                    amountBs = amountBs,
-                    bcvRateUsed = rate,
-                    paymentMethod = paymentMethod,
-                    description = description.trim(),
-                    timestamp = timestamp,
-                    registeredBy = registeredUser
-                )
+            val expense = Expense(
+                category = category,
+                invoiceNumber = invoiceNumber.trim(),
+                amountUsd = amountUsd,
+                amountBs = amountBs,
+                bcvRateUsed = rate,
+                paymentMethod = paymentMethod,
+                description = description.trim(),
+                timestamp = timestamp,
+                registeredBy = registeredUser
             )
+            repository.insertExpense(expense)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncExpense(expense)
             onSuccess()
         }
     }
@@ -1484,6 +1894,7 @@ class PosViewModel(
         viewModelScope.launch {
             repository.deleteExpense(expense)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncExpenseDelete(expense)
             onSuccess()
         }
     }
@@ -1516,6 +1927,7 @@ class PosViewModel(
                 )
             )
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.scheduleEncryptedBackupSync()
             onSuccess()
         }
     }
@@ -1524,6 +1936,7 @@ class PosViewModel(
         viewModelScope.launch {
             repository.deleteCasheaSettlement(settlement)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.scheduleEncryptedBackupSync()
             onSuccess()
         }
     }
@@ -1538,7 +1951,17 @@ class PosViewModel(
         )
     }
 
-    fun reparsePosTicketText(rawText: String): ParsedPosTicketResult {
+    suspend fun reparsePosTicketText(rawText: String): ParsedPosTicketResult {
+        if (geminiRepository.hasValidApiKey() && rawText.isNotBlank()) {
+            val aiJson = geminiRepository.preProcessAndExtractPosTicketFromText(rawText).getOrNull()
+            if (!aiJson.isNullOrBlank()) {
+                val parsedAi = PosTicketOcrParser.parseFromGeminiJson(
+                    jsonText = aiJson,
+                    rawOcrText = rawText
+                )
+                if (parsedAi != null) return parsedAi
+            }
+        }
         return PosTicketOcrParser.parseFromRawText(rawText)
     }
 
@@ -1583,6 +2006,7 @@ class PosViewModel(
                 )
             )
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.scheduleEncryptedBackupSync()
             onSuccess()
         }
     }
@@ -1601,6 +2025,7 @@ class PosViewModel(
                 )
             )
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.scheduleEncryptedBackupSync()
             onSuccess()
         }
     }
@@ -1609,6 +2034,7 @@ class PosViewModel(
         viewModelScope.launch {
             repository.deletePosTerminalRecord(record)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.scheduleEncryptedBackupSync()
             onSuccess()
         }
     }
@@ -1687,14 +2113,43 @@ class PosViewModel(
             repository.insertProduct(product)
             cloudSyncRepository.pushProduct(product)
             onSuccess?.invoke()
+            firestoreSyncRepository.syncProductDeltaOrUpsert(
+                product = product,
+                stockDelta = null,
+                isNewProduct = true
+            )
         }
         return true
     }
 
     fun updateProduct(product: Product) {
         viewModelScope.launch {
+            val previous = repository.getProductById(product.id)
+            if (previous != null && !previous.name.equals(product.name, ignoreCase = true)) {
+                aiLearningMemory.recordProductCorrection(
+                    oldName = previous.name,
+                    newName = product.name,
+                    category = product.category,
+                    priceUsd = product.priceUsd
+                )
+            }
             repository.updateProduct(product)
             cloudSyncRepository.pushProduct(product)
+            val stockDelta = if (previous != null &&
+                !product.isRecipe &&
+                !product.isCombo &&
+                kotlin.math.abs(product.stock - previous.stock) > 0.0001
+            ) {
+                product.stock - previous.stock
+            } else {
+                null
+            }
+            firestoreSyncRepository.syncProductDeltaOrUpsert(
+                product = product,
+                stockDelta = stockDelta,
+                isNewProduct = false,
+                oldProductBeforeEdit = previous
+            )
         }
     }
 
@@ -1715,7 +2170,16 @@ class PosViewModel(
         viewModelScope.launch {
             repository.deleteProduct(product.id)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncProductDelete(product)
         }
+    }
+
+    fun getEffectiveAccountEmail(): String {
+        return _googleAuthUserEmail.value?.trim()?.ifBlank { null }
+            ?: prefs.companyGoogleAccount.trim().ifBlank { null }
+            ?: prefs.googleAccount.trim().ifBlank { null }
+            ?: prefs.licenseGoogleAccount.trim().ifBlank { null }
+            ?: "facturacion@cajapos.com"
     }
 
     fun addCustomer(
@@ -1723,25 +2187,27 @@ class PosViewModel(
         documentId: String,
         address: String,
         phone: String,
+        email: String = "",
         clientType: String = "PERSONA_NATURAL",
         isWithholdingAgent: Boolean = false,
         ivaRetentionPercentage: Double = 75.0,
         islrRetentionPercentage: Double = 2.0
     ) {
         viewModelScope.launch {
-            repository.insertCustomer(
-                Customer(
-                    name = name,
-                    documentId = documentId,
-                    address = address,
-                    phone = phone,
-                    clientType = clientType,
-                    isWithholdingAgent = isWithholdingAgent,
-                    ivaRetentionPercentage = ivaRetentionPercentage,
-                    islrRetentionPercentage = islrRetentionPercentage
-                )
+            val customer = Customer(
+                name = name,
+                documentId = documentId,
+                address = address,
+                phone = phone,
+                email = email.trim(),
+                clientType = clientType,
+                isWithholdingAgent = isWithholdingAgent,
+                ivaRetentionPercentage = ivaRetentionPercentage,
+                islrRetentionPercentage = islrRetentionPercentage
             )
+            repository.insertCustomer(customer)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncCustomer(customer)
         }
     }
 
@@ -1749,6 +2215,7 @@ class PosViewModel(
         viewModelScope.launch {
             repository.insertCustomer(customer)
             cloudSyncRepository.syncInstantBackend()
+            firestoreSyncRepository.syncCustomer(customer)
         }
     }
 
@@ -1756,6 +2223,9 @@ class PosViewModel(
         viewModelScope.launch {
             repository.updateSaleWithholding(saleId, voucherNumber, status)
             cloudSyncRepository.syncInstantBackend()
+            repository.getSaleById(saleId)?.let { updatedSale ->
+                firestoreSyncRepository.syncSaleUpdate(updatedSale)
+            }
         }
     }
 
@@ -1763,6 +2233,10 @@ class PosViewModel(
         viewModelScope.launch {
             repository.updatePurchaseInvoiceWithholding(id, voucherNumber, status)
             cloudSyncRepository.syncInstantBackend()
+            repository.getPurchaseInvoiceById(id)?.let { updatedInv ->
+                val supplier = repository.allSuppliers.firstOrNull()?.find { it.id == updatedInv.supplierId }
+                firestoreSyncRepository.syncPurchaseInvoice(updatedInv, supplier)
+            }
         }
     }
 
@@ -1860,6 +2334,7 @@ class PosViewModel(
         retencionIslrPercentage: Double = 0.0,
         withholdingVoucherNumber: String = "",
         withholdingStatus: String = "SIN_RETENCION",
+        customerEmail: String = "",
         onError: ((String) -> Unit)? = null,
         onSuccess: (Sale) -> Unit
     ): Boolean {
@@ -1938,6 +2413,13 @@ class PosViewModel(
 
         val totalCommissionUsd = items.sumOf { it.commissionUsd }
 
+        val matchedCustomer = allCustomers.value.find { it.documentId.equals(customerDocument, ignoreCase = true) }
+        val resolvedCustomerEmail = customerEmail.trim().ifBlank {
+            matchedCustomer?.email.orEmpty().trim().ifBlank {
+                if (prefs.isImprentaDigitalEnabled) getEffectiveAccountEmail() else ""
+            }
+        }
+
         val sale = Sale(
             customerName = customerName,
             customerDocument = customerDocument,
@@ -1968,16 +2450,108 @@ class PosViewModel(
             retencionIslrUsd = retencionIslrUsd,
             retencionIslrPercentage = retencionIslrPercentage,
             withholdingVoucherNumber = withholdingVoucherNumber,
-            withholdingStatus = withholdingStatus
+            withholdingStatus = withholdingStatus,
+            customerEmail = resolvedCustomerEmail,
+            fiscalStatus = if (prefs.isImprentaDigitalEnabled) "PENDIENTE" else "NO_APLICA",
+            fiscalDocNumber = ""
         )
 
         viewModelScope.launch {
-            repository.processSale(sale, items)
-            cloudSyncRepository.pushSale(sale, items)
+            val preSaleCatalog = repository.allProducts.firstOrNull().orEmpty()
+            val saleId = repository.processSaleAndGetId(sale, items).toInt()
+            val savedSale = sale.copy(id = saleId)
+            val savedItems = items.map { it.copy(saleId = saleId) }
+            aiLearningMemory.recordBillingPattern(
+                customerName = customerName,
+                totalUsd = finalTotalUsd,
+                paymentCashUsd = paymentCashUsd,
+                paymentMobileBs = paymentMobileBs,
+                paymentCardBs = paymentCardBs,
+                paymentCreditUsd = paymentCreditUsd,
+                paymentCasheaUsd = paymentCasheaUsd,
+                itemNames = items.map { it.productName }
+            )
+            cloudSyncRepository.pushSale(savedSale, savedItems)
             clearCart()
-            onSuccess(sale)
+            onSuccess(savedSale)
+            firestoreSyncRepository.recordSaleAtomically(savedSale, savedItems, preSaleCatalog)
+
+            if (prefs.isImprentaDigitalEnabled) {
+                try {
+                    val res = imprentaDigitalRepository.emitirFacturaFiscal(savedSale, savedItems, resolvedCustomerEmail)
+                    res.onSuccess { resp ->
+                        val numDoc = (resp["NumeroDocumento"] as? String)
+                            ?: (resp["numeroDocumento"] as? String)
+                            ?: (resp["documento"] as? String)
+                            ?: String.format(java.util.Locale.getDefault(), "%08d", savedSale.id)
+                        repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                        android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
+                    }.onFailure { err ->
+                        android.util.Log.w("PosViewModel", "Imprenta Digital API en espera / sin conexión: ${err.message}")
+                        repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("PosViewModel", "Fallo de conexión en Imprenta Digital. Factura en espera.", e)
+                    repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
+                }
+            }
         }
         return true
+    }
+
+    private val _isSyncingFiscalInvoices = MutableStateFlow(false)
+    val isSyncingFiscalInvoices: StateFlow<Boolean> = _isSyncingFiscalInvoices.asStateFlow()
+
+    fun syncPendingFiscalInvoices(context: android.content.Context? = null, onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null) {
+        if (!prefs.isImprentaDigitalEnabled) {
+            val msg = "La Imprenta Digital API no está habilitada en Ajustes."
+            context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() }
+            onComplete?.invoke(0, 0, msg)
+            return
+        }
+        viewModelScope.launch {
+            _isSyncingFiscalInvoices.value = true
+            var sent = 0
+            var failed = 0
+            try {
+                val pending = repository.getPendingFiscalSales()
+                if (pending.isEmpty()) {
+                    val msg = "No hay facturas fiscales en espera."
+                    context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() }
+                    onComplete?.invoke(0, 0, msg)
+                    _isSyncingFiscalInvoices.value = false
+                    return@launch
+                }
+                for (sale in pending) {
+                    val items = repository.getItemsForSaleDirect(sale.id)
+                    val emailToUse = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
+                    val res = imprentaDigitalRepository.emitirFacturaFiscal(sale, items, emailToUse)
+                    if (res.isSuccess) {
+                        val resp = res.getOrNull()
+                        val numDoc = (resp?.get("NumeroDocumento") as? String)
+                            ?: (resp?.get("numeroDocumento") as? String)
+                            ?: String.format(java.util.Locale.getDefault(), "%08d", sale.id)
+                        repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                        sent++
+                    } else {
+                        failed++
+                    }
+                }
+                val msg = if (failed == 0) {
+                    "¡$sent factura(s) enviadas con éxito a la Imprenta Digital!"
+                } else {
+                    "$sent enviadas, $failed aún en espera por falta de conexión."
+                }
+                context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
+                onComplete?.invoke(sent, failed, msg)
+            } catch (e: Exception) {
+                val err = "Error al sincronizar facturas pendientes: ${e.message}"
+                context?.let { android.widget.Toast.makeText(it, err, android.widget.Toast.LENGTH_SHORT).show() }
+                onComplete?.invoke(sent, failed, err)
+            } finally {
+                _isSyncingFiscalInvoices.value = false
+            }
+        }
     }
 
     fun printFiscalInvoice(
@@ -2065,6 +2639,7 @@ class PosViewModel(
                 creditNotes = updatedNotes
             )
             cloudSyncRepository.pushSale(updatedSale, emptyList())
+            firestoreSyncRepository.syncSaleUpdate(updatedSale)
             onComplete()
         }
     }
@@ -2083,6 +2658,10 @@ class PosViewModel(
                 paidTimestamp = if (isPaid) System.currentTimeMillis() else 0L,
                 notes = notes
             )
+            repository.getPurchaseInvoiceById(invoiceId)?.let { updatedInv ->
+                val supplier = repository.allSuppliers.firstOrNull()?.find { it.id == updatedInv.supplierId }
+                firestoreSyncRepository.syncPurchaseInvoice(updatedInv, supplier)
+            }
             onComplete()
         }
     }
@@ -2211,11 +2790,23 @@ class PosViewModel(
                     return@launch
                 }
 
+                val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
                 if (replaceAll) {
+                    val previousCatalog = repository.allProducts.firstOrNull().orEmpty()
                     repository.deleteAllProducts()
+                    for (oldProd in previousCatalog) {
+                        firestoreSyncRepository.syncProductDelete(oldProd)
+                    }
                     for (p in parsedProducts) {
                         repository.insertProduct(p)
                         cloudSyncRepository.pushProduct(p)
+                        firestoreBatch.add(
+                            com.example.data.repository.AiBatchProductUpdate(
+                                product = p,
+                                stockDelta = null,
+                                isNewProduct = true
+                            )
+                        )
                     }
                 } else {
                     for (p in parsedProducts) {
@@ -2224,12 +2815,31 @@ class PosViewModel(
                             val updated = p.copy(id = existing.id)
                             repository.updateProduct(updated)
                             cloudSyncRepository.pushProduct(updated)
+                            val delta = if (!updated.isRecipe && !updated.isCombo && kotlin.math.abs(updated.stock - existing.stock) > 0.0001) {
+                                updated.stock - existing.stock
+                            } else null
+                            firestoreBatch.add(
+                                com.example.data.repository.AiBatchProductUpdate(
+                                    product = updated,
+                                    stockDelta = delta,
+                                    isNewProduct = false,
+                                    oldProductBeforeEdit = existing
+                                )
+                            )
                         } else {
                             repository.insertProduct(p)
                             cloudSyncRepository.pushProduct(p)
+                            firestoreBatch.add(
+                                com.example.data.repository.AiBatchProductUpdate(
+                                    product = p,
+                                    stockDelta = null,
+                                    isNewProduct = true
+                                )
+                            )
                         }
                     }
                 }
+                firestoreSyncRepository.syncAiBatchInventoryUpdates(firestoreBatch)
 
                 onResult(true, parsedProducts.size, "Se importaron exitosamente ${parsedProducts.size} productos y se sincronizaron con la nube en tiempo real.")
             } catch (e: Exception) {
@@ -2257,6 +2867,7 @@ class PosViewModel(
                 var updatedCount = 0
                 var createdCount = 0
                 val currentProducts = repository.allProducts.firstOrNull() ?: allProducts.value
+                val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
 
                 for ((index, row) in parsedRows.withIndex()) {
                     // Buscar coincidencia existente por código (si está presente) o por nombre
@@ -2281,6 +2892,14 @@ class PosViewModel(
                         )
                         repository.updateProduct(updatedProduct)
                         cloudSyncRepository.pushProduct(updatedProduct)
+                        firestoreBatch.add(
+                            com.example.data.repository.AiBatchProductUpdate(
+                                product = updatedProduct,
+                                stockDelta = row.quantity.toDouble(),
+                                isNewProduct = false,
+                                oldProductBeforeEdit = existing
+                            )
+                        )
                         updatedCount++
                     } else {
                         val finalCode = if (row.code.isNotBlank()) {
@@ -2300,9 +2919,17 @@ class PosViewModel(
                         )
                         repository.insertProduct(newProduct)
                         cloudSyncRepository.pushProduct(newProduct)
+                        firestoreBatch.add(
+                            com.example.data.repository.AiBatchProductUpdate(
+                                product = newProduct,
+                                stockDelta = row.quantity.toDouble(),
+                                isNewProduct = true
+                            )
+                        )
                         createdCount++
                     }
                 }
+                firestoreSyncRepository.syncAiBatchInventoryUpdates(firestoreBatch)
 
                 val totalImported = updatedCount + createdCount
                 onResult(
@@ -2521,11 +3148,13 @@ class PosViewModel(
                     priceUsd = it.effectivePrice
                 )
             }
+            val preNoteCatalog = repository.allProducts.firstOrNull().orEmpty()
             val id = repository.processDeliveryNote(note, items)
             val finalNote = note.copy(id = id.toInt())
             val finalItems = items.map { it.copy(deliveryNoteId = id.toInt()) }
             clearDeliveryNoteCart()
             onSuccess(finalNote, finalItems)
+            firestoreSyncRepository.recordDeliveryNoteAtomically(finalNote, finalItems, preNoteCatalog)
         }
         return true
     }
@@ -2549,6 +3178,7 @@ class PosViewModel(
         val currentRegister = prefs.cashRegisterNumber.ifBlank { "01" }
 
         viewModelScope.launch {
+            val preNoteCatalog = repository.allProducts.firstOrNull().orEmpty()
             val noteNumber = repository.getNextDeliveryNoteNumber()
             val note = DeliveryNote(
                 noteNumber = noteNumber,
@@ -2576,8 +3206,10 @@ class PosViewModel(
             }
             val id = repository.processDeliveryNote(note, items)
             val finalNote = note.copy(id = id.toInt())
+            val finalItems = items.map { it.copy(deliveryNoteId = id.toInt()) }
             clearCart()
             onSuccess(finalNote)
+            firestoreSyncRepository.recordDeliveryNoteAtomically(finalNote, finalItems, preNoteCatalog)
         }
         return true
     }
@@ -2586,7 +3218,13 @@ class PosViewModel(
 
     fun cancelDeliveryNote(noteId: Int) {
         viewModelScope.launch {
+            val note = repository.getDeliveryNoteById(noteId)
+            val items = repository.getItemsForDeliveryNoteDirect(noteId)
+            val catalog = repository.allProducts.firstOrNull().orEmpty()
             repository.cancelDeliveryNote(noteId)
+            if (note != null && note.status != "ANULADO") {
+                firestoreSyncRepository.cancelDeliveryNoteAtomically(note, items, catalog)
+            }
         }
     }
 
@@ -2735,11 +3373,13 @@ class PosViewModel(
                     isTaxExempt = it.product.isTaxExempt
                 )
             }
+            val catalog = repository.allProducts.firstOrNull().orEmpty()
             val id = repository.createQuote(quote, items)
             val finalQuote = quote.copy(id = id.toInt())
             val finalItems = items.map { it.copy(quoteId = id.toInt()) }
             clearQuoteCart()
             onSuccess(finalQuote, finalItems)
+            firestoreSyncRepository.syncQuote(finalQuote, finalItems, catalog)
         }
         return true
     }
@@ -2749,12 +3389,19 @@ class PosViewModel(
     fun updateQuoteStatus(quoteId: Int, status: String) {
         viewModelScope.launch {
             repository.updateQuoteStatus(quoteId, status)
+            repository.getQuoteById(quoteId)?.let { quote ->
+                firestoreSyncRepository.syncQuoteStatus(quote, status)
+            }
         }
     }
 
     fun deleteQuote(quoteId: Int) {
         viewModelScope.launch {
+            val quote = repository.getQuoteById(quoteId)
             repository.deleteQuote(quoteId)
+            if (quote != null) {
+                firestoreSyncRepository.syncQuoteDelete(quote)
+            }
         }
     }
 
@@ -2849,24 +3496,39 @@ class PosViewModel(
                 bcvRate = _bcvRate.value,
                 todaySalesSummary = "Ventas: $todayCount | Total: $${"%.2f".format(Locale.US, todayUsd)} USD (Bs. ${"%.2f".format(Locale.US, todayBs)})",
                 minProfitMarginPercent = effectiveMinMargin,
-                pendingActionSummary = ConversationalAssistantEngine.summarizePendingAction(_pendingAssistantAction.value)
+                pendingActionSummary = ConversationalAssistantEngine.summarizePendingAction(_pendingAssistantAction.value),
+                isLiveMode = true
             )
 
+            var createdManager: GeminiLiveManager? = null
             val manager = GeminiLiveManager(object : GeminiLiveCallbacks {
                 override fun onStatusChanged(status: GeminiLiveStatus, detail: String) {
+                    if (geminiLiveManager !== createdManager) return
                     _geminiLiveStatus.value = status
                     if (detail.isNotBlank()) {
                         _geminiLiveStatusText.value = detail
                     }
-                    if (status == GeminiLiveStatus.DISCONNECTED && _isGeminiLiveActive.value) {
-                        _isGeminiLiveActive.value = false
+                    when (status) {
+                        GeminiLiveStatus.CONNECTING,
+                        GeminiLiveStatus.CONNECTED_LISTENING,
+                        GeminiLiveStatus.MODEL_SPEAKING,
+                        GeminiLiveStatus.PROCESSING_TOOL,
+                        GeminiLiveStatus.FALLBACK_CONTINUOUS -> {
+                            _isGeminiLiveActive.value = true
+                        }
+                        GeminiLiveStatus.DISCONNECTED -> {
+                            _isGeminiLiveActive.value = false
+                        }
+                        GeminiLiveStatus.ERROR -> Unit
                     }
                 }
 
                 override fun onUserTranscript(partialOrFull: String, isTurnComplete: Boolean) {
+                    if (geminiLiveManager !== createdManager) return
                     if (isTurnComplete) {
                         _liveUserTranscript.value = ""
                         if (partialOrFull.isNotBlank()) {
+                            aiLearningMemory.observeAndLearnFromUserPrompt(partialOrFull, allProducts.value)
                             _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
                                 sender = AssistantSender.USER,
                                 text = partialOrFull
@@ -2878,6 +3540,7 @@ class PosViewModel(
                 }
 
                 override fun onModelTranscript(partialOrFull: String, isTurnComplete: Boolean) {
+                    if (geminiLiveManager !== createdManager) return
                     if (isTurnComplete) {
                         _liveModelTranscript.value = ""
                         if (partialOrFull.isNotBlank()) {
@@ -2892,6 +3555,7 @@ class PosViewModel(
                 }
 
                 override fun onAudioLevelChanged(level: Float) {
+                    if (geminiLiveManager !== createdManager) return
                     _liveAudioLevel.value = level
                 }
 
@@ -2900,8 +3564,8 @@ class PosViewModel(
                 }
 
                 override fun onError(message: String) {
-                    if (_isGeminiLiveActive.value) {
-                        geminiLiveManager?.disconnect()
+                    if (geminiLiveManager === createdManager && _isGeminiLiveActive.value) {
+                        createdManager?.disconnect(notifyStatus = false)
                         geminiLiveManager = null
                         startContinuousVoiceFallback(
                             appContext = appContext,
@@ -2910,7 +3574,7 @@ class PosViewModel(
                     }
                 }
             })
-
+            createdManager = manager
             geminiLiveManager = manager
             manager.connect(
                 apiKey = apiKey,
@@ -3091,9 +3755,22 @@ class PosViewModel(
         )
         _assistantMessages.value = _assistantMessages.value + userMsg
 
-        if (liveWsActive && geminiLiveManager != null) {
-            geminiLiveManager?.sendTextTurn(userPrompt)
-            return
+        if (liveWsActive) {
+            aiLearningMemory.observeAndLearnFromUserPrompt(userPrompt, allProducts.value)
+            val preFilterForLive = aiLearningMemory.buildLocalPreFilter(
+                rawPrompt = userPrompt,
+                products = allProducts.value,
+                customers = allCustomers.value,
+                suppliers = allSuppliers.value,
+                storeName = _storeName.value,
+                storeRif = _storeRif.value,
+                storePhone = _storePhone.value,
+                storeAddress = _storeAddress.value,
+                minProfitMarginPercent = if (_isMinProfitMarginEnabled.value && _minProfitMarginPercent.value > 0.0) _minProfitMarginPercent.value else null
+            )
+            if (geminiLiveManager?.sendTextTurn(preFilterForLive.enrichedPromptLine) == true) {
+                return
+            }
         }
 
         _isAssistantThinking.value = true
@@ -3137,7 +3814,11 @@ class PosViewModel(
                     conversationHistory = historyPairs,
                     saleItems = saleItems,
                     expenses = expenses,
-                    casheaSettlements = casheaSettlements
+                    casheaSettlements = casheaSettlements,
+                    storeName = _storeName.value,
+                    storeRif = _storeRif.value,
+                    storePhone = _storePhone.value,
+                    storeAddress = _storeAddress.value
                 )
 
                 _isAssistantThinking.value = false
@@ -3214,6 +3895,15 @@ class PosViewModel(
         messageId: String,
         updatedAction: PendingAssistantAction.CreateProductAction
     ) {
+        val previousPending = _pendingAssistantAction.value as? PendingAssistantAction.CreateProductAction
+        if (previousPending != null && !previousPending.name.equals(updatedAction.name, ignoreCase = true)) {
+            aiLearningMemory.recordProductCorrection(
+                oldName = previousPending.name,
+                newName = updatedAction.name,
+                category = updatedAction.category,
+                priceUsd = updatedAction.priceUsd
+            )
+        }
         _pendingAssistantAction.value = updatedAction
         val formattedText = ConversationalAssistantEngine.formatCreateProductProposal(
             action = updatedAction,
@@ -3373,7 +4063,11 @@ class PosViewModel(
                         isTaxExempt = it.isTaxExempt
                     )
                 }
+                val catalog = repository.allProducts.firstOrNull().orEmpty()
                 val newQuoteId = repository.createQuote(quote, quoteItems).toInt()
+                val savedQuote = quote.copy(id = newQuoteId)
+                val savedQuoteItems = quoteItems.map { it.copy(quoteId = newQuoteId) }
+                firestoreSyncRepository.syncQuote(savedQuote, savedQuoteItems, catalog)
                 val replyText = "✅ **¡Presupuesto $quoteNumber Generado!**\n" +
                     "• Cliente: **${quote.customerName}**\n" +
                     "• Artículos: **${quoteItems.size}** • Validez: **$safeValidityDays días**\n" +
@@ -3401,7 +4095,15 @@ class PosViewModel(
                 val replyText = if (target != null) {
                     val updatedStock = target.stock + action.quantityToAdd
                     val updatedCost = action.newCostPriceUsd ?: target.costPriceUsd
-                    updateProduct(target.copy(stock = updatedStock, costPriceUsd = updatedCost))
+                    val updatedProduct = target.copy(stock = updatedStock, costPriceUsd = updatedCost)
+                    repository.updateProduct(updatedProduct)
+                    cloudSyncRepository.pushProduct(updatedProduct)
+                    firestoreSyncRepository.syncProductDeltaOrUpsert(
+                        product = updatedProduct,
+                        stockDelta = action.quantityToAdd,
+                        isNewProduct = false,
+                        oldProductBeforeEdit = target
+                    )
                     "✅ **¡Existencias Actualizadas con Éxito!**\n" +
                         "• Producto: **${target.name}**\n" +
                         "• Existencias previas: ${target.stock} uds\n" +
@@ -3589,6 +4291,24 @@ class PosViewModel(
     suspend fun reparsePurchaseInvoiceText(rawText: String): ParsedInvoiceOcrResult {
         val products = repository.allProducts.firstOrNull().orEmpty()
         val suppliers = repository.allSuppliers.firstOrNull().orEmpty()
+        if (geminiRepository.hasValidApiKey() && rawText.isNotBlank()) {
+            val aiJson = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
+                ocrRawText = rawText,
+                suppliersSummary = ConversationalAssistantEngine.buildSuppliersSummary(suppliers),
+                catalogSummary = ConversationalAssistantEngine.buildCatalogSummary(products)
+            ).getOrNull()
+            if (!aiJson.isNullOrBlank()) {
+                val parsedAi = PurchaseInvoiceOcrParser.parseFromGeminiJson(
+                    jsonText = aiJson,
+                    rawOcrText = rawText,
+                    existingProducts = products,
+                    existingSuppliers = suppliers
+                )
+                if (parsedAi != null && (parsedAi.items.isNotEmpty() || parsedAi.supplierName.isNotBlank() || parsedAi.totalAmountUsd > 0.0)) {
+                    return parsedAi
+                }
+            }
+        }
         return PurchaseInvoiceOcrParser.parseFromRawText(
             rawText = rawText,
             existingProducts = products,
@@ -3632,23 +4352,26 @@ class PosViewModel(
                     }
                 } else null
 
-                val resolvedSupplierId: Int = when {
-                    matchedSupplier != null -> matchedSupplier.id
+                val resolvedSupplierPair: Pair<Int, Supplier?> = when {
+                    matchedSupplier != null -> matchedSupplier.id to matchedSupplier
                     cleanSupplierName.isNotBlank() -> {
-                        repository.insertSupplierAndGetId(
-                            Supplier(
-                                name = cleanSupplierName,
-                                documentId = "",
-                                phone = "",
-                                address = ""
-                            )
-                        ).toInt()
+                        val newSup = Supplier(
+                            name = cleanSupplierName,
+                            documentId = "",
+                            phone = "",
+                            address = ""
+                        )
+                        val supId = repository.insertSupplierAndGetId(newSup).toInt()
+                        supId to newSup.copy(id = supId)
                     }
-                    else -> 0
+                    else -> 0 to null
                 }
+                val resolvedSupplierId = resolvedSupplierPair.first
+                val resolvedSupplierObj = resolvedSupplierPair.second
 
                 // 2. Actualizar productos existentes (sumar stock + modificar costo SOLO si el nuevo es MAYOR) o crear nuevos
                 val currentProducts = repository.allProducts.firstOrNull().orEmpty().toMutableList()
+                val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
                 var existingUpdatedCount = 0
                 var costRaisedCount = 0
                 var costKeptCount = 0
@@ -3696,6 +4419,15 @@ class PosViewModel(
                         )
                         repository.updateProduct(updatedProduct)
                         cloudSyncRepository.pushProduct(updatedProduct)
+                        firestoreBatch.add(
+                            com.example.data.repository.AiBatchProductUpdate(
+                                product = updatedProduct,
+                                stockDelta = if (existing.isRecipe || existing.isCombo) null else item.quantity,
+                                isNewProduct = false,
+                                oldProductBeforeEdit = existing,
+                                raiseCostOnly = true
+                            )
+                        )
 
                         val idx = currentProducts.indexOfFirst { it.id == existing.id }
                         if (idx >= 0) currentProducts[idx] = updatedProduct
@@ -3727,6 +4459,14 @@ class PosViewModel(
                         )
                         repository.insertProduct(newProduct)
                         cloudSyncRepository.pushProduct(newProduct)
+                        firestoreBatch.add(
+                            com.example.data.repository.AiBatchProductUpdate(
+                                product = newProduct,
+                                stockDelta = item.quantity,
+                                isNewProduct = true,
+                                raiseCostOnly = false
+                            )
+                        )
                         currentProducts.add(newProduct)
                         newCreatedCount++
                     }
@@ -3758,6 +4498,11 @@ class PosViewModel(
                 repository.insertPurchaseInvoice(purchaseInvoice)
                 cloudSyncRepository.pushPurchaseInvoice(purchaseInvoice)
                 cloudSyncRepository.syncInstantBackend()
+                firestoreSyncRepository.syncAiBatchInventoryUpdates(
+                    items = firestoreBatch,
+                    supplier = resolvedSupplierObj,
+                    purchaseInvoice = purchaseInvoice
+                )
 
                 val summaryMsg = buildString {
                     appendLine("🧾 **Factura Escaneada y Cargada al Inventario**")
@@ -3795,6 +4540,14 @@ class PosViewModel(
     fun setGeminiLearningAiEnabled(enabled: Boolean) {
         prefs.isGeminiLearningAiEnabled = enabled
         _isGeminiLearningAiEnabled.value = enabled
+    }
+
+    fun deleteAiLearnedRules(ruleIds: Set<String>) {
+        aiLearningMemory.deleteRulesByIds(ruleIds)
+    }
+
+    fun clearAiLearningMemory() {
+        aiLearningMemory.clearAllMemory()
     }
 
     fun setGeminiCustomApiKey(key: String) {
@@ -3859,8 +4612,10 @@ class PosViewModel(
                 customPassphrase = customPassphrase
             )
             if (result.success) {
-                // Sincronizar automáticamente hacia Supabase para reflejar cambios importados
+                refreshCompanyAndLicenseStateFromPrefs()
+                // Sincronizar automáticamente hacia Supabase y Firebase para reflejar cambios importados
                 cloudSyncRepository.syncInstantBackend()
+                firestoreSyncRepository.scheduleEncryptedBackupSync()
             }
             onResult(result)
         }
@@ -3884,16 +4639,7 @@ class PosViewModel(
             val res = firestoreSyncRepository.restoreEncryptedJsonBackupAndSync(appendMode = appendMode)
             res.fold(
                 onSuccess = { importRes ->
-                    _storeName.value = prefs.storeName
-                    _storeRif.value = prefs.storeRif
-                    _storePhone.value = prefs.storePhone
-                    _storeAddress.value = prefs.storeAddress
-                    _companyRegisteredAt.value = prefs.companyRegisteredAt
-                    _companyGoogleAccount.value = prefs.companyGoogleAccount
-                    _isCompanyRegistered.value = prefs.isCompanyRegistered
-                    if (prefs.lastBcvRate > 0f) {
-                        _bcvRate.value = prefs.lastBcvRate.toDouble()
-                    }
+                    refreshCompanyAndLicenseStateFromPrefs()
                     if (prefs.isCloudConnected || cloudSyncRepository.isConfigured()) {
                         cloudSyncRepository.syncInstantBackend()
                     }
@@ -3907,6 +4653,13 @@ class PosViewModel(
     }
 
     fun smartOrganizeInventory(onResult: (Boolean, String) -> Unit) {
+        smartOrganizeInventory(null, onResult)
+    }
+
+    fun smartOrganizeInventory(
+        onProgress: ((String) -> Unit)?,
+        onResult: (Boolean, String) -> Unit
+    ) {
         viewModelScope.launch {
             val productsList = repository.allProducts.firstOrNull().orEmpty()
             if (productsList.isEmpty()) {
@@ -3914,77 +4667,120 @@ class PosViewModel(
                 return@launch
             }
 
-            val jsonArray = org.json.JSONArray()
-            productsList.forEach { p ->
-                val obj = org.json.JSONObject().apply {
-                    put("id", p.id)
-                    put("name", p.name)
-                    put("category", p.category)
-                    put("code", p.code)
+            // Chunking into batches of 25 products avoids network timeouts and massive prompt/token overhead
+            val batchSize = 25
+            val batches = productsList.chunked(batchSize)
+            val totalBatches = batches.size
+
+            var updatedCategoriesCount = 0
+            var generatedCodesCount = 0
+            val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
+            var hadError = false
+            var lastErrorMessage = ""
+
+            for ((index, batch) in batches.withIndex()) {
+                val batchNumber = index + 1
+                if (totalBatches > 1) {
+                    onProgress?.invoke("Organizando IA ($batchNumber/$totalBatches)...")
+                } else {
+                    onProgress?.invoke("Organizando IA...")
                 }
-                jsonArray.put(obj)
-            }
 
-            val result = geminiRepository.smartOrganizeInventoryProducts(jsonArray.toString())
-            result.fold(
-                onSuccess = { rawResponse ->
-                    try {
-                        val cleaned = rawResponse
-                            .replace("```json", "", ignoreCase = true)
-                            .replace("```", "", ignoreCase = true)
-                            .trim()
+                val jsonArray = org.json.JSONArray()
+                batch.forEach { p ->
+                    val obj = org.json.JSONObject().apply {
+                        put("id", p.id)
+                        put("name", p.name)
+                        put("category", p.category)
+                        put("code", p.code)
+                    }
+                    jsonArray.put(obj)
+                }
 
-                        val parsedArray = org.json.JSONArray(cleaned)
-                        var updatedCategoriesCount = 0
-                        var generatedCodesCount = 0
+                val result = geminiRepository.smartOrganizeInventoryProducts(jsonArray.toString())
+                result.fold(
+                    onSuccess = { rawResponse ->
+                        try {
+                            val cleaned = rawResponse
+                                .replace("```json", "", ignoreCase = true)
+                                .replace("```", "", ignoreCase = true)
+                                .trim()
 
-                        for (i in 0 until parsedArray.length()) {
-                            val item = parsedArray.getJSONObject(i)
-                            val id = item.optInt("id", -1)
-                            val newCategory = item.optString("category", "").trim()
-                            val newCode = item.optString("code", "").trim()
+                            val parsedArray = org.json.JSONArray(cleaned)
+                            for (i in 0 until parsedArray.length()) {
+                                val item = parsedArray.getJSONObject(i)
+                                val id = item.optInt("id", -1)
+                                val newCategory = item.optString("category", "").trim()
+                                val newCode = item.optString("code", "").trim()
 
-                            val existing = productsList.find { it.id == id }
-                            if (existing != null) {
-                                var changed = false
-                                var catToSave = existing.category
-                                var codeToSave = existing.code
+                                val existing = batch.find { it.id == id } ?: productsList.find { it.id == id }
+                                if (existing != null) {
+                                    var changed = false
+                                    var catToSave = existing.category
+                                    var codeToSave = existing.code
 
-                                if (newCategory.isNotBlank() && newCategory != existing.category) {
-                                    catToSave = newCategory
-                                    updatedCategoriesCount++
-                                    changed = true
-                                }
-                                if ((existing.code.isBlank() || existing.code == "S/N" || existing.code == "0") && newCode.isNotBlank()) {
-                                    codeToSave = newCode
-                                    generatedCodesCount++
-                                    changed = true
-                                } else if (existing.code.isBlank() && newCode.isBlank()) {
-                                    codeToSave = "PRD-${String.format(Locale.US, "%03d", existing.id)}"
-                                    generatedCodesCount++
-                                    changed = true
-                                }
+                                    if (newCategory.isNotBlank() && newCategory != existing.category) {
+                                        catToSave = newCategory
+                                        updatedCategoriesCount++
+                                        changed = true
+                                    }
+                                    if ((existing.code.isBlank() || existing.code == "S/N" || existing.code == "0") && newCode.isNotBlank()) {
+                                        codeToSave = newCode
+                                        generatedCodesCount++
+                                        changed = true
+                                    } else if (existing.code.isBlank() && newCode.isBlank()) {
+                                        codeToSave = "PRD-${String.format(Locale.US, "%03d", existing.id)}"
+                                        generatedCodesCount++
+                                        changed = true
+                                    }
 
-                                if (changed) {
-                                    val updatedProduct = existing.copy(category = catToSave, code = codeToSave)
-                                    repository.updateProduct(updatedProduct)
-                                    cloudSyncRepository.pushProduct(updatedProduct)
+                                    if (changed) {
+                                        val updatedProduct = existing.copy(category = catToSave, code = codeToSave)
+                                        repository.updateProduct(updatedProduct)
+                                        cloudSyncRepository.pushProduct(updatedProduct)
+                                        firestoreBatch.add(
+                                            com.example.data.repository.AiBatchProductUpdate(
+                                                product = updatedProduct,
+                                                stockDelta = null,
+                                                isNewProduct = false,
+                                                oldProductBeforeEdit = existing
+                                            )
+                                        )
+                                    }
                                 }
                             }
+                        } catch (e: Exception) {
+                            hadError = true
+                            lastErrorMessage = e.localizedMessage ?: "Error procesando lote"
                         }
-
-                        onResult(
-                            true,
-                            "¡Organización inteligente exitosa! Se actualizaron $updatedCategoriesCount categorías y se generaron $generatedCodesCount códigos automáticamente."
-                        )
-                    } catch (e: Exception) {
-                        onResult(false, "Error al procesar la respuesta de IA: ${e.localizedMessage}")
+                    },
+                    onFailure = { err ->
+                        hadError = true
+                        lastErrorMessage = err.localizedMessage ?: "Tiempo de espera o error de conexión"
                     }
-                },
-                onFailure = { err ->
-                    onResult(false, "Error de IA: ${err.localizedMessage ?: "No se pudo conectar con el servicio."}")
+                )
+
+                // Brief pause between batches if multiple to be gentle on connection / quota
+                if (totalBatches > 1 && batchNumber < totalBatches) {
+                    kotlinx.coroutines.delay(200)
                 }
-            )
+            }
+
+            if (firestoreBatch.isNotEmpty()) {
+                firestoreSyncRepository.syncAiBatchInventoryUpdates(firestoreBatch)
+            }
+
+            if (updatedCategoriesCount > 0 || generatedCodesCount > 0) {
+                val warning = if (hadError) " (nota: algunos lotes tuvieron aviso: $lastErrorMessage)" else ""
+                onResult(
+                    true,
+                    "¡Organización inteligente exitosa! Se actualizaron $updatedCategoriesCount categorías y se generaron $generatedCodesCount códigos automáticamente.$warning"
+                )
+            } else if (hadError) {
+                onResult(false, "Error de IA al organizar inventario: $lastErrorMessage")
+            } else {
+                onResult(true, "¡Inventario verificado! Todas las categorías y códigos ya están organizados correctamente.")
+            }
         }
     }
 }

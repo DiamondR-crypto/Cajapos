@@ -17,6 +17,9 @@ interface PurchaseInvoiceDao {
     @Query("SELECT * FROM purchase_invoices ORDER BY timestamp DESC")
     fun getAllInvoices(): Flow<List<PurchaseInvoice>>
 
+    @Query("SELECT * FROM purchase_invoices WHERE id = :id LIMIT 1")
+    suspend fun getInvoiceById(id: Int): PurchaseInvoice?
+
     @Query("UPDATE purchase_invoices SET isPaid = :isPaid, paidTimestamp = :paidTimestamp, paymentNotes = :notes WHERE id = :id")
     suspend fun updatePaymentStatus(id: Int, isPaid: Boolean, paidTimestamp: Long, notes: String = "")
 

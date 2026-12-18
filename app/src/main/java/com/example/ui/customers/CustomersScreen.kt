@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -225,6 +228,13 @@ fun CustomerCardItem(customer: Customer) {
                 }
             }
 
+            if (customer.email.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    Text("Correo: ${customer.email}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
             if (customer.address.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
@@ -272,6 +282,7 @@ fun AddCustomerDialog(
     var documentNumber by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
 
     // SENIAT Classification
     var clientType by remember { mutableStateOf("PERSONA_NATURAL") } // PERSONA_NATURAL, PERSONA_JURIDICA, GOBIERNO
@@ -397,6 +408,41 @@ fun AddCustomerDialog(
                     )
                 }
 
+                // Email field for Digital Printing Invoices with N/A Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Correo (Factura Digital)") },
+                        placeholder = { Text("cliente@ejemplo.com") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).bringIntoViewOnFocus()
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            val defaultEmail = viewModel.getEffectiveAccountEmail()
+                            email = defaultEmail
+                            Toast.makeText(context, "Asignado correo de la cuenta: $defaultEmail", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("N/A", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Cuenta", fontSize = 9.sp)
+                        }
+                    }
+                }
+
                 // Phone & Address
                 OutlinedTextField(
                     value = phone,
@@ -497,6 +543,7 @@ fun AddCustomerDialog(
                         documentId = fullDocument,
                         address = address.trim(),
                         phone = phone.trim(),
+                        email = email.trim(),
                         clientType = clientType,
                         isWithholdingAgent = isWithholdingAgent,
                         ivaRetentionPercentage = ivaPerc,

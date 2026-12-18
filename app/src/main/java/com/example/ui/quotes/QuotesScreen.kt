@@ -666,9 +666,10 @@ fun QuotesScreen(
     if (showAddCustomerDialog) {
         QuickAddCustomerDialog(
             initialDoc = if (customerDoc != "V-00000000") customerDoc else "",
+            defaultAppEmail = viewModel.getEffectiveAccountEmail(),
             onDismiss = { showAddCustomerDialog = false },
-            onConfirm = { name, doc, address, phone ->
-                viewModel.addCustomer(name, doc, address, phone)
+            onConfirm = { name, doc, address, phone, email ->
+                viewModel.addCustomer(name, doc, address, phone, email)
                 customerName = name
                 customerDoc = doc
                 showAddCustomerDialog = false

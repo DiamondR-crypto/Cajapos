@@ -73,6 +73,7 @@ fun InvoiceOcrImportDialog(
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     var isScanning by remember { mutableStateOf(false) }
+    var isReparsing by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var usedGeminiVision by remember { mutableStateOf(false) }
@@ -82,6 +83,7 @@ fun InvoiceOcrImportDialog(
     var totalAmountText by remember { mutableStateOf("") }
     var isTotalManuallyEdited by remember { mutableStateOf(false) }
     var rawOcrText by remember { mutableStateOf("") }
+    var preProcessedOcrText by remember { mutableStateOf("") }
     var showRawOcrText by remember { mutableStateOf(false) }
 
     // Moneda (Dólares USD o Bolívares VES) y Tasa
@@ -168,6 +170,7 @@ fun InvoiceOcrImportDialog(
         } else "16"
         extractedItems = parsed.items
         rawOcrText = parsed.rawText
+        preProcessedOcrText = parsed.preProcessedText
         usedGeminiVision = parsed.usedGeminiVision
         isTotalManuallyEdited = false
         val initialTotal = if (parsed.totalAmountUsd > 0.0) parsed.totalAmountUsd else parsed.items.sumOf { it.invoiceLineTotal }
@@ -474,7 +477,7 @@ fun InvoiceOcrImportDialog(
                                                 } else {
                                                     Text(
                                                         text = if (usedGeminiVision) {
-                                                            "Análisis completado (OCR + Gemini Visión)"
+                                                            "Pre-procesado y asignado con Gemini IA"
                                                         } else {
                                                             "Análisis completado (OCR en dispositivo)"
                                                         },
@@ -482,14 +485,16 @@ fun InvoiceOcrImportDialog(
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 12.5.sp
                                                     )
-                                                    if (rawOcrText.isNotBlank()) {
+                                                    if (rawOcrText.isNotBlank() || preProcessedOcrText.isNotBlank()) {
                                                         TextButton(
                                                             onClick = { showRawOcrText = !showRawOcrText },
                                                             contentPadding = PaddingValues(0.dp),
-                                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minHeight = 48.dp)
+                                                                .testTag("invoice_ocr_toggle_raw_text")
                                                         ) {
                                                             Text(
-                                                                if (showRawOcrText) "Ocultar texto OCR" else "Ver/Editar texto OCR",
+                                                                if (showRawOcrText) "Ocultar lectura OCR" else "Ver/Editar texto OCR",
                                                                 fontSize = 11.5.sp,
                                                                 color = Color(0xFF93C5FD)
                                                             )
@@ -514,29 +519,75 @@ fun InvoiceOcrImportDialog(
                                         }
 
                                         AnimatedVisibility(visible = showRawOcrText) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                if (preProcessedOcrText.isNotBlank()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = Color(0xFF0F172A).copy(alpha = 0.85f),
+                                                        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.45f)),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(10.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Text(
+                                                                "Lectura ordenada por Gemini IA",
+                                                                color = Color(0xFF38BDF8),
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                            Text(
+                                                                text = preProcessedOcrText,
+                                                                color = Color(0xFFE2E8F0),
+                                                                fontSize = 11.5.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 OutlinedTextField(
                                                     value = rawOcrText,
                                                     onValueChange = { rawOcrText = it },
-                                                    label = { Text("Texto OCR reconocido", fontSize = 11.sp) },
+                                                    label = { Text("Texto OCR reconocido (editable)", fontSize = 11.sp) },
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .bringIntoViewOnFocus(),
+                                                        .bringIntoViewOnFocus()
+                                                        .testTag("invoice_ocr_raw_text_input"),
                                                     maxLines = 6,
                                                     colors = darkFieldColors()
                                                 )
                                                 OutlinedButton(
                                                     onClick = {
+                                                        if (rawOcrText.isBlank() || isReparsing) return@OutlinedButton
+                                                        isReparsing = true
+                                                        scanError = null
                                                         scope.launch {
                                                             val reparsed = viewModel.reparsePurchaseInvoiceText(rawOcrText)
+                                                            isReparsing = false
                                                             applyParsedResult(reparsed)
+                                                            if (reparsed.items.isEmpty()) {
+                                                                scanError = "No se detectaron líneas claras de productos en el texto."
+                                                            }
                                                         }
                                                     },
-                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                                    enabled = !isReparsing && !isScanning && rawOcrText.isNotBlank(),
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("invoice_ocr_reparse_button")
                                                 ) {
-                                                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Text("Re-extraer datos desde texto", fontSize = 12.sp)
+                                                    if (isReparsing) {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(16.dp),
+                                                            strokeWidth = 2.dp,
+                                                            color = Color(0xFF38BDF8)
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text("Pre-procesando con Gemini IA...", fontSize = 12.sp)
+                                                    } else {
+                                                        Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text("Pre-procesar y asignar con IA", fontSize = 12.sp)
+                                                    }
                                                 }
                                             }
                                         }

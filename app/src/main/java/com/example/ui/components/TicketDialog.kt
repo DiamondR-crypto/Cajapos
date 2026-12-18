@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +30,7 @@ import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.ui.PosViewModel
 import com.example.utils.PdfExportManager
+import java.util.Locale
 
 @Composable
 fun TicketDialog(
@@ -37,7 +40,7 @@ fun TicketDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    
+
     // Only generate bitmap if items are loaded
     if (items.isEmpty()) return
 
@@ -65,6 +68,7 @@ fun TicketDialog(
     var printStatusText by remember { mutableStateOf<String?>(null) }
     var showScanDialog by remember { mutableStateOf(false) }
     var showPdfExportDialog by remember { mutableStateOf(false) }
+    var isPreviewMinimized by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -73,78 +77,201 @@ fun TicketDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(14.dp),
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
+            val maxDialogHeight = maxHeight
+            val isCompactVertical = maxDialogHeight < 520.dp
+            val previewMaxHeight = if (isCompactVertical) {
+                (maxDialogHeight * 0.34f).coerceAtLeast(110.dp)
+            } else {
+                (maxDialogHeight * 0.46f).coerceIn(180.dp, 380.dp)
+            }
+
             Surface(
                 modifier = Modifier
-                    .fillMaxHeight()
                     .widthIn(max = 480.dp)
-                    .fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.background
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogHeight)
+                    .wrapContentHeight(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 6.dp
             ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Toolbar
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Factura #${sale.id}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        if (isPrinterConfigured) {
-                            val connLabel = when (currentPrinterConnectionType) {
-                                "USB" -> "USB OTG"
-                                "BLUETOOTH_CLASSIC" -> "BT Clásico"
-                                else -> "BLE"
-                            }
-                            Text(
-                                "Impresora ($connLabel • $currentPrinterPaperWidth): $printerName",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF059669),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cerrar")
-                    }
-                }
-                
-                HorizontalDivider()
-
-                // Ticket Preview
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(Color.LightGray)
-                        .padding(16.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Ticket",
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Toolbar
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    )
-                }
+                            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                            Text(
+                                "Factura #${sale.id}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isPrinterConfigured) {
+                                val connLabel = when (currentPrinterConnectionType) {
+                                    "USB" -> "USB OTG"
+                                    "BLUETOOTH_CLASSIC" -> "BT Clásico"
+                                    else -> "BLE"
+                                }
+                                Text(
+                                    "Impresora ($connLabel • $currentPrinterPaperWidth): $printerName",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF059669),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
 
-                HorizontalDivider()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { isPreviewMinimized = !isPreviewMinimized },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("ticket_toggle_preview_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPreviewMinimized) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                    contentDescription = if (isPreviewMinimized) "Mostrar vista previa" else "Minimizar vista previa",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (isPreviewMinimized) "Ver" else "Minimizar",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
 
-                // Actions Column
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("close_ticket_button")
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    // Compact summary bar shown when preview is minimized
+                    AnimatedVisibility(visible = isPreviewMinimized) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = sale.customerName.ifBlank { "Consumidor Final" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val formattedUsd = String.format(Locale.US, "%.2f", sale.totalUsd)
+                                    val formattedBs = String.format(Locale.US, "%.2f", sale.totalBs)
+                                    Text(
+                                        text = "${items.size} art. • Total: \$$formattedUsd USD (Bs. $formattedBs)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { isPreviewMinimized = false },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text("Expandir", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    // Adaptive & Scrollable Ticket Preview
+                    AnimatedVisibility(visible = !isPreviewMinimized) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 120.dp, max = previewMaxHeight)
+                                .background(Color(0xFFE2E8F0))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = "Ticket",
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF0F172A).copy(alpha = 0.72f)
+                            ) {
+                                Text(
+                                    text = "Desliza para ver completo",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    // Actions Column (scrollable fallback only on ultra-short landscape screens)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isCompactVertical) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                     // Thermal Print Button (USB / BT Classic / BLE)
                     if (isPrinterConfigured) {
                         Button(

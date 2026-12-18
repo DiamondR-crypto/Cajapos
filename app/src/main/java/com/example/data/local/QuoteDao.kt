@@ -25,6 +25,9 @@ interface QuoteDao {
     @Query("SELECT COUNT(*) FROM quotes")
     suspend fun getQuotesCount(): Int
 
+    @Query("SELECT * FROM quotes WHERE id = :id LIMIT 1")
+    suspend fun getQuoteById(id: Int): Quote?
+
     @Query("UPDATE quotes SET status = :newStatus WHERE id = :id")
     suspend fun updateStatus(id: Int, newStatus: String)
 

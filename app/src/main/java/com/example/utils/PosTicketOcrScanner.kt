@@ -3,6 +3,8 @@ package com.example.utils
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import com.example.data.repository.GeminiRepository
@@ -31,7 +33,7 @@ object PosTicketOcrScanner {
         geminiRepository: GeminiRepository
     ): Result<ParsedPosTicketResult> = withContext(Dispatchers.IO) {
         try {
-            // 1. On-device OCR via ML Kit Text Recognition
+            // 1. On-device OCR via ML Kit Text Recognition with spatial row reconstruction
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             val inputImage = InputImage.fromFilePath(context, imageUri)
             val visionText = try {
@@ -39,17 +41,16 @@ object PosTicketOcrScanner {
             } finally {
                 recognizer.close()
             }
-            val rawOcrText = visionText.text.trim()
+            val rawOcrText = PurchaseInvoiceOcrScanner.buildStructuredOcrText(visionText)
 
-            // 2. Multimodal refinement with Gemini if a valid API key is configured
+            // 2. Multimodal or text pre-processing refinement with Gemini if a valid API key is configured
             if (geminiRepository.hasValidApiKey()) {
                 val base64Image = encodeUriToJpegBase64(context, imageUri)
                 if (base64Image.isNotBlank() || rawOcrText.isNotBlank()) {
-                    val aiResult = geminiRepository.extractPosTicketFromImage(
+                    val aiJson = geminiRepository.extractPosTicketFromImage(
                         imageBase64 = base64Image,
                         ocrRawText = rawOcrText
-                    )
-                    val aiJson = aiResult.getOrNull()
+                    ).getOrNull()
                     if (!aiJson.isNullOrBlank()) {
                         val parsedAi = PosTicketOcrParser.parseFromGeminiJson(
                             jsonText = aiJson,
@@ -57,6 +58,19 @@ object PosTicketOcrScanner {
                         )
                         if (parsedAi != null) {
                             return@withContext Result.success(parsedAi)
+                        }
+                    }
+
+                    if (rawOcrText.isNotBlank()) {
+                        val textJson = geminiRepository.preProcessAndExtractPosTicketFromText(rawOcrText).getOrNull()
+                        if (!textJson.isNullOrBlank()) {
+                            val parsedTextAi = PosTicketOcrParser.parseFromGeminiJson(
+                                jsonText = textJson,
+                                rawOcrText = rawOcrText
+                            )
+                            if (parsedTextAi != null) {
+                                return@withContext Result.success(parsedTextAi)
+                            }
                         }
                     }
                 }
@@ -89,16 +103,37 @@ object PosTicketOcrScanner {
             }
 
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val decodedBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return ""
 
+            val rotationDegrees = try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            } catch (_: Exception) {
+                0f
+            }
+
+            val orientedBitmap = if (rotationDegrees != 0f) {
+                val matrix = Matrix().apply { postRotate(rotationDegrees) }
+                Bitmap.createBitmap(decodedBitmap, 0, 0, decodedBitmap.width, decodedBitmap.height, matrix, true)
+                    .also { if (it !== decodedBitmap) decodedBitmap.recycle() }
+            } else {
+                decodedBitmap
+            }
+
             try {
                 val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                orientedBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             } finally {
-                bitmap.recycle()
+                orientedBitmap.recycle()
             }
         } catch (_: Exception) {
             ""

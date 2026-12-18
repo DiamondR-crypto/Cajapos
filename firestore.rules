@@ -39,6 +39,28 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isLicenseAdmin() {
+      return isSignedIn() && (
+        ((request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com') &&
+         request.auth.token.email is string &&
+         request.auth.token.email.lower() == 'leornardcano@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isLicenseOwner(data) {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             data.email is string &&
+             data.email == request.auth.token.email.lower();
+    }
+
+    function isValidLicenseTimestampsOnUpdate(data) {
+      return data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('createdAt' in existing()) || data.createdAt == existing().createdAt);
+    }
+
     // --- VALIDATION HELPERS ---
 
     function isValidUserAccount(data) {
@@ -84,7 +106,9 @@ service cloud.firestore {
              data.aisleNumber is string && data.aisleNumber.size() <= 40 &&
              data.aisleQuantity is number && data.aisleQuantity >= 0 &&
              data.depotQuantity is number && data.depotQuantity >= 0 &&
-             data.counterQuantity is number && data.counterQuantity >= 0;
+             data.counterQuantity is number && data.counterQuantity >= 0 &&
+             (!('minStockAlertQuantity' in data) || (data.minStockAlertQuantity is number && data.minStockAlertQuantity >= 0)) &&
+             (!('lowStockAlertEnabled' in data) || data.lowStockAlertEnabled is bool);
     }
 
     function isValidSale(data) {
@@ -190,7 +214,8 @@ service cloud.firestore {
              data.rateBcv is number && data.rateBcv > 0 &&
              data.status in ['ENTREGADO', 'FACTURADO', 'ANULADO'] &&
              data.cashierName is string && data.cashierName.size() <= 80 &&
-             data.cashRegisterNumber is string && data.cashRegisterNumber.size() <= 40;
+             data.cashRegisterNumber is string && data.cashRegisterNumber.size() <= 40 &&
+             (!('displayCurrency' in data) || (data.displayCurrency is string && data.displayCurrency.size() <= 16));
     }
 
     function isValidDeliveryNoteItem(data) {
@@ -250,7 +275,8 @@ service cloud.firestore {
              data.pin is string && data.pin.size() >= 1 && data.pin.size() <= 40 &&
              data.role in ['ADMIN', 'ADMINISTRADOR', 'SUPERVISOR', 'CASHIER', 'CAJERO'] &&
              data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
-             data.earnCommission is bool;
+             data.earnCommission is bool &&
+             (!('allowedModules' in data) || (data.allowedModules is string && data.allowedModules.size() <= 500));
     }
 
     function isValidDevice(data) {
@@ -273,6 +299,95 @@ service cloud.firestore {
              data.customersCount is int && data.customersCount >= 0 &&
              data.exportedAtMs is int && data.exportedAtMs >= 0 &&
              data.encryptedPayload is string && data.encryptedPayload.size() > 0 && data.encryptedPayload.size() <= 950000;
+    }
+
+    function isValidAccountLicense(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 && data.email == data.email.lower() &&
+             data.ownerUid is string && data.ownerUid.size() <= 128 &&
+             data.active is bool &&
+             data.status in ['ACTIVE', 'EXPIRED', 'DISABLED', 'LIMITED'] &&
+             data.planCode in ['NONE', '1_MONTH', '3_MONTHS', '6_MONTHS', '1_YEAR', '5_YEARS', 'LIFETIME', 'CUSTOM'] &&
+             data.planLabel is string && data.planLabel.size() <= 80 &&
+             data.durationMonths is int && data.durationMonths >= 0 && data.durationMonths <= 600 &&
+             data.activatedAtMs is int && data.activatedAtMs >= 0 &&
+             data.expiryTimestampMs is int && data.expiryTimestampMs >= 0 &&
+             data.unlimitedInventory is bool &&
+             data.customProductLimit is int && data.customProductLimit >= 0 && data.customProductLimit <= 10000000 &&
+             data.unlimitedDailyInvoices is bool &&
+             data.customDailyInvoiceLimit is int && data.customDailyInvoiceLimit >= 0 && data.customDailyInvoiceLimit <= 10000000 &&
+             (!('maxDevices' in data) || (data.maxDevices is int && data.maxDevices >= 1 && data.maxDevices <= 100)) &&
+             data.fullTime is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.updatedByEmail is string && data.updatedByEmail.size() <= 200;
+    }
+
+    // --- GLOBAL ADMIN REGISTRY & EMAIL-BASED TIME LICENSING ---
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isLicenseAdmin();
+      allow list, write: if false;
+    }
+
+    match /account_licenses/{licenseId} {
+      allow get: if isValidId(licenseId) && (isLicenseAdmin() || isLicenseOwner(existing()));
+      allow list: if isLicenseAdmin() ||
+                     (isSignedIn() &&
+                      request.auth.token.email_verified == true &&
+                      request.auth.token.email is string &&
+                      resource.data.email == request.auth.token.email.lower());
+
+      allow create: if isValidId(licenseId) &&
+                       incoming().keys().hasAll([
+                         'email', 'ownerUid', 'active', 'status', 'planCode', 'planLabel',
+                         'durationMonths', 'activatedAtMs', 'expiryTimestampMs',
+                         'unlimitedInventory', 'customProductLimit',
+                         'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
+                         'fullTime', 'notes', 'updatedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'email', 'ownerUid', 'active', 'status', 'planCode', 'planLabel',
+                         'durationMonths', 'activatedAtMs', 'expiryTimestampMs',
+                         'unlimitedInventory', 'customProductLimit',
+                         'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
+                         'maxDevices',
+                         'fullTime', 'notes', 'updatedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidServerTimestampsOnCreate(incoming()) &&
+                       isValidAccountLicense(incoming()) &&
+                       (
+                         isLicenseAdmin() ||
+                         (
+                           isLicenseOwner(incoming()) &&
+                           incoming().ownerUid == request.auth.uid &&
+                           incoming().active == false &&
+                           incoming().status == 'LIMITED' &&
+                           incoming().planCode == 'NONE' &&
+                           incoming().durationMonths == 0 &&
+                           incoming().activatedAtMs == 0 &&
+                           incoming().expiryTimestampMs == 0 &&
+                           incoming().fullTime == false &&
+                           incoming().unlimitedInventory == false &&
+                           incoming().customProductLimit == 10 &&
+                           incoming().unlimitedDailyInvoices == false &&
+                           incoming().customDailyInvoiceLimit == 5 &&
+                           (!('maxDevices' in incoming()) || incoming().maxDevices == 1)
+                         )
+                       );
+
+      allow update: if isLicenseAdmin() &&
+                       isValidId(licenseId) &&
+                       isValidAccountLicense(incoming()) &&
+                       incoming().email == existing().email &&
+                       isValidLicenseTimestampsOnUpdate(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'ownerUid', 'active', 'status', 'planCode', 'planLabel',
+                         'durationMonths', 'activatedAtMs', 'expiryTimestampMs',
+                         'unlimitedInventory', 'customProductLimit',
+                         'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
+                         'maxDevices',
+                         'fullTime', 'notes', 'updatedByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isLicenseAdmin() && isValidId(licenseId);
     }
 
     // --- USER ACCOUNT ROOT & ISOLATED BUSINESS SUBCOLLECTIONS ---
@@ -349,7 +464,8 @@ service cloud.firestore {
                            'userId', 'code', 'name', 'category', 'priceUsd', 'stock', 'costPriceUsd', 'invoiceNumber',
                            'taxExempt', 'hasCommission', 'commissionPercentage', 'commissionAmountUsd', 'recipe',
                            'combo', 'comboItemsJson', 'allowDecimalQuantity', 'priceModifiable', 'wholesalePriceUsd',
-                           'aisleNumber', 'aisleQuantity', 'depotQuantity', 'counterQuantity', 'createdAt', 'updatedAt'
+                           'aisleNumber', 'aisleQuantity', 'depotQuantity', 'counterQuantity',
+                           'minStockAlertQuantity', 'lowStockAlertEnabled', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidServerTimestampsOnCreate(incoming()) &&
                          isValidProduct(incoming());
@@ -363,7 +479,8 @@ service cloud.firestore {
                            'code', 'name', 'category', 'priceUsd', 'stock', 'costPriceUsd', 'invoiceNumber',
                            'taxExempt', 'hasCommission', 'commissionPercentage', 'commissionAmountUsd', 'recipe',
                            'combo', 'comboItemsJson', 'allowDecimalQuantity', 'priceModifiable', 'wholesalePriceUsd',
-                           'aisleNumber', 'aisleQuantity', 'depotQuantity', 'counterQuantity', 'updatedAt'
+                           'aisleNumber', 'aisleQuantity', 'depotQuantity', 'counterQuantity',
+                           'minStockAlertQuantity', 'lowStockAlertEnabled', 'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(productId);
@@ -553,7 +670,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'userId', 'noteNumber', 'customerName', 'customerDocument', 'recipientName',
                            'reasonOrObservation', 'timestampMs', 'totalEstimatedUsd', 'totalEstimatedBs',
-                           'rateBcv', 'status', 'cashierName', 'cashRegisterNumber', 'createdAt', 'updatedAt'
+                           'rateBcv', 'status', 'cashierName', 'cashRegisterNumber', 'displayCurrency', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidServerTimestampsOnCreate(incoming()) &&
                          isValidDeliveryNote(incoming());
@@ -564,7 +681,7 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          isValidServerTimestampsOnUpdate(incoming()) &&
                          existing().status != 'ANULADO' &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reasonOrObservation', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reasonOrObservation', 'displayCurrency', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(noteId);
       }
@@ -697,7 +814,7 @@ service cloud.firestore {
                          isValidId(posUserId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'createdAt', 'updatedAt']) &&
                          isValidServerTimestampsOnCreate(incoming()) &&
                          isValidPosUser(incoming());
 
@@ -706,7 +823,7 @@ service cloud.firestore {
                          isValidPosUser(incoming()) &&
                          incoming().userId == existing().userId &&
                          isValidServerTimestampsOnUpdate(incoming()) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(posUserId);
       }

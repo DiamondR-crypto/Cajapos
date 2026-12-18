@@ -549,14 +549,23 @@ fun PosTerminalTicketDialog(
                             )
                             OutlinedButton(
                                 onClick = {
-                                    applyParsed(viewModel.reparsePosTicketText(rawOcrText))
-                                    Toast.makeText(context, "Campos recalculados desde texto OCR", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        isScanning = true
+                                        val reparsed = viewModel.reparsePosTicketText(rawOcrText)
+                                        isScanning = false
+                                        applyParsed(reparsed)
+                                        Toast.makeText(context, "Campos recalculados desde texto OCR", Toast.LENGTH_SHORT).show()
+                                    }
                                 },
-                                modifier = Modifier.align(Alignment.End)
+                                enabled = !isScanning && rawOcrText.isNotBlank(),
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pos_ticket_reparse_button")
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Re-extraer campos")
+                                Text("Pre-procesar campos con IA")
                             }
                         }
                     }

@@ -14,6 +14,7 @@ data class Customer(
     val documentId: String,
     val address: String,
     val phone: String,
+    val email: String = "",
     val clientType: String = "PERSONA_NATURAL", // "PERSONA_NATURAL", "PERSONA_JURIDICA", "GOBIERNO"
     val isWithholdingAgent: Boolean = false, // Agente de Retención Especial SENIAT
     val ivaRetentionPercentage: Double = 75.0, // 75% o 100% de IVA

@@ -83,6 +83,7 @@ class GeminiLiveManager(
 
     private val userTranscriptBuffer = StringBuilder()
     private val modelTranscriptBuffer = StringBuilder()
+    private val fallbackModelTextBuffer = StringBuilder()
 
     fun connect(
         apiKey: String,
@@ -90,12 +91,13 @@ class GeminiLiveManager(
         systemInstruction: String,
         toolDeclarations: JSONArray
     ) {
-        disconnect()
+        disconnect(notifyStatus = false)
 
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
         userTranscriptBuffer.setLength(0)
         modelTranscriptBuffer.setLength(0)
+        fallbackModelTextBuffer.setLength(0)
         isMuted = false
 
         callbacks.onStatusChanged(GeminiLiveStatus.CONNECTING, "Conectando con Gemini Live...")
@@ -153,10 +155,10 @@ class GeminiLiveManager(
         }
     }
 
-    fun sendTextTurn(text: String) {
-        val ws = webSocket ?: return
-        if (!isConnected || text.isBlank()) return
-        try {
+    fun sendTextTurn(text: String): Boolean {
+        val ws = webSocket ?: return false
+        if (!isConnected || text.isBlank()) return false
+        return try {
             val msg = JSONObject().apply {
                 put("clientContent", JSONObject().apply {
                     put("turns", JSONArray().apply {
@@ -173,6 +175,7 @@ class GeminiLiveManager(
             ws.send(msg.toString())
         } catch (e: Exception) {
             Log.e(TAG, "Failed to send text turn", e)
+            false
         }
     }
 
@@ -201,7 +204,7 @@ class GeminiLiveManager(
         }
     }
 
-    fun disconnect() {
+    fun disconnect(notifyStatus: Boolean = true) {
         isConnected = false
         recordJob?.cancel()
         recordJob = null
@@ -212,9 +215,14 @@ class GeminiLiveManager(
             webSocket = null
         }
         stopAudioHardware()
+        userTranscriptBuffer.setLength(0)
+        modelTranscriptBuffer.setLength(0)
+        fallbackModelTextBuffer.setLength(0)
         scope?.cancel()
         scope = null
-        callbacks.onStatusChanged(GeminiLiveStatus.DISCONNECTED, "")
+        if (notifyStatus) {
+            callbacks.onStatusChanged(GeminiLiveStatus.DISCONNECTED, "")
+        }
     }
 
     private fun buildSetupPayload(
@@ -257,6 +265,15 @@ class GeminiLiveManager(
         try {
             val root = JSONObject(rawJson)
 
+            if (root.has("error")) {
+                val errObj = root.optJSONObject("error")
+                val errMsg = errObj?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: "Error en la sesión de Gemini Live"
+                Log.e(TAG, "Live API error payload: $errMsg")
+                callbacks.onError(errMsg)
+                return
+            }
+
             if (root.has("setupComplete")) {
                 Log.d(TAG, "Gemini Live setupComplete received!")
                 isConnected = true
@@ -280,6 +297,7 @@ class GeminiLiveManager(
                 if (serverContent.optBoolean("interrupted", false)) {
                     Log.d(TAG, "Barge-in interrupted by user")
                     flushAudioPlayback()
+                    fallbackModelTextBuffer.setLength(0)
                     finalizeModelTranscriptIfNeeded()
                     callbacks.onStatusChanged(GeminiLiveStatus.CONNECTED_LISTENING, "Escuchando corrección...")
                 }
@@ -306,7 +324,7 @@ class GeminiLiveManager(
                     }
                 }
 
-                // Audio & optional text chunks
+                // Audio chunks (ignore internal model thought/reasoning text in AUDIO mode)
                 val modelTurn = serverContent.optJSONObject("modelTurn")
                 if (modelTurn != null) {
                     finalizeUserTranscriptIfNeeded()
@@ -314,6 +332,9 @@ class GeminiLiveManager(
                     if (parts != null) {
                         for (i in 0 until parts.length()) {
                             val part = parts.optJSONObject(i) ?: continue
+                            if (part.optBoolean("thought", false)) {
+                                continue
+                            }
                             val inlineData = part.optJSONObject("inlineData")
                             if (inlineData != null) {
                                 val mime = inlineData.optString("mimeType", "")
@@ -325,8 +346,7 @@ class GeminiLiveManager(
                             }
                             val textPart = part.optString("text", "")
                             if (textPart.isNotBlank() && outputTranscription == null) {
-                                modelTranscriptBuffer.append(textPart)
-                                callbacks.onModelTranscript(modelTranscriptBuffer.toString(), false)
+                                fallbackModelTextBuffer.append(textPart)
                             }
                         }
                     }
@@ -355,11 +375,38 @@ class GeminiLiveManager(
     }
 
     private fun finalizeModelTranscriptIfNeeded() {
-        val text = modelTranscriptBuffer.toString().trim()
-        if (text.isNotEmpty()) {
-            modelTranscriptBuffer.setLength(0)
-            callbacks.onModelTranscript(text, true)
+        val spokenTranscript = modelTranscriptBuffer.toString().trim()
+        val fallbackText = fallbackModelTextBuffer.toString().trim()
+        modelTranscriptBuffer.setLength(0)
+        fallbackModelTextBuffer.setLength(0)
+
+        val finalText = when {
+            spokenTranscript.isNotEmpty() -> spokenTranscript
+            fallbackText.isNotEmpty() && !looksLikeEnglishMetaThought(fallbackText) -> fallbackText
+            else -> ""
         }
+        if (finalText.isNotEmpty()) {
+            callbacks.onModelTranscript(finalText, true)
+        }
+    }
+
+    private fun looksLikeEnglishMetaThought(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        if (Regex("""^\*\*[A-Z][A-Za-z0-9\s,'\-:]{3,90}\*\*""").containsMatchIn(trimmed)) {
+            return true
+        }
+        val lower = trimmed.lowercase()
+        val englishCoTMarkers = listOf(
+            "the user is ", "the user wants ", "i need to ", "i should ",
+            "let me ", "i will ", "in spanish", "to respond", "step by step",
+            "thinking process", "i'll check", "my goal is"
+        )
+        val markerHits = englishCoTMarkers.count { lower.contains(it) }
+        if (markerHits >= 1 && !lower.contains("¿") && !lower.contains("¡")) {
+            return true
+        }
+        return false
     }
 
     private fun handleToolCalls(functionCalls: JSONArray) {

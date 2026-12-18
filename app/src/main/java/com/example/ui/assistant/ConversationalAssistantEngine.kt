@@ -16,7 +16,8 @@ import java.util.Date
 import java.util.Locale
 
 class ConversationalAssistantEngine(
-    private val geminiRepository: GeminiRepository
+    private val geminiRepository: GeminiRepository,
+    private val learningMemory: AiLearningMemoryManager? = null
 ) {
 
     // Preserves numbered invoices returned by the latest date summary for conversational follow-up
@@ -46,10 +47,17 @@ class ConversationalAssistantEngine(
         conversationHistory: List<Pair<String, String>> = emptyList(),
         saleItems: List<SaleItem> = emptyList(),
         expenses: List<Expense> = emptyList(),
-        casheaSettlements: List<CasheaSettlement> = emptyList()
+        casheaSettlements: List<CasheaSettlement> = emptyList(),
+        storeName: String = "",
+        storeRif: String = "",
+        storePhone: String = "",
+        storeAddress: String = ""
     ): ProcessResult {
         val trimmed = rawText.trim()
         val lower = trimmed.lowercase(Locale.ROOT)
+        if (trimmed.isNotBlank()) {
+            learningMemory?.observeAndLearnFromUserPrompt(trimmed, products)
+        }
 
         // 1. If there is a pending action awaiting confirmation or real-time correction
         if (currentPendingAction != null) {
@@ -277,15 +285,27 @@ class ConversationalAssistantEngine(
             return queryMatch
         }
 
-        // 27. Delegate to Gemini AI with multi-step read-only reasoning + action tools
-        val catalogSummary = buildCatalogSummary(products)
-        val suppliersSummary = buildSuppliersSummary(suppliers)
-        val customersSummary = buildCustomersSummary(customers)
+        // 27. Local pre-filter (keywords + learned rules + filtered local entities) before Gemini AI
+        val preFilter = learningMemory?.buildLocalPreFilter(
+            rawPrompt = trimmed,
+            products = products,
+            customers = customers,
+            suppliers = suppliers,
+            storeName = storeName,
+            storeRif = storeRif,
+            storePhone = storePhone,
+            storeAddress = storeAddress,
+            minProfitMarginPercent = minProfitMarginPercent
+        )
+        val catalogSummary = buildCatalogSummary(preFilter?.filteredProducts ?: products)
+        val suppliersSummary = buildSuppliersSummary(preFilter?.filteredSuppliers ?: suppliers)
+        val customersSummary = buildCustomersSummary(preFilter?.filteredCustomers ?: customers)
         val todaySalesSummary = "Ventas: $todaySalesCount | Total: $${"%.2f".format(Locale.US, todaySalesTotalUsd)} USD (Bs. ${"%.2f".format(Locale.US, todaySalesTotalBs)})"
         val pendingSummary = summarizePendingAction(currentPendingAction)
+        val geminiPrompt = preFilter?.enrichedPromptLine ?: trimmed
 
         val apiResult = geminiRepository.processAssistantPrompt(
-            userPrompt = trimmed,
+            userPrompt = geminiPrompt,
             catalogSummary = catalogSummary,
             suppliersSummary = suppliersSummary,
             customersSummary = customersSummary,
@@ -333,7 +353,9 @@ class ConversationalAssistantEngine(
                     minProfitMarginPercent = minProfitMarginPercent,
                     saleItems = saleItems,
                     expenses = expenses,
-                    casheaSettlements = casheaSettlements
+                    casheaSettlements = casheaSettlements,
+                    originalUserPrompt = trimmed,
+                    conversationHistory = conversationHistory
                 )
             }
         }
@@ -567,8 +589,9 @@ class ConversationalAssistantEngine(
 
     /**
      * Converts a Gemini function call (from standard or Live API) into a ProcessResult.
+     * If the API call name is unrecognized, delegates back to Gemini to interpret the user message naturally.
      */
-    fun handleGeminiFunctionCall(
+    suspend fun handleGeminiFunctionCall(
         name: String,
         args: Map<String, Any>,
         currentPendingAction: PendingAssistantAction? = null,
@@ -584,11 +607,29 @@ class ConversationalAssistantEngine(
         minProfitMarginPercent: Double? = null,
         saleItems: List<SaleItem> = emptyList(),
         expenses: List<Expense> = emptyList(),
-        casheaSettlements: List<CasheaSettlement> = emptyList()
+        casheaSettlements: List<CasheaSettlement> = emptyList(),
+        originalUserPrompt: String? = null,
+        conversationHistory: List<Pair<String, String>> = emptyList()
     ): ProcessResult {
-        return when (name) {
+        val normalizedName = when (name.trim()) {
+            "checkInventory", "searchInventory", "searchProducts", "getInventory", "findProduct" -> "queryInventory"
+            "createProduct", "addProduct", "newProduct" -> "registerNewProduct"
+            "getBcvRate", "queryBcvRate" -> "checkBcvRate"
+            "salesSummary", "getSalesSummary" -> "getDailySummary"
+            "navigate", "openModule" -> "navigateToModule"
+            else -> name.trim()
+        }
+        return when (normalizedName) {
             "queryInventory" -> {
-                val pName = (args["productName"] as? String).orEmpty()
+                val pName = (args["productName"] as? String)
+                    ?: (args["query"] as? String)
+                    ?: (args["name"] as? String)
+                    ?: ""
+                if (!originalUserPrompt.isNullOrBlank() && pName.isNotBlank()) {
+                    findMatchingProducts(pName, products).firstOrNull()?.let {
+                        learningMemory?.recordToolResolutionSynonym(originalUserPrompt, it.name)
+                    }
+                }
                 findProductAndReply(pName, products, bcvRate)
             }
             "queryLowStock" -> buildLowStockReply(products)
@@ -713,6 +754,11 @@ class ConversationalAssistantEngine(
                 if (pName.isBlank() || qty <= 0.0) {
                     ProcessResult.DirectReply("Indica el nombre del producto y la cantidad de existencias a sumar.")
                 } else {
+                    if (!originalUserPrompt.isNullOrBlank()) {
+                        findMatchingProducts(pName, products).firstOrNull()?.let {
+                            learningMemory?.recordToolResolutionSynonym(originalUserPrompt, it.name)
+                        }
+                    }
                     handleAddStockCandidate(AddStockParsed(pName, qty, newCost), products)
                 }
             }
@@ -948,6 +994,11 @@ class ConversationalAssistantEngine(
                 val pName = (args["productName"] as? String).orEmpty().trim()
                 val newPrice = (args["newPriceUsd"] as? Number)?.toDouble() ?: 0.0
                 val newWholesale = (args["newWholesaleUsd"] as? Number)?.toDouble()
+                if (!originalUserPrompt.isNullOrBlank() && pName.isNotBlank()) {
+                    findMatchingProducts(pName, products).firstOrNull()?.let {
+                        learningMemory?.recordToolResolutionSynonym(originalUserPrompt, it.name)
+                    }
+                }
                 proposeUpdateProductPrice(pName, newPrice, newWholesale, products, bcvRate)
             }
             "getDailySummary" -> handleDailySummary(todaySalesTotalUsd, todaySalesTotalBs, todaySalesCount)
@@ -971,7 +1022,28 @@ class ConversationalAssistantEngine(
                     ?: return ProcessResult.DirectReply("No reconocí el módulo '$rawMod'. Módulos disponibles: Facturación, Presupuestos, Inventario, Facturas, Cashea, Gastos, Resumen, Clientes, Proveedores y Ajustes.")
                 ProcessResult.Navigate(route, "🚀 Abriendo el módulo de **${routeDisplayName(route)}**.")
             }
-            else -> ProcessResult.DirectReply("No entendí tu solicitud, puedes repetirla de otra forma.")
+            else -> {
+                val fallbackPrompt = originalUserPrompt?.takeIf { it.isNotBlank() }
+                    ?: "El usuario realizó una solicitud que activó la llamada '$name' con argumentos $args. Interprétala y respóndele de forma útil en español."
+                val interpreted = geminiRepository.interpretUserMessageFallback(
+                    userPrompt = fallbackPrompt,
+                    unrecognizedToolName = name,
+                    unrecognizedArgs = args,
+                    catalogSummary = buildCatalogSummary(products),
+                    suppliersSummary = buildSuppliersSummary(suppliers),
+                    customersSummary = buildCustomersSummary(customers),
+                    bcvRate = bcvRate,
+                    todaySalesSummary = "Ventas: $todaySalesCount | Total: $${"%.2f".format(Locale.US, todaySalesTotalUsd)} USD (Bs. ${"%.2f".format(Locale.US, todaySalesTotalBs)})",
+                    minProfitMarginPercent = minProfitMarginPercent,
+                    pendingActionSummary = summarizePendingAction(currentPendingAction),
+                    conversationHistory = conversationHistory
+                )
+                when (interpreted) {
+                    is AssistantApiResponse.Message -> ProcessResult.DirectReply(interpreted.text)
+                    is AssistantApiResponse.Error -> ProcessResult.DirectReply("⚠️ ${interpreted.errorMessage}")
+                    is AssistantApiResponse.Function -> ProcessResult.DirectReply("¿Podrías indicarme con un poco más de detalle qué acción deseas realizar?")
+                }
+            }
         }
     }
 
@@ -991,6 +1063,7 @@ class ConversationalAssistantEngine(
         )
         if (correctionHints.none { lower.contains(it) }) return null
 
+        val nameEditRegex = Regex("(?:el\\s+)?nombre\\s+(?:a|es|por|:)\\s*[\"']?([a-záéíóúüñ0-9\\s\\-_]+?)[\"']?(?:$|,|\\sy\\s)", RegexOption.IGNORE_CASE)
         val codeRegex = Regex("(?:c[oó]digo|sku|ref(?:erencia)?)\\s*(?:a|es|de|:)?\\s*([A-Za-z0-9\\-_]+)", RegexOption.IGNORE_CASE)
         val categoryRegex = Regex("(?:categor[ií]a)\\s*(?:a|es|de|:)?\\s*([a-záéíóúüñ0-9\\s]+?)(?:$|,|\\sy\\s)", RegexOption.IGNORE_CASE)
         val stockRegex = Regex("(?:cantidad|existencias|stock|unidades)\\s*(?:a|de|en|:)?\\s*([0-9]+(?:[.,][0-9]+)?)", RegexOption.IGNORE_CASE)
@@ -1000,6 +1073,7 @@ class ConversationalAssistantEngine(
         val priceRegex = Regex("(?:precio\\s+de\\s+venta|precio\\s+venta|pvp|precio|venta)\\s*(?:a|es|de|en|:)?\\s*\\$?([0-9]+(?:[.,][0-9]+)?)", RegexOption.IGNORE_CASE)
 
         var changed = false
+        var newName = current.name
         var newCode = current.code
         var newCategory = current.category
         var newStock = current.stock
@@ -1010,6 +1084,10 @@ class ConversationalAssistantEngine(
         var newTaxExempt = current.isTaxExempt
         var autoMin = current.autoCalculatedWithMinMargin
 
+        nameEditRegex.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() && !it.equals(current.name, ignoreCase = true) }?.let {
+            newName = it
+            changed = true
+        }
         codeRegex.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let {
             newCode = it
             changed = true
@@ -1074,7 +1152,17 @@ class ConversationalAssistantEngine(
 
         if (!changed) return null
 
+        if (!newName.equals(current.name, ignoreCase = true)) {
+            learningMemory?.recordProductCorrection(
+                oldName = current.name,
+                newName = newName,
+                category = newCategory,
+                priceUsd = newPrice
+            )
+        }
+
         val updated = current.copy(
+            name = newName,
             code = newCode,
             category = newCategory,
             stock = newStock,
@@ -2282,23 +2370,25 @@ class ConversationalAssistantEngine(
     }
 
     private fun findMatchingProducts(query: String, products: List<Product>): List<Product> {
-        val cleanQuery = query.lowercase(Locale.ROOT).trim()
-        if (cleanQuery.isBlank()) return emptyList()
+        val candidateTerms = learningMemory?.expandProductQueryTerms(query) ?: listOf(query)
+        for (term in candidateTerms) {
+            val cleanQuery = term.lowercase(Locale.ROOT).trim()
+            if (cleanQuery.isBlank()) continue
 
-        val exact = products.filter { it.name.equals(cleanQuery, ignoreCase = true) || it.code.equals(cleanQuery, ignoreCase = true) }
-        if (exact.isNotEmpty()) return exact
+            val exact = products.filter { it.name.equals(cleanQuery, ignoreCase = true) || it.code.equals(cleanQuery, ignoreCase = true) }
+            if (exact.isNotEmpty()) return exact
 
-        val substringMatches = products.filter { it.name.contains(cleanQuery, ignoreCase = true) }
-        if (substringMatches.isNotEmpty()) return substringMatches
+            val substringMatches = products.filter { it.name.contains(cleanQuery, ignoreCase = true) }
+            if (substringMatches.isNotEmpty()) return substringMatches
 
-        val tokens = cleanQuery.split(" ").filter { it.length > 2 }
-        if (tokens.isNotEmpty()) {
-            val tokenMatches = products.filter { p ->
-                tokens.any { token -> p.name.contains(token, ignoreCase = true) }
+            val tokens = cleanQuery.split(" ").filter { it.length > 2 }
+            if (tokens.isNotEmpty()) {
+                val tokenMatches = products.filter { p ->
+                    tokens.any { token -> p.name.contains(token, ignoreCase = true) }
+                }
+                if (tokenMatches.isNotEmpty()) return tokenMatches
             }
-            if (tokenMatches.isNotEmpty()) return tokenMatches
         }
-
         return emptyList()
     }
 
@@ -2420,22 +2510,31 @@ class ConversationalAssistantEngine(
 
     private fun tryParsePurchaseInvoiceLocal(text: String, suppliers: List<Supplier>): ParsedPurchaseInvoice? {
         val lower = text.lowercase(Locale.ROOT)
-        if (!lower.contains("factura") && !lower.contains("proveedor") && !lower.contains("compra")) {
+        val hasRegisterVerb = lower.contains("registra") || lower.contains("ingresa") ||
+            lower.contains("anota") || lower.contains("carga") ||
+            lower.contains("nueva factura") || lower.contains("factura de compra")
+        val mentionsSupplierOrPurchase = lower.contains("proveedor") || lower.contains("factura de compra") || lower.contains("compra")
+        if (!mentionsSupplierOrPurchase) return null
+
+        val amountRegex = Regex("(?:por|monto|total|de)\\s*\\$?([0-9]+(?:[.,][0-9]+)?)\\s*(?:dolares|dólares|usd|\\$)?", RegexOption.IGNORE_CASE)
+        val invNumRegex = Regex("(?:factura|numero|número|num|nro|#)\\s*(?:es|de|:)?\\s*([A-Za-z0-9\\-]+)", RegexOption.IGNORE_CASE)
+
+        val amount = amountRegex.find(lower)?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull() ?: 0.0
+        val explicitInvNum = invNumRegex.find(text)?.groupValues?.get(1)?.takeIf {
+            !it.equals("de", ignoreCase = true) && !it.equals("proveedor", ignoreCase = true) && !it.equals("compra", ignoreCase = true)
+        }
+
+        // Only match locally if user clearly intends to register a purchase invoice with amount or explicit command + supplier/number
+        if (amount <= 0.0 && !(hasRegisterVerb && explicitInvNum != null)) {
             return null
         }
 
-        val amountRegex = Regex("(?:por|monto|total|de)\\s*\\$?([0-9]+(?:\\.[0-9]+)?)\\s*(?:dolares|dólares|usd|\\$)?", RegexOption.IGNORE_CASE)
-        val invNumRegex = Regex("(?:factura|numero|número|num|nro|#)\\s*(?:es|de|:)?\\s*([A-Za-z0-9\\-]+)", RegexOption.IGNORE_CASE)
-
-        val amount = amountRegex.find(lower)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
-        val invNum = invNumRegex.find(text)?.groupValues?.get(1) ?: "F-${System.currentTimeMillis() % 10000}"
+        val invNum = explicitInvNum ?: "F-${System.currentTimeMillis() % 10000}"
 
         var matchedSupplier = suppliers.find { text.contains(it.name, ignoreCase = true) }
         if (matchedSupplier == null && suppliers.isNotEmpty()) {
             matchedSupplier = suppliers.first()
         }
-
-        if (amount <= 0.0 && matchedSupplier == null) return null
 
         val sId = matchedSupplier?.id ?: 0
         val sName = matchedSupplier?.name ?: "Proveedor General"
@@ -2451,13 +2550,25 @@ class ConversationalAssistantEngine(
 
     private fun tryParseInventoryQueryLocal(text: String, products: List<Product>, bcvRate: Double): ProcessResult? {
         val lower = text.lowercase(Locale.ROOT)
+        // Never hijack general knowledge, currency, client, invoice, tax or how-to questions
+        val nonProductHints = listOf(
+            "dolar", "dólar", "paralelo", "euro", "bcv", "iva", "igtf", "seniat",
+            "cliente", "factura", "presupuesto", "cashea", "gasto", "venta",
+            "como ", "cómo ", "por que", "por qué", "explica", "ayuda", "consejo"
+        )
+        if (nonProductHints.any { lower.contains(it) }) return null
+
         val queryKeywords = listOf("cuanto stock", "cuánto stock", "stock de", "precio de", "buscar", "precio del", "precio de la", "cuanto hay de", "cuánto hay de", "cuanto cuesta", "cuánto cuesta", "cuanto vale", "cuánto vale", "info de", "información de")
 
         for (kw in queryKeywords) {
             if (lower.contains(kw)) {
                 val pQuery = lower.substringAfter(kw).trim().trim('?', '¿', '.', ':')
                 if (pQuery.isNotBlank()) {
-                    return findProductAndReply(pQuery, products, bcvRate)
+                    // Only intercept locally when at least one product actually matches; otherwise let Gemini interpret!
+                    if (findMatchingProducts(pQuery, products).isNotEmpty()) {
+                        return findProductAndReply(pQuery, products, bcvRate)
+                    }
+                    return null
                 }
             }
         }

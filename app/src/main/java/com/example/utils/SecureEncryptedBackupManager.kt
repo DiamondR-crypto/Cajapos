@@ -37,6 +37,19 @@ data class EncryptedPosBackupPackage(
     val bcvRate: Double = 0.0,
     val isCompanyRegistered: Boolean = false,
     val companyRegisteredAt: Long = 0L,
+    val isLicensed: Boolean = false,
+    val licenseKey: String = "",
+    val licenseAdminUser: String = "",
+    val licenseGoogleAccount: String = "",
+    val licenseActivatedAt: Long = 0L,
+    val isUnlimitedInventory: Boolean = true,
+    val customProductLimit: Int = 50,
+    val isUnlimitedDailyInvoices: Boolean = true,
+    val customDailyInvoiceLimit: Int = 30,
+    val isFullTimeLicense: Boolean = false,
+    val hasUsedTrialCode12345678: Boolean = false,
+    val licenseExpiryTimestamp: Long = 0L,
+    val licenseStatus: String = "LIMITED",
     val products: List<Product> = emptyList(),
     val customers: List<Customer> = emptyList(),
     val sales: List<Sale> = emptyList(),
@@ -49,7 +62,8 @@ data class EncryptedPosBackupPackage(
     val users: List<User> = emptyList(),
     val quotes: List<Quote> = emptyList(),
     val quoteItems: List<QuoteItem> = emptyList(),
-    val casheaSettlements: List<CasheaSettlement> = emptyList()
+    val casheaSettlements: List<CasheaSettlement> = emptyList(),
+    val posTerminalRecords: List<PosTerminalRecord> = emptyList()
 )
 
 data class EncryptedBackupPayloadResult(
@@ -140,6 +154,7 @@ class SecureEncryptedBackupManager(
                 database.quoteDao().getItemsForQuoteDirect(it.id)
             }
             val casheaSettlements = database.casheaSettlementDao().getAllSettlements().first()
+            val posTerminalRecords = database.posTerminalRecordDao().getAllRecords().first()
 
             val exportedAt = System.currentTimeMillis()
             val formatVersion = if (compressGzip) 2 else 1
@@ -154,6 +169,19 @@ class SecureEncryptedBackupManager(
                 bcvRate = prefs?.lastBcvRate?.toDouble() ?: 0.0,
                 isCompanyRegistered = prefs?.isCompanyRegistered ?: false,
                 companyRegisteredAt = prefs?.companyRegisteredAt ?: 0L,
+                isLicensed = prefs?.isLicensed ?: false,
+                licenseKey = prefs?.licenseKey.orEmpty(),
+                licenseAdminUser = prefs?.licenseAdminUser.orEmpty(),
+                licenseGoogleAccount = prefs?.licenseGoogleAccount.orEmpty(),
+                licenseActivatedAt = prefs?.licenseActivatedAt ?: 0L,
+                isUnlimitedInventory = prefs?.isUnlimitedInventory ?: true,
+                customProductLimit = prefs?.customProductLimit ?: 50,
+                isUnlimitedDailyInvoices = prefs?.isUnlimitedDailyInvoices ?: true,
+                customDailyInvoiceLimit = prefs?.customDailyInvoiceLimit ?: 30,
+                isFullTimeLicense = prefs?.isFullTimeLicense ?: false,
+                hasUsedTrialCode12345678 = prefs?.hasUsedTrialCode12345678 ?: false,
+                licenseExpiryTimestamp = prefs?.licenseExpiryTimestamp ?: 0L,
+                licenseStatus = prefs?.licenseStatus ?: "LIMITED",
                 products = products,
                 customers = customers,
                 sales = sales,
@@ -166,7 +194,8 @@ class SecureEncryptedBackupManager(
                 users = users,
                 quotes = quotes,
                 quoteItems = quoteItems,
-                casheaSettlements = casheaSettlements
+                casheaSettlements = casheaSettlements,
+                posTerminalRecords = posTerminalRecords
             )
 
             val jsonString = moshi.adapter(EncryptedPosBackupPackage::class.java).toJson(backupPackage)
@@ -225,6 +254,7 @@ class SecureEncryptedBackupManager(
             val payloadResult = exportEncryptedBytes(
                 storeName = storeName,
                 storeRif = storeRif,
+                prefs = PreferencesManager(context),
                 customPassphrase = customPassphrase,
                 compressGzip = false
             ).getOrElse { return@withContext Result.failure(it) }
@@ -250,6 +280,7 @@ class SecureEncryptedBackupManager(
         appendMode: Boolean = true,
         customPassphrase: String? = null,
         cloudSyncRestore: Boolean = false,
+        preserveLocalProductStockWhenCloudAuthoritative: Boolean = false,
         prefs: PreferencesManager? = null
     ): ImportBackupResult = withContext(Dispatchers.IO) {
         try {
@@ -312,15 +343,24 @@ class SecureEncryptedBackupManager(
 
             val existingProducts = database.productDao().getAllProducts().first()
 
-            // Products: Upsert / Insert (avoid doubling stock during cloud restore)
+            // Products: Upsert / Insert (avoid doubling or overwriting authoritative cloud stock)
             for (p in backupPackage.products) {
                 val existing = if (p.code.isNotBlank()) {
                     database.productDao().getProductByCode(p.code)
+                        ?: existingProducts.find { it.name.equals(p.name, ignoreCase = true) }
                 } else {
                     existingProducts.find { it.name.equals(p.name, ignoreCase = true) }
                 }
                 if (existing != null) {
-                    if (appendMode && !cloudSyncRestore) {
+                    if (preserveLocalProductStockWhenCloudAuthoritative) {
+                        val mergedCode = existing.code.ifBlank { p.code }
+                        val mergedCategory = if (existing.category.isBlank() || existing.category == "General") {
+                            p.category.ifBlank { existing.category }
+                        } else existing.category
+                        if (mergedCode != existing.code || mergedCategory != existing.category) {
+                            database.productDao().updateProduct(existing.copy(code = mergedCode, category = mergedCategory))
+                        }
+                    } else if (appendMode && !cloudSyncRestore) {
                         val mergedStock = existing.stock + p.stock
                         database.productDao().updateProduct(existing.copy(stock = mergedStock))
                     } else {
@@ -351,46 +391,69 @@ class SecureEncryptedBackupManager(
                 }
             }
 
-            // Sales & Sale Items (deduplicate by timestamp + totalUsd)
+            // Sales & Sale Items (deduplicate by timestamp + totalUsd, merge credit/withholding updates)
             val existingSales = database.saleDao().getAllSales().first()
             for (s in backupPackage.sales) {
-                val alreadyExists = existingSales.any {
+                val existing = existingSales.find {
                     it.timestamp == s.timestamp && kotlin.math.abs(it.totalUsd - s.totalUsd) < 0.001
                 }
-                if (!alreadyExists) {
+                if (existing == null) {
                     val newSaleId = database.saleDao().insertSale(s.copy(id = 0))
                     val relatedItems = backupPackage.saleItems.filter { it.saleId == s.id }
                     if (relatedItems.isNotEmpty()) {
                         val itemsToInsert = relatedItems.map { it.copy(id = 0, saleId = newSaleId.toInt()) }
                         database.saleDao().insertSaleItems(itemsToInsert)
                     }
+                } else if (
+                    (!existing.isCreditPaid && s.isCreditPaid) ||
+                    s.creditPaidAmountUsd > existing.creditPaidAmountUsd + 0.001 ||
+                    (existing.withholdingVoucherNumber.isBlank() && s.withholdingVoucherNumber.isNotBlank())
+                ) {
+                    database.saleDao().updateSale(
+                        existing.copy(
+                            isCreditPaid = existing.isCreditPaid || s.isCreditPaid,
+                            creditPaidAmountUsd = maxOf(existing.creditPaidAmountUsd, s.creditPaidAmountUsd),
+                            creditNotes = if (s.creditNotes.length >= existing.creditNotes.length) s.creditNotes else existing.creditNotes,
+                            withholdingVoucherNumber = existing.withholdingVoucherNumber.ifBlank { s.withholdingVoucherNumber },
+                            withholdingStatus = if (existing.withholdingVoucherNumber.isBlank() && s.withholdingVoucherNumber.isNotBlank()) s.withholdingStatus else existing.withholdingStatus
+                        )
+                    )
                 }
             }
 
-            // Purchase Invoices (deduplicate by invoiceNumber + timestamp)
+            // Purchase Invoices (deduplicate by invoiceNumber + timestamp, merge payment/withholding progress)
             val existingInvoices = database.purchaseInvoiceDao().getAllInvoices().first()
             for (inv in backupPackage.purchaseInvoices) {
-                val alreadyExists = existingInvoices.any {
+                val existing = existingInvoices.find {
                     it.invoiceNumber.equals(inv.invoiceNumber, ignoreCase = true) && it.timestamp == inv.timestamp
                 }
-                if (!alreadyExists) {
+                if (existing == null) {
                     database.purchaseInvoiceDao().insertInvoice(inv.copy(id = 0))
+                } else if (!existing.isPaid && inv.isPaid) {
+                    database.purchaseInvoiceDao().updatePaymentStatus(
+                        id = existing.id,
+                        isPaid = true,
+                        paidTimestamp = inv.paidTimestamp,
+                        notes = inv.paymentNotes
+                    )
                 }
             }
 
-            // Delivery Notes (deduplicate by noteNumber + timestamp)
+            // Delivery Notes (deduplicate by noteNumber + timestamp, merge status transitions)
             val existingNotes = database.deliveryNoteDao().getAllDeliveryNotes().first()
             for (dn in backupPackage.deliveryNotes) {
-                val alreadyExists = existingNotes.any {
+                val existing = existingNotes.find {
                     it.noteNumber.equals(dn.noteNumber, ignoreCase = true) && it.timestamp == dn.timestamp
                 }
-                if (!alreadyExists) {
+                if (existing == null) {
                     val newDnId = database.deliveryNoteDao().insertDeliveryNote(dn.copy(id = 0))
                     val relatedItems = backupPackage.deliveryNoteItems.filter { it.deliveryNoteId == dn.id }
                     if (relatedItems.isNotEmpty()) {
                         val itemsToInsert = relatedItems.map { it.copy(id = 0, deliveryNoteId = newDnId.toInt()) }
                         database.deliveryNoteDao().insertDeliveryNoteItems(itemsToInsert)
                     }
+                } else if (existing.status == "ENTREGADO" && dn.status in listOf("FACTURADO", "ANULADO")) {
+                    database.deliveryNoteDao().updateStatus(existing.id, dn.status)
                 }
             }
 
@@ -407,19 +470,21 @@ class SecureEncryptedBackupManager(
                 }
             }
 
-            // Quotes & Quote Items (deduplicate by quoteNumber + timestamp)
+            // Quotes & Quote Items (deduplicate by quoteNumber + timestamp, merge status)
             val existingQuotes = database.quoteDao().getAllQuotes().first()
             for (q in backupPackage.quotes) {
-                val alreadyExists = existingQuotes.any {
+                val existing = existingQuotes.find {
                     it.quoteNumber.equals(q.quoteNumber, ignoreCase = true) && it.timestamp == q.timestamp
                 }
-                if (!alreadyExists) {
+                if (existing == null) {
                     val newQuoteId = database.quoteDao().insertQuote(q.copy(id = 0))
                     val relatedItems = backupPackage.quoteItems.filter { it.quoteId == q.id }
                     if (relatedItems.isNotEmpty()) {
                         val itemsToInsert = relatedItems.map { it.copy(id = 0, quoteId = newQuoteId.toInt()) }
                         database.quoteDao().insertQuoteItems(itemsToInsert)
                     }
+                } else if (existing.status != "ANULADO" && q.status != existing.status) {
+                    database.quoteDao().updateStatus(existing.id, q.status)
                 }
             }
 
@@ -436,6 +501,19 @@ class SecureEncryptedBackupManager(
                 }
             }
 
+            // POS Terminal Records (deduplicate by timestamp + receiptNumber + totalAmount)
+            val existingPosRecords = database.posTerminalRecordDao().getAllRecords().first()
+            for (rec in backupPackage.posTerminalRecords) {
+                val alreadyExists = existingPosRecords.any {
+                    it.transactionTimestamp == rec.transactionTimestamp &&
+                        it.receiptNumber.equals(rec.receiptNumber, ignoreCase = true) &&
+                        kotlin.math.abs(it.totalAmount - rec.totalAmount) < 0.001
+                }
+                if (!alreadyExists) {
+                    database.posTerminalRecordDao().insertRecord(rec.copy(id = 0))
+                }
+            }
+
             // Users (Preserve Olivtech/default; insert missing or update existing during cloud restore)
             for (u in backupPackage.users) {
                 if (u.username.equals("Olivtech", ignoreCase = true) || u.username.equals("default", ignoreCase = true)) {
@@ -449,7 +527,7 @@ class SecureEncryptedBackupManager(
                 }
             }
 
-            // Restore company profile preferences when present in cloud backup
+            // Restore company profile preferences when present in backup
             if (prefs != null && backupPackage.storeName.isNotBlank() && !backupPackage.storeName.equals("Mi Tienda", ignoreCase = true)) {
                 prefs.storeName = backupPackage.storeName
                 if (backupPackage.storeRif.isNotBlank() && !backupPackage.storeRif.equals("J-00000000-0", ignoreCase = true)) {
@@ -469,6 +547,49 @@ class SecureEncryptedBackupManager(
                     if (backupPackage.companyRegisteredAt > 0L) {
                         prefs.companyRegisteredAt = backupPackage.companyRegisteredAt
                     }
+                }
+            }
+
+            // Restore license data from backup when present and not expired
+            if (prefs != null) {
+                if (backupPackage.hasUsedTrialCode12345678) {
+                    prefs.hasUsedTrialCode12345678 = true
+                }
+                val now = System.currentTimeMillis()
+                val backupExpired = backupPackage.licenseExpiryTimestamp > 0L &&
+                    now >= backupPackage.licenseExpiryTimestamp
+                val backupHasLicense = backupPackage.isLicensed &&
+                    (backupPackage.licenseKey.isNotBlank() ||
+                        backupPackage.isFullTimeLicense ||
+                        backupPackage.licenseStatus.contains("ACTIVE", ignoreCase = true) ||
+                        backupPackage.licenseStatus.contains("Olivtech", ignoreCase = true))
+
+                if (backupHasLicense && !backupExpired) {
+                    val shouldApplyLicense = !prefs.isLicensed ||
+                        (cloudSyncRestore && !appendMode) ||
+                        backupPackage.licenseActivatedAt >= prefs.licenseActivatedAt
+                    if (shouldApplyLicense) {
+                        prefs.isLicensed = true
+                        prefs.licenseKey = backupPackage.licenseKey
+                        prefs.licenseAdminUser = backupPackage.licenseAdminUser
+                        prefs.licenseGoogleAccount = backupPackage.licenseGoogleAccount
+                        prefs.licenseActivatedAt = backupPackage.licenseActivatedAt
+                        prefs.isUnlimitedInventory = backupPackage.isUnlimitedInventory
+                        prefs.customProductLimit = backupPackage.customProductLimit
+                        prefs.isUnlimitedDailyInvoices = backupPackage.isUnlimitedDailyInvoices
+                        prefs.customDailyInvoiceLimit = backupPackage.customDailyInvoiceLimit
+                        prefs.isFullTimeLicense = backupPackage.isFullTimeLicense
+                        prefs.licenseExpiryTimestamp = backupPackage.licenseExpiryTimestamp
+                        prefs.licenseStatus = backupPackage.licenseStatus.ifBlank { "ACTIVE" }
+                    }
+                } else if (backupHasLicense && backupExpired && (!prefs.isLicensed || backupPackage.licenseActivatedAt >= prefs.licenseActivatedAt)) {
+                    prefs.isLicensed = false
+                    prefs.licenseKey = backupPackage.licenseKey
+                    prefs.licenseAdminUser = backupPackage.licenseAdminUser
+                    prefs.licenseGoogleAccount = backupPackage.licenseGoogleAccount
+                    prefs.licenseActivatedAt = backupPackage.licenseActivatedAt
+                    prefs.licenseExpiryTimestamp = backupPackage.licenseExpiryTimestamp
+                    prefs.licenseStatus = "EXPIRED"
                 }
             }
 
@@ -506,7 +627,7 @@ class SecureEncryptedBackupManager(
                 appendMode = appendMode,
                 customPassphrase = customPassphrase,
                 cloudSyncRestore = false,
-                prefs = null
+                prefs = PreferencesManager(context)
             )
         } catch (e: Exception) {
             e.printStackTrace()

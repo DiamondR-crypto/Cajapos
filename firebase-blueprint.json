@@ -66,6 +66,8 @@
         "aisleQuantity": { "type": "number" },
         "depotQuantity": { "type": "number" },
         "counterQuantity": { "type": "number" },
+        "minStockAlertQuantity": { "type": "number" },
+        "lowStockAlertEnabled": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -242,6 +244,7 @@
         "status": { "type": "string", "enum": ["ENTREGADO", "FACTURADO", "ANULADO"] },
         "cashierName": { "type": "string" },
         "cashRegisterNumber": { "type": "string" },
+        "displayCurrency": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -352,6 +355,7 @@
         "role": { "type": "string", "enum": ["ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO"] },
         "avatarUrl": { "type": "string" },
         "earnCommission": { "type": "boolean" },
+        "allowedModules": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -396,9 +400,46 @@
         "formatVersion", "productsCount", "salesCount", "customersCount",
         "exportedAtMs", "encryptedPayload", "createdAt", "updatedAt"
       ]
+    },
+    "FsAccountLicense": {
+      "title": "AccountLicense",
+      "description": "Email-keyed time-limited POS license record managed from Firebase.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "ownerUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "EXPIRED", "DISABLED", "LIMITED"] },
+        "planCode": { "type": "string", "enum": ["NONE", "1_MONTH", "3_MONTHS", "6_MONTHS", "1_YEAR", "5_YEARS", "LIFETIME", "CUSTOM"] },
+        "planLabel": { "type": "string" },
+        "durationMonths": { "type": "integer" },
+        "activatedAtMs": { "type": "integer" },
+        "expiryTimestampMs": { "type": "integer" },
+        "unlimitedInventory": { "type": "boolean" },
+        "customProductLimit": { "type": "integer" },
+        "unlimitedDailyInvoices": { "type": "boolean" },
+        "customDailyInvoiceLimit": { "type": "integer" },
+        "maxDevices": { "type": "integer" },
+        "fullTime": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "email", "ownerUid", "active", "status", "planCode", "planLabel",
+        "durationMonths", "activatedAtMs", "expiryTimestampMs",
+        "unlimitedInventory", "customProductLimit",
+        "unlimitedDailyInvoices", "customDailyInvoiceLimit",
+        "fullTime", "notes", "updatedByEmail", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/account_licenses/{licenseId}": {
+      "schema": { "$ref": "#/entities/FsAccountLicense" },
+      "description": "Email-identified time-limited licenses verifiable and toggleable from Firebase."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },
       "description": "Root account document for the Google-authenticated business."

@@ -40,4 +40,10 @@ interface SaleDao {
 
     @Query("SELECT * FROM sale_items WHERE saleId = :saleId")
     fun getItemsForSale(saleId: Int): Flow<List<SaleItem>>
+
+    @Query("SELECT * FROM sale_items WHERE saleId = :saleId")
+    suspend fun getItemsForSaleDirect(saleId: Int): List<SaleItem>
+
+    @Query("SELECT * FROM sales WHERE fiscalStatus = 'PENDIENTE' ORDER BY timestamp ASC")
+    suspend fun getPendingFiscalSales(): List<Sale>
 }

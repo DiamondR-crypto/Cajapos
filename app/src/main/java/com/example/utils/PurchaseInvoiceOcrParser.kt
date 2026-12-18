@@ -3,7 +3,9 @@ package com.example.utils
 import com.example.data.local.Product
 import com.example.data.local.Supplier
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -78,6 +80,7 @@ data class ParsedInvoiceOcrResult(
     val totalAmountUsd: Double,
     val items: List<ExtractedInvoiceItem>,
     val rawText: String,
+    val preProcessedText: String = "",
     val usedGeminiVision: Boolean = false,
     val detectedCurrency: InvoiceCurrency = InvoiceCurrency.USD,
     val hasDetectedIva: Boolean = false,
@@ -87,6 +90,34 @@ data class ParsedInvoiceOcrResult(
 )
 
 object PurchaseInvoiceOcrParser {
+
+    private val lenientJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    private fun jsonDouble(element: JsonElement?): Double? {
+        val prim = runCatching { element?.jsonPrimitive }.getOrNull() ?: return null
+        prim.doubleOrNull?.let { if (!it.isNaN()) return it }
+        val content = prim.contentOrNull?.trim().orEmpty()
+        if (content.isBlank()) return null
+        return parseFlexNumber(content)
+    }
+
+    private fun jsonBoolean(element: JsonElement?): Boolean? {
+        val prim = runCatching { element?.jsonPrimitive }.getOrNull() ?: return null
+        prim.booleanOrNull?.let { return it }
+        return when (prim.contentOrNull?.trim()?.lowercase(Locale.US)) {
+            "true", "si", "sí", "1", "yes" -> true
+            "false", "no", "0" -> false
+            else -> null
+        }
+    }
+
+    private fun jsonString(element: JsonElement?): String {
+        val prim = runCatching { element?.jsonPrimitive }.getOrNull() ?: return ""
+        return prim.contentOrNull?.trim().orEmpty()
+    }
 
     fun normalizeText(input: String): String {
         val noAccents = Normalizer.normalize(input, Normalizer.Form.NFD)
@@ -188,55 +219,56 @@ object PurchaseInvoiceOcrParser {
         return try {
             val cleaned = jsonText
                 .trim()
-                .removePrefix("```json")
-                .removePrefix("```JSON")
-                .removePrefix("```")
-                .removeSuffix("```")
+                .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*```$"), "")
                 .trim()
 
             val startIdx = cleaned.indexOf('{')
             val endIdx = cleaned.lastIndexOf('}')
             if (startIdx == -1 || endIdx <= startIdx) return null
-            val obj = Json.parseToJsonElement(cleaned.substring(startIdx, endIdx + 1)).jsonObject
+            val obj = lenientJson.parseToJsonElement(cleaned.substring(startIdx, endIdx + 1)).jsonObject
 
-            val supplierRaw = obj["supplierName"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val preProcessedText = jsonString(obj["preProcessedText"])
+            val fallbackSourceText = preProcessedText.ifBlank { rawOcrText }
+
+            val supplierRaw = jsonString(obj["supplierName"])
             val resolvedSupplier = matchSupplierName(supplierRaw, existingSuppliers)
-                .ifBlank { extractSupplierName(rawOcrText, existingSuppliers) }
+                .ifBlank { extractSupplierName(fallbackSourceText, existingSuppliers) }
 
-            val invoiceNumber = obj["invoiceNumber"]?.jsonPrimitive?.content?.trim().orEmpty()
-                .ifBlank { extractInvoiceNumber(rawOcrText) }
+            val invoiceNumber = jsonString(obj["invoiceNumber"])
+                .ifBlank { extractInvoiceNumber(fallbackSourceText) }
 
-            val currencyStr = obj["currency"]?.jsonPrimitive?.content?.trim().orEmpty().uppercase(Locale.US)
+            val currencyStr = jsonString(obj["currency"]).uppercase(Locale.US)
             val detectedCurrency = when {
                 currencyStr.contains("VES") || currencyStr.contains("BS") || currencyStr.contains("BOLIVAR") -> InvoiceCurrency.VES
                 currencyStr.contains("USD") || currencyStr == "$" -> InvoiceCurrency.USD
-                else -> detectCurrency(rawOcrText)
+                else -> detectCurrency(fallbackSourceText)
             }
 
-            val ocrIva = extractIvaInfo(rawOcrText)
-            val hasIva = obj["hasIva"]?.jsonPrimitive?.booleanOrNull ?: ocrIva.hasIva
-            val ivaPercent = (obj["ivaPercentage"]?.jsonPrimitive?.doubleOrNull ?: ocrIva.ivaPercent)
+            val ocrIva = extractIvaInfo(fallbackSourceText)
+            val hasIva = jsonBoolean(obj["hasIva"]) ?: ocrIva.hasIva
+            val ivaPercent = (jsonDouble(obj["ivaPercentage"]) ?: ocrIva.ivaPercent)
                 .let { if (it.isNaN() || it <= 0.0) 16.0 else it }
-            val ivaAmount = (obj["ivaAmount"]?.jsonPrimitive?.doubleOrNull ?: ocrIva.ivaAmount)
+            val ivaAmount = (jsonDouble(obj["ivaAmount"]) ?: ocrIva.ivaAmount)
                 .let { if (it.isNaN() || it < 0.0) 0.0 else it }
-            val subtotalAmount = (obj["subtotalAmount"]?.jsonPrimitive?.doubleOrNull ?: ocrIva.subtotalAmount)
+            val subtotalAmount = (jsonDouble(obj["subtotalAmount"]) ?: ocrIva.subtotalAmount)
                 .let { if (it.isNaN() || it < 0.0) 0.0 else it }
 
             val rawItems = mutableListOf<ExtractedInvoiceItem>()
-            val itemsArray = obj["items"]?.jsonArray
+            val itemsArray = runCatching { obj["items"]?.jsonArray }.getOrNull()
             if (itemsArray != null) {
                 for (element in itemsArray) {
                     val itemObj = runCatching { element.jsonObject }.getOrNull() ?: continue
-                    val rawName = itemObj["name"]?.jsonPrimitive?.content?.trim().orEmpty()
+                    val rawName = jsonString(itemObj["name"])
                     if (rawName.isBlank()) continue
                     val (cleanName, markerExempt) = stripExemptMarker(rawName)
-                    val isExempt = itemObj["isTaxExempt"]?.jsonPrimitive?.booleanOrNull ?: markerExempt
+                    val isExempt = jsonBoolean(itemObj["isTaxExempt"]) ?: markerExempt
 
-                    var qty = (itemObj["quantity"]?.jsonPrimitive?.doubleOrNull ?: 1.0)
+                    var qty = (jsonDouble(itemObj["quantity"]) ?: 1.0)
                         .let { if (it.isNaN() || it <= 0.0) 1.0 else it }
-                    var unitCost = (itemObj["unitCostUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+                    var unitCost = (jsonDouble(itemObj["unitCostUsd"]) ?: 0.0)
                         .let { if (it.isNaN() || it < 0.0) 0.0 else it }
-                    var lineTotal = (itemObj["lineTotalUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0)
+                    var lineTotal = (jsonDouble(itemObj["lineTotalUsd"]) ?: 0.0)
                         .let { if (it.isNaN() || it < 0.0) 0.0 else it }
 
                     if (unitCost <= 0.0 && lineTotal > 0.0) {
@@ -264,13 +296,13 @@ object PurchaseInvoiceOcrParser {
             val finalItems = if (rawItems.isNotEmpty()) {
                 rawItems
             } else {
-                extractLineItems(rawOcrText)
+                extractLineItems(fallbackSourceText)
             }
 
             val linkedItems = linkWithExistingInventory(finalItems, existingProducts)
-            val jsonTotal = obj["totalAmountUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            val jsonTotal = jsonDouble(obj["totalAmountUsd"]) ?: 0.0
             val parsedTotal = if (jsonTotal.isNaN() || jsonTotal <= 0.0) {
-                val ocrTotal = extractTotalAmount(rawOcrText)
+                val ocrTotal = extractTotalAmount(fallbackSourceText)
                 if (ocrTotal > 0.0) ocrTotal else linkedItems.sumOf { item -> item.invoiceLineTotal }
             } else {
                 jsonTotal
@@ -281,7 +313,8 @@ object PurchaseInvoiceOcrParser {
                 invoiceNumber = invoiceNumber,
                 totalAmountUsd = round2(parsedTotal),
                 items = linkedItems,
-                rawText = rawOcrText,
+                rawText = rawOcrText.ifBlank { preProcessedText },
+                preProcessedText = preProcessedText,
                 usedGeminiVision = true,
                 detectedCurrency = detectedCurrency,
                 hasDetectedIva = hasIva || ivaAmount > 0.0,
@@ -584,7 +617,20 @@ object PurchaseInvoiceOcrParser {
         return null
     }
 
-    private fun parseSingleLineProduct(line: String): ExtractedInvoiceItem? {
+    private fun parseSingleLineProduct(rawLine: String): ExtractedInvoiceItem? {
+        if (rawLine.contains('|')) {
+            val cols = rawLine.split('|').map { it.trim() }.filter { it.isNotBlank() }
+            if (cols.size >= 3) {
+                val textCols = cols.filter { c -> c.count { it.isLetter() } >= 3 }
+                val numericCols = cols.filter { c -> c.count { it.isLetter() } < 3 }
+                    .flatMap { extractNumbersInString(it) }
+                val candidateName = textCols.maxByOrNull { it.length }.orEmpty()
+                if (candidateName.isNotBlank() && numericCols.size >= 2) {
+                    buildItemFromNameAndNumbers(candidateName, numericCols)?.let { return it }
+                }
+            }
+        }
+        val line = rawLine.replace(" | ", " ").replace("|", " ")
         val currencyPrefix = """(?:(?:Bs\.?S?|VES|USD)\s*|\$\s*)?"""
         // Patrón 1: Cantidad al inicio: "10 Harina PAN 1Kg 1.20 12.00" o "10x Harina PAN Bs. 45,00 Bs. 450,00"
         val leadingQtyRegex = Regex(

@@ -39,5 +39,8 @@ data class Sale(
     val retencionIslrUsd: Double = 0.0,
     val retencionIslrPercentage: Double = 0.0,
     val withholdingVoucherNumber: String = "",
-    val withholdingStatus: String = "SIN_RETENCION" // "SIN_RETENCION", "PENDIENTE_COMPROBANTE", "COMPROBANTE_RECIBIDO"
+    val withholdingStatus: String = "SIN_RETENCION", // "SIN_RETENCION", "PENDIENTE_COMPROBANTE", "COMPROBANTE_RECIBIDO"
+    val customerEmail: String = "",
+    val fiscalStatus: String = "NO_APLICA", // "NO_APLICA", "PENDIENTE", "EMITIDA", "FALLIDA"
+    val fiscalDocNumber: String = ""
 )

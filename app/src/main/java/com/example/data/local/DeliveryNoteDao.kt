@@ -26,6 +26,9 @@ interface DeliveryNoteDao {
     @Query("SELECT COUNT(*) FROM delivery_notes")
     suspend fun getDeliveryNotesCount(): Int
 
+    @Query("SELECT * FROM delivery_notes WHERE id = :id LIMIT 1")
+    suspend fun getDeliveryNoteById(id: Int): DeliveryNote?
+
     @Query("UPDATE delivery_notes SET status = :newStatus WHERE id = :id")
     suspend fun updateStatus(id: Int, newStatus: String)
 

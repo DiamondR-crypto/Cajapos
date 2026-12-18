@@ -228,6 +228,9 @@ fun AssistantChatDialog(
     }
     val modelLabel = "$displayModelName (Gratis)"
 
+    val isLiveUiVisible = isGeminiLiveActive ||
+        geminiLiveStatus != GeminiLiveStatus.DISCONNECTED
+
     KeyboardAwareDialog(
         onDismissRequest = onDismiss,
         maxWidth = 620.dp,
@@ -248,7 +251,11 @@ fun AssistantChatDialog(
                     .fillMaxWidth()
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(Color(0xFF1E1B4B), Color(0xFF1E293B))
+                            colors = if (isLiveUiVisible) {
+                                listOf(Color(0xFF064E3B), Color(0xFF1E293B))
+                            } else {
+                                listOf(Color(0xFF1E1B4B), Color(0xFF1E293B))
+                            }
                         )
                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -268,7 +275,7 @@ fun AssistantChatDialog(
                                     .clip(CircleShape)
                                     .background(
                                         Brush.linearGradient(
-                                            if (isGeminiLiveActive) {
+                                            if (isLiveUiVisible) {
                                                 listOf(Color(0xFF10B981), Color(0xFF06B6D4))
                                             } else {
                                                 listOf(Color(0xFF6366F1), Color(0xFF3B82F6))
@@ -278,7 +285,7 @@ fun AssistantChatDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    if (isGeminiLiveActive) Icons.Filled.GraphicEq else Icons.Filled.AutoAwesome,
+                                    if (isLiveUiVisible) Icons.Filled.GraphicEq else Icons.Filled.AutoAwesome,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
@@ -310,9 +317,10 @@ fun AssistantChatDialog(
                                         )
                                     }
                                     Text(
-                                        text = if (isGeminiLiveActive) "• En Vivo" else "• $modelLabel",
+                                        text = if (isLiveUiVisible) "• En Vivo" else "• $modelLabel",
                                         fontSize = 10.5.sp,
-                                        color = if (isGeminiLiveActive) Color(0xFF34D399) else Color(0xFF94A3B8),
+                                        fontWeight = if (isLiveUiVisible) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF94A3B8),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -328,36 +336,44 @@ fun AssistantChatDialog(
                             // Interruptor LIVE
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(
-                                        if (isGeminiLiveActive) Color(0xFF065F46).copy(alpha = 0.75f)
+                                        if (isLiveUiVisible) Color(0xFF065F46).copy(alpha = 0.9f)
                                         else Color(0xFF1E293B).copy(alpha = 0.9f)
                                     )
                                     .border(
                                         1.dp,
-                                        if (isGeminiLiveActive) Color(0xFF34D399) else Color(0xFF475569),
+                                        if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF475569),
                                         RoundedCornerShape(20.dp)
                                     )
                                     .clickable { handleToggleGeminiLive() }
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .padding(start = 8.dp, end = 4.dp)
+                                    .padding(start = 10.dp, end = 4.dp)
                                     .testTag("assistant_gemini_live_toggle")
                             ) {
+                                if (isLiveUiVisible) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF34D399))
+                                    )
+                                }
                                 Text(
-                                    text = "LIVE",
+                                    text = if (isLiveUiVisible) "EN VIVO" else "LIVE",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.5.sp,
-                                    color = if (isGeminiLiveActive) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
+                                    color = if (isLiveUiVisible) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
                                 )
                                 Switch(
-                                    checked = isGeminiLiveActive,
+                                    checked = isLiveUiVisible,
                                     onCheckedChange = null,
                                     modifier = Modifier.graphicsLayer {
-                                        scaleX = 0.74f
-                                        scaleY = 0.74f
+                                        scaleX = 0.72f
+                                        scaleY = 0.72f
                                     },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
@@ -402,7 +418,7 @@ fun AssistantChatDialog(
             }
 
                     // Gemini Live Active Banner (Waveform, Status, Mute & Live Transcripts)
-                    AnimatedVisibility(visible = isGeminiLiveActive) {
+                    AnimatedVisibility(visible = isLiveUiVisible) {
                         GeminiLiveBanner(
                             status = geminiLiveStatus,
                             statusText = geminiLiveStatusText,
@@ -775,8 +791,17 @@ fun AssistantChatDialog(
                                     ocrButton()
                                     csvButton()
                                     Text(
-                                        text = "Escáner OCR de factura o carga CSV",
-                                        color = Color(0xFF94A3B8),
+                                        text = if (isGeminiLiveActive || geminiLiveStatus != GeminiLiveStatus.DISCONNECTED) {
+                                            "● Modo Live activo • Escribe o habla"
+                                        } else {
+                                            "Escáner OCR de factura o carga CSV"
+                                        },
+                                        color = if (isGeminiLiveActive || geminiLiveStatus != GeminiLiveStatus.DISCONNECTED) {
+                                            Color(0xFF34D399)
+                                        } else {
+                                            Color(0xFF94A3B8)
+                                        },
+                                        fontWeight = if (isGeminiLiveActive) FontWeight.SemiBold else FontWeight.Normal,
                                         fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -925,24 +950,32 @@ private fun GeminiLiveBanner(
                     }
                 }
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (status == GeminiLiveStatus.FALLBACK_CONTINUOUS) "Voz Continua Activa (Sin cortes)"
-                        else "Gemini Live • Tiempo Real",
+                        text = when (status) {
+                            GeminiLiveStatus.FALLBACK_CONTINUOUS -> "Voz Continua Activa"
+                            GeminiLiveStatus.CONNECTING -> "Conectando Gemini Live..."
+                            GeminiLiveStatus.MODEL_SPEAKING -> "Gemini Live • Respondiendo"
+                            GeminiLiveStatus.PROCESSING_TOOL -> "Gemini Live • Ejecutando"
+                            else -> "Gemini Live • En Vivo"
+                        },
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = statusText.ifBlank { "Habla con naturalidad o haz correcciones al vuelo..." },
                         color = Color(0xFFCBD5E1),
                         fontSize = 11.sp,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconButton(
                     onClick = onToggleMute,
                     modifier = Modifier
@@ -986,6 +1019,8 @@ private fun GeminiLiveBanner(
                     text = "Tú: $liveUserTranscript",
                     color = Color(0xFF93C5FD),
                     fontSize = 11.5.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                 )
             }
@@ -1000,6 +1035,8 @@ private fun GeminiLiveBanner(
                     text = "Gemini: $liveModelTranscript",
                     color = Color(0xFFE0E7FF),
                     fontSize = 11.5.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                 )
             }

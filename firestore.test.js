@@ -103,6 +103,8 @@ function makeProduct(uid, ts = pastDate()) {
     aisleQuantity: 10.0,
     depotQuantity: 10.0,
     counterQuantity: 5.0,
+    minStockAlertQuantity: 5.0,
+    lowStockAlertEnabled: true,
     createdAt: ts,
     updatedAt: ts,
   };
@@ -233,6 +235,7 @@ function makeDeliveryNote(uid, ts = pastDate()) {
     status: "ENTREGADO",
     cashierName: "Admin",
     cashRegisterNumber: "Caja 1",
+    displayCurrency: "USD",
     createdAt: ts,
     updatedAt: ts,
   };
@@ -313,6 +316,7 @@ function makePosUser(uid, ts = pastDate()) {
     role: "CAJERO",
     avatarUrl: "",
     earnCommission: true,
+    allowedModules: "",
     createdAt: ts,
     updatedAt: ts,
   };
@@ -676,3 +680,191 @@ test("Encrypted JSON backups: owner creates, updates in-place (modifying previou
     })
   );
 });
+
+function makeAccountLicense(email, ts = pastDate(), overrides = {}) {
+  return {
+    email: email.toLowerCase(),
+    ownerUid: "",
+    active: false,
+    status: "LIMITED",
+    planCode: "NONE",
+    planLabel: "Sin Licencia",
+    durationMonths: 0,
+    activatedAtMs: 0,
+    expiryTimestampMs: 0,
+    unlimitedInventory: false,
+    customProductLimit: 10,
+    unlimitedDailyInvoices: false,
+    customDailyInvoiceLimit: 5,
+    maxDevices: 1,
+    fullTime: false,
+    notes: "",
+    updatedByEmail: email.toLowerCase(),
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+test("Account licenses: email verification, self-registration limits, admin time-plan activation/deactivation, and spoofing protection", async () => {
+  const adminUid = "admin_leornard";
+  const adminEmail = "leornardcano@gmail.com";
+  const aliceEmail = "cliente.caja@gmail.com";
+  const bobEmail = "otro.comercio@gmail.com";
+
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: adminEmail,
+    email_verified: true,
+  }).firestore();
+
+  const spoofedAdminDb = testEnv.authenticatedContext("hacker_uid", {
+    email: adminEmail,
+    email_verified: false,
+  }).firestore();
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: aliceEmail,
+    email_verified: true,
+  }).firestore();
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: bobEmail,
+    email_verified: true,
+  }).firestore();
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  const aliceDocId = "lic_cliente_caja_1234";
+  const bobDocId = "lic_otro_comercio_5678";
+
+  // 1. Unauthenticated access denied
+  await assertFails(unauthDb.collection("account_licenses").doc(aliceDocId).get());
+  await assertFails(unauthDb.collection("account_licenses").where("email", "==", aliceEmail).get());
+
+  // 2. Non-admin owner can self-register an inactive LIMITED record for their own email
+  await assertSucceeds(
+    aliceDb.collection("account_licenses").doc(aliceDocId).set(
+      makeAccountLicense(aliceEmail, pastDate(), { ownerUid: ALICE_UID })
+    )
+  );
+
+  // 3. Non-admin CANNOT self-activate or grant themselves a 1-year / 5-year / lifetime license
+  await assertFails(
+    aliceDb.collection("account_licenses").doc("lic_alice_hack").set(
+      makeAccountLicense(aliceEmail, pastDate(), {
+        ownerUid: ALICE_UID,
+        active: true,
+        status: "ACTIVE",
+        planCode: "1_YEAR",
+        planLabel: "1 Año",
+        durationMonths: 12,
+        activatedAtMs: Date.now(),
+        expiryTimestampMs: Date.now() + 365 * 86400000,
+        unlimitedInventory: true,
+        customProductLimit: 999999,
+        unlimitedDailyInvoices: true,
+        customDailyInvoiceLimit: 999999,
+        fullTime: true,
+      })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("account_licenses").doc(aliceDocId).update({
+      active: true,
+      status: "ACTIVE",
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // 4. Spoofed unverified admin email CANNOT read all or activate licenses
+  await assertFails(spoofedAdminDb.collection("account_licenses").get());
+  await assertFails(
+    spoofedAdminDb.collection("account_licenses").doc(aliceDocId).update({
+      active: true,
+      status: "ACTIVE",
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // 5. Non-admin owner CAN query/list only their own email and read their own doc; CANNOT list all or read Bob's
+  await assertSucceeds(
+    aliceDb.collection("account_licenses").where("email", "==", aliceEmail).get()
+  );
+  await assertSucceeds(aliceDb.collection("account_licenses").doc(aliceDocId).get());
+  await assertFails(aliceDb.collection("account_licenses").get());
+
+  // 6. Verified Admin activates Alice with 3 MONTHS, updates to 5 YEARS, and deactivates Alice
+  const now = Date.now();
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(aliceDocId).update({
+      active: true,
+      status: "ACTIVE",
+      planCode: "3_MONTHS",
+      planLabel: "3 Meses",
+      durationMonths: 3,
+      activatedAtMs: now,
+      expiryTimestampMs: now + 90 * 86400000,
+      unlimitedInventory: true,
+      customProductLimit: 999999,
+      unlimitedDailyInvoices: true,
+      customDailyInvoiceLimit: 999999,
+      maxDevices: 3,
+      fullTime: true,
+      notes: "Pago verificado 3 meses",
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // Admin creates Bob directly with 1_YEAR
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(bobDocId).set(
+      makeAccountLicense(bobEmail, pastDate(), {
+        active: true,
+        status: "ACTIVE",
+        planCode: "1_YEAR",
+        planLabel: "1 Año",
+        durationMonths: 12,
+        activatedAtMs: now,
+        expiryTimestampMs: now + 365 * 86400000,
+        unlimitedInventory: true,
+        customProductLimit: 999999,
+        unlimitedDailyInvoices: true,
+        customDailyInvoiceLimit: 999999,
+        fullTime: true,
+        updatedByEmail: adminEmail,
+      })
+    )
+  );
+
+  // Admin can list all licenses across emails
+  await assertSucceeds(adminDb.collection("account_licenses").get());
+
+  // Cross-user isolation: Alice cannot read Bob's license
+  await assertFails(aliceDb.collection("account_licenses").doc(bobDocId).get());
+  await assertFails(
+    aliceDb.collection("account_licenses").where("email", "==", bobEmail).get()
+  );
+
+  // Admin changes Alice to 5_YEARS and then deactivates Alice
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(aliceDocId).update({
+      planCode: "5_YEARS",
+      planLabel: "5 Años",
+      durationMonths: 60,
+      expiryTimestampMs: now + 1825 * 86400000,
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(20),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(aliceDocId).update({
+      active: false,
+      status: "DISABLED",
+      notes: "Licencia desactivada desde Firebase",
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(10),
+    })
+  );
+});
+

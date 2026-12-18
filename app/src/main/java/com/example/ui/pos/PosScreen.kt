@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +84,9 @@ fun PosScreen(
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
     val isUnlimitedInvoices by viewModel.isUnlimitedDailyInvoices.collectAsStateWithLifecycle()
     val customDailyInvoiceLimit by viewModel.customDailyInvoiceLimit.collectAsStateWithLifecycle()
+    val isRequirePinToRemoveProduct by viewModel.isRequirePinToRemoveProduct.collectAsStateWithLifecycle()
+    var showAdminPinDialog by remember { mutableStateOf(false) }
+    var pendingRemovalAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val todaySalesCount = remember(sales) { viewModel.getTodaySalesCount() }
 
     val context = LocalContext.current
@@ -99,6 +103,7 @@ fun PosScreen(
     var completedDeliveryNote by remember { mutableStateOf<Pair<DeliveryNote, List<DeliveryNoteItem>>?>(null) }
     var customerName by remember { mutableStateOf("") }
     var customerDoc by remember { mutableStateOf("") }
+    var customerEmail by remember { mutableStateOf("") }
     var isCustomerDropdownExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isDropdownExpanded by remember { mutableStateOf(false) }
@@ -206,6 +211,7 @@ fun PosScreen(
                             onCustomerSelected = { name, doc ->
                                 customerName = name
                                 customerDoc = doc
+                                customerEmail = filteredCustomers.find { it.documentId == doc }?.email.orEmpty()
                             },
                             filteredCustomers = filteredCustomers,
                             isCustomerDropdownExpanded = isCustomerDropdownExpanded,
@@ -316,7 +322,15 @@ fun PosScreen(
                             }
                             if (cart.isNotEmpty()) {
                                 TextButton(
-                                    onClick = { viewModel.clearCart() },
+                                    onClick = {
+                                        val action = { viewModel.clearCart() }
+                                        if (isRequirePinToRemoveProduct) {
+                                            pendingRemovalAction = action
+                                            showAdminPinDialog = true
+                                        } else {
+                                            action()
+                                        }
+                                    },
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                 ) {
                                     Text("Vaciar", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
@@ -349,7 +363,17 @@ fun PosScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(cart) { item ->
-                                    CartItemRow(item = item, bcvRate = bcvRate, viewModel = viewModel, onEditClick = { editingCartItem = item })
+                                    CartItemRow(
+                                        item = item,
+                                        bcvRate = bcvRate,
+                                        viewModel = viewModel,
+                                        onEditClick = { editingCartItem = item },
+                                        isRequirePinRemoval = isRequirePinToRemoveProduct,
+                                        onRequirePin = { action ->
+                                            pendingRemovalAction = action
+                                            showAdminPinDialog = true
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -514,6 +538,7 @@ fun PosScreen(
                 onCustomerSelected = { name, doc ->
                     customerName = name
                     customerDoc = doc
+                    customerEmail = filteredCustomers.find { it.documentId == doc }?.email.orEmpty()
                 },
                 filteredCustomers = filteredCustomers,
                 isCustomerDropdownExpanded = isCustomerDropdownExpanded,
@@ -669,7 +694,15 @@ fun PosScreen(
                 )
                 if (cart.isNotEmpty()) {
                     TextButton(
-                        onClick = { viewModel.clearCart() },
+                        onClick = {
+                            val action = { viewModel.clearCart() }
+                            if (isRequirePinToRemoveProduct) {
+                                pendingRemovalAction = action
+                                showAdminPinDialog = true
+                            } else {
+                                action()
+                            }
+                        },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                     ) {
                         Text("Vaciar", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
@@ -717,7 +750,12 @@ fun PosScreen(
                             item = item,
                             bcvRate = bcvRate,
                             viewModel = viewModel,
-                            onEditClick = { editingCartItem = item }
+                            onEditClick = { editingCartItem = item },
+                            isRequirePinRemoval = isRequirePinToRemoveProduct,
+                            onRequirePin = { action ->
+                                pendingRemovalAction = action
+                                showAdminPinDialog = true
+                            }
                         )
                     }
                 }
@@ -988,11 +1026,13 @@ fun PosScreen(
     if (showAddCustomerDialog) {
         QuickAddCustomerDialog(
             initialDoc = if (customerDoc != "V-00000000") customerDoc else "",
+            defaultAppEmail = viewModel.getEffectiveAccountEmail(),
             onDismiss = { showAddCustomerDialog = false },
-            onConfirm = { name, doc, address, phone ->
-                viewModel.addCustomer(name, doc, address, phone)
+            onConfirm = { name, doc, address, phone, email ->
+                viewModel.addCustomer(name, doc, address, phone, email)
                 customerName = name
                 customerDoc = doc
+                customerEmail = email
                 showAddCustomerDialog = false
                 Toast.makeText(context, "Cliente $name registrado y asignado", Toast.LENGTH_SHORT).show()
             }
@@ -1013,17 +1053,51 @@ fun PosScreen(
     }
 
     if (editingCartItem != null) {
+        val targetItem = editingCartItem!!
         EditCartItemDialog(
-            item = editingCartItem!!,
+            item = targetItem,
             onDismiss = { editingCartItem = null },
             onConfirm = { quantity, price ->
-                viewModel.updateCartItem(editingCartItem!!, quantity, price)
+                if (quantity <= 0.0) {
+                    val action = { viewModel.removeCartItemCompletely(targetItem) }
+                    if (isRequirePinToRemoveProduct) {
+                        pendingRemovalAction = action
+                        showAdminPinDialog = true
+                    } else {
+                        action()
+                    }
+                } else {
+                    viewModel.updateCartItem(targetItem, quantity, price)
+                }
                 editingCartItem = null
             },
             onDelete = {
-                viewModel.removeCartItemCompletely(editingCartItem!!)
+                val action = { viewModel.removeCartItemCompletely(targetItem) }
+                if (isRequirePinToRemoveProduct) {
+                    pendingRemovalAction = action
+                    showAdminPinDialog = true
+                } else {
+                    action()
+                }
                 editingCartItem = null
             }
+        )
+    }
+
+    if (showAdminPinDialog) {
+        AdminPinVerificationDialog(
+            onDismiss = {
+                showAdminPinDialog = false
+                pendingRemovalAction = null
+            },
+            onPinVerified = {
+                val action = pendingRemovalAction
+                showAdminPinDialog = false
+                pendingRemovalAction = null
+                action?.invoke()
+                Toast.makeText(context, "Eliminación autorizada con éxito", Toast.LENGTH_SHORT).show()
+            },
+            viewModel = viewModel
         )
     }
 
@@ -1032,12 +1106,14 @@ fun PosScreen(
             viewModel = viewModel,
             customerName = customerName,
             customerDoc = customerDoc,
+            customerEmail = customerEmail,
             onDismiss = { showCheckout = false },
             onSaleComplete = { sale, items ->
                 processedSale = Pair(sale, items)
                 showCheckout = false
                 customerName = ""
                 customerDoc = ""
+                customerEmail = ""
             }
         )
     }
@@ -1118,9 +1194,11 @@ fun EditRateDialog(
 @Composable
 fun QuickAddCustomerDialog(
     initialDoc: String,
+    defaultAppEmail: String = "",
     onDismiss: () -> Unit,
-    onConfirm: (name: String, documentId: String, address: String, phone: String) -> Unit
+    onConfirm: (name: String, documentId: String, address: String, phone: String, email: String) -> Unit
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var docPrefix by remember { mutableStateOf("V-") }
     var docNumber by remember {
@@ -1128,6 +1206,7 @@ fun QuickAddCustomerDialog(
         mutableStateOf(clean)
     }
     var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
 
     KeyboardAwareDialog(
@@ -1209,6 +1288,41 @@ fun QuickAddCustomerDialog(
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
 
+                // Email field with N/A button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Correo (Factura Digital)") },
+                        placeholder = { Text("cliente@ejemplo.com") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).bringIntoViewOnFocus()
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            val accEmail = defaultAppEmail.ifBlank { "facturacion@cajapos.com" }
+                            email = accEmail
+                            Toast.makeText(context, "Asignado correo de la cuenta: $accEmail", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("N/A", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Cuenta", fontSize = 9.sp)
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
@@ -1243,7 +1357,7 @@ fun QuickAddCustomerDialog(
                         onClick = {
                             val fullDoc = "$docPrefix${docNumber.trim()}"
                             if (name.isNotBlank() && docNumber.isNotBlank()) {
-                                onConfirm(name.trim(), fullDoc, address.trim(), phone.trim())
+                                onConfirm(name.trim(), fullDoc, address.trim(), phone.trim(), email.trim())
                             }
                         },
                         enabled = name.isNotBlank() && docNumber.isNotBlank(),
@@ -1269,6 +1383,7 @@ fun CheckoutDialog(
     viewModel: PosViewModel,
     customerName: String,
     customerDoc: String,
+    customerEmail: String = "",
     onDismiss: () -> Unit,
     onSaleComplete: (Sale, List<SaleItem>) -> Unit
 ) {
@@ -1963,6 +2078,7 @@ fun CheckoutDialog(
                                 creditDueDate = creditDueTimestamp,
                                 creditNotes = creditNotesInput.trim(),
                                 discountUsd = effectiveDiscountUsd,
+                                customerEmail = customerEmail,
                                 onSuccess = { sale ->
                                     val items = cart.map {
                                         SaleItem(0, sale.id, it.product.id, it.product.name, it.quantity, it.effectivePrice, it.product.isTaxExempt)
@@ -2642,7 +2758,9 @@ fun CartItemRow(
     item: CartItem,
     bcvRate: Double,
     viewModel: PosViewModel,
-    onEditClick: () -> Unit = {}
+    onEditClick: () -> Unit = {},
+    isRequirePinRemoval: Boolean = false,
+    onRequirePin: (() -> Unit) -> Unit = {}
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onEditClick() },
@@ -2730,7 +2848,12 @@ fun CartItemRow(
                         if (item.quantity > 1.0) {
                             viewModel.updateCartItem(item, item.quantity - 1.0, item.customPrice)
                         } else {
-                            viewModel.removeFromCart(item.product)
+                            val action = { viewModel.removeFromCart(item.product) }
+                            if (isRequirePinRemoval) {
+                                onRequirePin(action)
+                            } else {
+                                action()
+                            }
                         }
                     },
                     shape = RoundedCornerShape(8.dp),
@@ -2784,7 +2907,14 @@ fun CartItemRow(
 
                 // Botón Eliminar
                 IconButton(
-                    onClick = { viewModel.removeCartItemCompletely(item) },
+                    onClick = {
+                        val action = { viewModel.removeCartItemCompletely(item) }
+                        if (isRequirePinRemoval) {
+                            onRequirePin(action)
+                        } else {
+                            action()
+                        }
+                    },
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
@@ -2940,4 +3070,113 @@ fun TotalsAndCheckoutSection(
             }
         }
     }
+}
+
+@Composable
+fun AdminPinVerificationDialog(
+    onDismiss: () -> Unit,
+    onPinVerified: () -> Unit,
+    viewModel: PosViewModel
+) {
+    var pin by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+    var isChecking by remember { mutableStateOf(false) }
+    var isPinVisible by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    KeyboardAwareAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Filled.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = {
+            Text(
+                "Autorización Requerida",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Se requiere el PIN de un Administrador o Supervisor para retirar productos de la cuenta antes de cobrar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        pin = it
+                        errorMessage = ""
+                    },
+                    label = { Text("PIN de Supervisor o Administrador") },
+                    placeholder = { Text("••••") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    visualTransformation = if (isPinVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { isPinVisible = !isPinVisible }) {
+                            Icon(
+                                if (isPinVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (isPinVisible) "Ocultar PIN" else "Mostrar PIN"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("admin_supervisor_pin_input"),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                if (errorMessage.isNotEmpty()) {
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (pin.isBlank()) {
+                        errorMessage = "Ingresa el PIN de seguridad"
+                        return@Button
+                    }
+                    isChecking = true
+                    coroutineScope.launch {
+                        val isValid = viewModel.verifyAdminOrSupervisorPin(pin)
+                        isChecking = false
+                        if (isValid) {
+                            onPinVerified()
+                        } else {
+                            errorMessage = "PIN incorrecto o sin privilegios de supervisor/administrador"
+                        }
+                    }
+                },
+                enabled = !isChecking,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("admin_pin_confirm_button")
+            ) {
+                Text(if (isChecking) "Verificando..." else "Autorizar")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Cancelar")
+            }
+        }
+    )
 }

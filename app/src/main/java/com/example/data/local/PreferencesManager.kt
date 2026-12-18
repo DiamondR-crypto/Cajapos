@@ -110,6 +110,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt("customDailyInvoiceLimit", 30)
         set(value) = prefs.edit().putInt("customDailyInvoiceLimit", value).apply()
 
+    var maxDevices: Int
+        get() = prefs.getInt("maxDevices", 3)
+        set(value) = prefs.edit().putInt("maxDevices", value).apply()
+
     var isFullTimeLicense: Boolean
         get() = prefs.getBoolean("isFullTimeLicense", false)
         set(value) = prefs.edit().putBoolean("isFullTimeLicense", value).apply()
@@ -129,6 +133,26 @@ class PreferencesManager(context: Context) {
     var lastLicenseServerCheck: Long
         get() = prefs.getLong("lastLicenseServerCheck", 0L)
         set(value) = prefs.edit().putLong("lastLicenseServerCheck", value).apply()
+
+    var lastBcvAutoUpdateTimestamp: Long
+        get() = prefs.getLong("lastBcvAutoUpdateTimestamp", 0L)
+        set(value) = prefs.edit().putLong("lastBcvAutoUpdateTimestamp", value).apply()
+
+    var hasAcceptedTerms: Boolean
+        get() = prefs.getBoolean("hasAcceptedTerms", false)
+        set(value) = prefs.edit().putBoolean("hasAcceptedTerms", value).apply()
+
+    var isRequirePinToRemoveProduct: Boolean
+        get() = prefs.getBoolean("isRequirePinToRemoveProduct", false)
+        set(value) = prefs.edit().putBoolean("isRequirePinToRemoveProduct", value).apply()
+
+    var licensePlanCode: String
+        get() = prefs.getString("licensePlanCode", "NONE") ?: "NONE"
+        set(value) = prefs.edit().putString("licensePlanCode", value).apply()
+
+    var licensePlanLabel: String
+        get() = prefs.getString("licensePlanLabel", "Sin Licencia") ?: "Sin Licencia"
+        set(value) = prefs.edit().putString("licensePlanLabel", value).apply()
 
     // --- BLUETOOTH & USB THERMAL PRINTER ---
 
@@ -174,6 +198,28 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt("nextFiscalInvoiceNumber", 1)
         set(value) = prefs.edit().putInt("nextFiscalInvoiceNumber", value).apply()
 
+    // --- IMPRENTA DIGITAL API (PRIMARY FISCAL INVOICING OPTION) ---
+
+    var isImprentaDigitalEnabled: Boolean
+        get() = prefs.getBoolean("isImprentaDigitalEnabled", true)
+        set(value) = prefs.edit().putBoolean("isImprentaDigitalEnabled", value).apply()
+
+    var imprentaDigitalBaseUrl: String
+        get() = prefs.getString("imprentaDigitalBaseUrl", "https://api.imprentadigital.com") ?: "https://api.imprentadigital.com"
+        set(value) = prefs.edit().putString("imprentaDigitalBaseUrl", value).apply()
+
+    var imprentaDigitalUser: String
+        get() = prefs.getString("imprentaDigitalUser", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaDigitalUser", value).apply()
+
+    var imprentaDigitalPassword: String
+        get() = prefs.getString("imprentaDigitalPassword", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaDigitalPassword", value).apply()
+
+    var imprentaDigitalToken: String
+        get() = prefs.getString("imprentaDigitalToken", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaDigitalToken", value).apply()
+
     // --- DEVICE REGISTRATION & PERIODIC BACKUP ---
 
     var deviceUniqueId: String
@@ -195,6 +241,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getLong("lastFirebaseEncryptedBackupTimestamp", 0L)
         set(value) = prefs.edit().putLong("lastFirebaseEncryptedBackupTimestamp", value).apply()
 
+    var lastMergedRemoteBackupExportedAtMs: Long
+        get() = prefs.getLong("lastMergedRemoteBackupExportedAtMs", 0L)
+        set(value) = prefs.edit().putLong("lastMergedRemoteBackupExportedAtMs", value).apply()
+
     var lastFirebaseEncryptedBackupSummary: String
         get() = prefs.getString("lastFirebaseEncryptedBackupSummary", "") ?: ""
         set(value) = prefs.edit().putString("lastFirebaseEncryptedBackupSummary", value).apply()
@@ -207,6 +257,10 @@ class PreferencesManager(context: Context) {
     var isGeminiLearningAiEnabled: Boolean
         get() = prefs.getBoolean("isGeminiLearningAiEnabled", false)
         set(value) = prefs.edit().putBoolean("isGeminiLearningAiEnabled", value).apply()
+
+    var aiLearningMemoryJson: String
+        get() = prefs.getString("aiLearningMemoryJson", "[]") ?: "[]"
+        set(value) = prefs.edit().putString("aiLearningMemoryJson", value).apply()
 
     var geminiCustomApiKey: String
         get() = prefs.getString("geminiCustomApiKey", "") ?: ""
@@ -244,4 +298,8 @@ class PreferencesManager(context: Context) {
     var minProfitMarginPercent: Float
         get() = prefs.getFloat("minProfitMarginPercent", 30.0f)
         set(value) = prefs.edit().putFloat("minProfitMarginPercent", value).apply()
+
+    var isWelcomeSetupCompleted: Boolean
+        get() = prefs.getBoolean("isWelcomeSetupCompleted", false)
+        set(value) = prefs.edit().putBoolean("isWelcomeSetupCompleted", value).apply()
 }

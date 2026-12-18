@@ -53,6 +53,12 @@ import kotlinx.coroutines.launch
 fun LoginScreen(viewModel: PosViewModel) {
     val context = LocalContext.current
     val users by viewModel.allUsers.collectAsStateWithLifecycle()
+    val visibleUsers = remember(users) {
+        users.filter { user ->
+            val isAdm = user.role.equals("ADMIN", ignoreCase = true) || user.role.equals("ADMINISTRADOR", ignoreCase = true)
+            isAdm || user.isDeviceAuthorized
+        }
+    }
     val isCloudConnected by viewModel.isCloudConnected.collectAsStateWithLifecycle()
 
     var selectedUser by remember { mutableStateOf<User?>(null) }
@@ -120,7 +126,7 @@ fun LoginScreen(viewModel: PosViewModel) {
                             "USER_SELECTION" -> {
                                 UserSelectionStep(
                                     viewModel = viewModel,
-                                    users = users,
+                                    users = visibleUsers,
                                     isCloudConnected = isCloudConnected,
                                     onSelectUser = { user ->
                                         selectedUser = user
@@ -321,6 +327,68 @@ private fun UserSelectionStep(
 
         if (users.isEmpty()) {
             CircularProgressIndicator(modifier = Modifier.padding(32.dp))
+        } else if (users.size == 1) {
+            val currUser = users.first()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth(Alignment.CenterHorizontally),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 240.dp)
+                        .fillMaxWidth()
+                        .clickable { onSelectUser(currUser) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    tonalElevation = 4.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (currUser.avatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = currUser.avatarUrl,
+                                    contentDescription = "Avatar de ${currUser.username}",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Text(
+                                    text = currUser.username.take(2).uppercase(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = currUser.username.uppercase(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = currUser.role,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),

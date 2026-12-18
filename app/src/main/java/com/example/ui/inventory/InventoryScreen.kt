@@ -339,6 +339,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 }
 
                 var isOrganizingInventory by remember { mutableStateOf(false) }
+                var organizingProgressText by remember { mutableStateOf("Organizando IA...") }
 
                 OutlinedButton(
                     onClick = {
@@ -347,10 +348,17 @@ fun InventoryScreen(viewModel: PosViewModel) {
                             return@OutlinedButton
                         }
                         isOrganizingInventory = true
-                        viewModel.smartOrganizeInventory { success, msg ->
-                            isOrganizingInventory = false
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                        }
+                        organizingProgressText = "Organizando IA..."
+                        viewModel.smartOrganizeInventory(
+                            onProgress = { progressMsg ->
+                                organizingProgressText = progressMsg
+                            },
+                            onResult = { success, msg ->
+                                isOrganizingInventory = false
+                                organizingProgressText = "Organizando IA..."
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        )
                     },
                     enabled = !isOrganizingInventory && products.isNotEmpty(),
                     shape = RoundedCornerShape(10.dp),
@@ -364,7 +372,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     if (isOrganizingInventory) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF6366F1))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Organizando IA...", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(organizingProgressText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     } else {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = "Organización inteligente con IA", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))

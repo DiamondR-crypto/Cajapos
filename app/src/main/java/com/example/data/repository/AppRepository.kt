@@ -48,10 +48,12 @@ class AppRepository(
     suspend fun updatePurchaseInvoiceWithholding(id: Int, voucherNumber: String, status: String) =
         database.purchaseInvoiceDao().updateWithholding(id, voucherNumber, status)
     suspend fun deletePurchaseInvoice(id: Int) = database.purchaseInvoiceDao().deleteInvoiceById(id)
+    suspend fun getPurchaseInvoiceById(id: Int) = database.purchaseInvoiceDao().getInvoiceById(id)
 
     // Products
     val allProducts: Flow<List<Product>> = database.productDao().getAllProducts()
     fun searchProducts(query: String) = database.productDao().searchProducts(query)
+    suspend fun getProductById(id: Int) = database.productDao().getProductById(id)
     suspend fun insertProduct(product: Product) = database.productDao().insertProduct(product)
     suspend fun insertProducts(products: List<Product>) = database.productDao().insertProducts(products)
     suspend fun updateProduct(product: Product) = database.productDao().updateProduct(product)
@@ -70,6 +72,7 @@ class AppRepository(
     val allSaleItems: Flow<List<SaleItem>> = database.saleDao().getAllSaleItems()
     val allCreditSales: Flow<List<Sale>> = database.saleDao().getCreditSales()
     fun getItemsForSale(saleId: Int) = database.saleDao().getItemsForSale(saleId)
+    suspend fun getItemsForSaleDirect(saleId: Int) = database.saleDao().getItemsForSaleDirect(saleId)
     fun getItemsForSales(saleIds: List<Int>) = database.saleDao().getItemsForSales(saleIds)
     suspend fun getSaleById(saleId: Int): Sale? = database.saleDao().getSaleById(saleId)
     suspend fun updateSale(sale: Sale) = database.saleDao().updateSale(sale)
@@ -79,8 +82,13 @@ class AppRepository(
         database.saleDao().updateCreditPayment(saleId, isPaid, paidAmount, notes)
     suspend fun updateSaleWithholding(saleId: Int, voucherNumber: String, status: String) =
         database.saleDao().updateWithholding(saleId, voucherNumber, status)
+    suspend fun getPendingFiscalSales(): List<Sale> = database.saleDao().getPendingFiscalSales()
 
     suspend fun processSale(sale: Sale, items: List<SaleItem>) {
+        processSaleAndGetId(sale, items)
+    }
+
+    suspend fun processSaleAndGetId(sale: Sale, items: List<SaleItem>): Long {
         val saleId = database.saleDao().insertSale(sale)
         val itemsWithId = items.map { it.copy(saleId = saleId.toInt()) }
         database.saleDao().insertSaleItems(itemsWithId)
@@ -104,6 +112,7 @@ class AppRepository(
                 }
             }
         }
+        return saleId
     }
 
     // Held Sales (Facturas en Espera / Guardadas)
@@ -126,6 +135,7 @@ class AppRepository(
     val allDeliveryNotes: Flow<List<DeliveryNote>> = database.deliveryNoteDao().getAllDeliveryNotes()
     fun getItemsForDeliveryNote(noteId: Int) = database.deliveryNoteDao().getItemsForDeliveryNote(noteId)
     suspend fun getItemsForDeliveryNoteDirect(noteId: Int) = database.deliveryNoteDao().getItemsForDeliveryNoteDirect(noteId)
+    suspend fun getDeliveryNoteById(noteId: Int) = database.deliveryNoteDao().getDeliveryNoteById(noteId)
 
     suspend fun getNextDeliveryNoteNumber(): String {
         val count = database.deliveryNoteDao().getDeliveryNotesCount()
@@ -190,6 +200,7 @@ class AppRepository(
     val allQuotes: Flow<List<Quote>> = database.quoteDao().getAllQuotes()
     fun getItemsForQuote(quoteId: Int) = database.quoteDao().getItemsForQuote(quoteId)
     suspend fun getItemsForQuoteDirect(quoteId: Int) = database.quoteDao().getItemsForQuoteDirect(quoteId)
+    suspend fun getQuoteById(quoteId: Int) = database.quoteDao().getQuoteById(quoteId)
 
     suspend fun getNextQuoteNumber(): String {
         val count = database.quoteDao().getQuotesCount()

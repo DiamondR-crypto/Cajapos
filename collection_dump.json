@@ -1,0 +1,2238 @@
+{
+  "info": {
+    "_postman_id": "2eac73a9-67a8-4267-925b-9ee5ae176ce6",
+    "name": "INTEGRACION CLIENTES DEMO (PUBLICA)",
+    "description": "<html><head></head><body><p>Bienvenido a la documentaci\u00f3n oficial para la integraci\u00f3n de Facturaci\u00f3n Digital Fiscal de nuestra imprenta autorizada.</p>\n<p>Esta colecci\u00f3n est\u00e1 dise\u00f1ada para que los desarrolladores e integradores puedan realizar pruebas de emisi\u00f3n de documentos fiscales de manera r\u00e1pida y estructurada.</p>\n<p>\ud83d\ude80 \u00bfC\u00f3mo empezar?<br>Haz clic en el bot\u00f3n naranja \"Run in Postman\" (arriba a la derecha) para clonar esta colecci\u00f3n en tu entorno local.</p>\n<p>Configura tus Variables de Entorno. Necesitar\u00e1s:</p>\n<p>base_url:</p>\n<p>Demo | <a href=\"https://demoemisionv2.thefactoryhka.com.ve/\"><b>https://demoemisionv2.thefactoryhka.com.ve/</b></a> |<br>Produccion | <a href=\"https://emisionv2.thefactoryhka.com.ve/\"><b>https://emisionv2.thefactoryhka.com.ve/</b></a> |</p>\n<p>usuario_api: El usuario provisto por nuestro equipo de soporte.</p>\n<p>clave_api: Tu contrase\u00f1a de integraci\u00f3n.</p>\n<p>Ejecuta el endpoint 1. AUTENTICACI\u00d3N. Esto guardar\u00e1 autom\u00e1ticamente tu token para el resto de las peticiones.</p>\n<p>\ud83d\udcda Contenido de la API<br>Aqu\u00ed encontrar\u00e1s ejemplos funcionales para:</p>\n<p>Emisi\u00f3n de Facturas (con y sin IGTF, Multimoneda, Descuentos).</p>\n<p>Notas de D\u00e9bito y Cr\u00e9dito.</p>\n<p>Comprobantes de Retenci\u00f3n (IVA e ISLR).</p>\n<p>Consulta de Estados y Anulaciones.</p>\n<p>Para dudas t\u00e9cnicas, por favor contacta a nuestro equipo de soporte.StartFragmentPlaintext</p>\n<p>EndFragment</p>\n</body></html>",
+    "schema": "https://schema.getpostman.com/json/collection/v2.0.0/collection.json",
+    "toc": [],
+    "owner": "47200971",
+    "collectionId": "2eac73a9-67a8-4267-925b-9ee5ae176ce6",
+    "publishedId": "2sBY4Tpcxz",
+    "public": true,
+    "customColor": {
+      "top-bar": "FFFFFF",
+      "right-sidebar": "303030",
+      "highlight": "FF6C37"
+    },
+    "publishDate": "2026-07-31T18:32:31.000Z"
+  },
+  "item": [
+    {
+      "name": "1 METODO AUTENTICACION",
+      "item": [
+        {
+          "name": "AUTENTICACION",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "5fbf6893-3e9f-4a26-9fb8-c573b7b1bee0",
+                "exec": [
+                  "// 1. Validar que la conexi\u00f3n fue exitosa\r",
+                  "pm.test(\"Status code es 200 (Conexi\u00f3n Exitosa)\", function () {\r",
+                  "    pm.response.to.have.status(200);\r",
+                  "});\r",
+                  "\r",
+                  "// 2. Extraer el cuerpo de la respuesta en formato JSON\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// 3. Validar que la respuesta contiene el Token y guardarlo\r",
+                  "pm.test(\"Se recibi\u00f3 el Token correctamente\", function () {\r",
+                  "    // Asegurarnos de que el campo exista (Ajusta 'token' si tu API lo llama 'accessToken' o 'jwt')\r",
+                  "    pm.expect(jsonData).to.have.property('token'); \r",
+                  "    \r",
+                  "    // Guardar el token en la variable de entorno para usarlo en el resto de los endpoints\r",
+                  "    pm.environment.set(\"token1\", jsonData.token);\r",
+                  "    \r",
+                  "    console.log(\"\u00a1Token guardado con \u00e9xito! Listo para emitir facturas.\");\r",
+                  "});"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "3f8596e1-c582-4709-a2c2-26588786a0be",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"usuario\": \"{{usuario_api}}\",\r\n    \"clave\": \"{{clave_api}}\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Autenticacion",
+            "description": "<p>Este m\u00e9todo tiene como objetivo la generaci\u00f3n del Token JWT necesario para autenticarte y consumir el resto de los servicios de la API de imprenta digital.</p>\n<p><strong>\ud83d\udca1 Buena pr\u00e1ctica:</strong><br />No es necesario solicitar un token nuevo en cada petici\u00f3n. Los tokens generados tienen una validez de 12 horas. Te recomendamos guardar este token en cach\u00e9 o en una variable de entorno para reutilizarlo en las siguientes solicitudes.</p>\n",
+            "urlObject": {
+              "path": [
+                "Autenticacion"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "3f8596e1-c582-4709-a2c2-26588786a0be"
+        }
+      ],
+      "id": "a3e45731-9251-42af-8998-4c921323d5d6",
+      "_postman_id": "a3e45731-9251-42af-8998-4c921323d5d6",
+      "description": ""
+    },
+    {
+      "name": "M\u00c9TODO ASIGNACI\u00d3N",
+      "item": [
+        {
+          "name": "ASIGNACION",
+          "id": "24e886a0-8cdd-4d92-aee0-4760b0a4ae15",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true,
+            "tlsDisabledProtocols": []
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"detalleAsignacion\": [\r\n    {\r\n      \"serie\": \"\",\r\n      \"tipoDocumento\": \"01\",\r\n      \"numeroDocumentoInicio\": \"9\",\r\n      \"numeroDocumentoFin\": \"9\"\r\n    }\r\n  ]\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/AsignarNumeraciones",
+            "description": "<p>Este m\u00e9todo tiene como objetivo asignar n\u00fameros de control y asociarlos al n\u00famero de documento.</p>\n<p>Una vez asignada la numeraci\u00f3n, debes enviar los datos restantes a trav\u00e9s del m\u00e9todo de <strong>Emisi\u00f3n</strong> para generar el documento final.</p>\n",
+            "urlObject": {
+              "path": [
+                "AsignarNumeraciones"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [
+            {
+              "id": "e98f9450-e00d-4d4f-a9e2-2629a664c555",
+              "name": "RESPUESTA ASIGNACION",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n  \"detalleAsignacion\": [\r\n    {\r\n      \"serie\": \"\",\r\n      \"tipoDocumento\": \"01\",\r\n      \"numeroDocumentoInicio\": \"9\",\r\n      \"numeroDocumentoFin\": \"9\"\r\n    }\r\n  ]\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{base_url}}/AsignarNumeraciones"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "Text",
+              "header": [
+                {
+                  "key": ":status",
+                  "value": 200
+                },
+                {
+                  "key": "cache-control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "content-security-policy",
+                  "value": "default-src 'self' https: data: 'unsafe-inline' 'unsafe-eval';  script-src 'self' https: data: 'unsafe-inline' 'unsafe-eval';  style-src 'self' https: data: 'unsafe-inline';  img-src 'self' https: data:;  font-src 'self' https: data:;  connect-src 'self' https: data:; object-src 'self' blob: data:; base-uri 'self';"
+                },
+                {
+                  "key": "content-type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "cross-origin-embedder-policy",
+                  "value": "require-corp"
+                },
+                {
+                  "key": "cross-origin-opener-policy",
+                  "value": "same-origin"
+                },
+                {
+                  "key": "cross-origin-resource-policy",
+                  "value": "same-origin"
+                },
+                {
+                  "key": "date",
+                  "value": "Fri, 03 Jul 2026 21:00:27 GMT"
+                },
+                {
+                  "key": "permissions-policy",
+                  "value": "geolocation=(self), microphone=(), camera=(), fullscreen=*"
+                },
+                {
+                  "key": "pragma",
+                  "value": "no-cache"
+                },
+                {
+                  "key": "referrer-policy",
+                  "value": "strict-origin-when-cross-origin"
+                },
+                {
+                  "key": "server",
+                  "value": "Kestrel"
+                },
+                {
+                  "key": "strict-transport-security",
+                  "value": "max-age=63072000; includeSubDomains; preload"
+                },
+                {
+                  "key": "vary",
+                  "value": "Origin"
+                },
+                {
+                  "key": "x-content-type-options",
+                  "value": "nosniff"
+                },
+                {
+                  "key": "x-frame-options",
+                  "value": "DENY"
+                },
+                {
+                  "key": "x-xss-protection",
+                  "value": "1; mode=block"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n    \"validaciones\": [\n        \"El rango indicado posee una reservaci\u00f3n previa. | Desde: 9 Hasta: 9\"\n    ],\n    \"codigo\": \"203\",\n    \"mensaje\": \"Asignaci\u00f3n de N\u00fameros de Control no procesada\"\n}"
+            }
+          ],
+          "_postman_id": "24e886a0-8cdd-4d92-aee0-4760b0a4ae15"
+        }
+      ],
+      "id": "a0130d84-3dfc-4af3-94fe-39bbcea5e79e",
+      "_postman_id": "a0130d84-3dfc-4af3-94fe-39bbcea5e79e",
+      "description": ""
+    },
+    {
+      "name": "M\u00c9TODO LISTADO DE ASIGNACIONES",
+      "item": [
+        {
+          "name": "LISTADO DE ASIGNACIONES",
+          "id": "c0a2f284-01ad-4e5f-b777-b636b8886dd3",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"serie\": \"\",\r\n  \"tipoDocumento\": \"01\",\r\n  \"numeroDocumentoInicio\": \"9\",\r\n  \"numeroDocumentoFin\": \"9\",\r\n  //se puede buscar por rango de doucmentos y por rango de fecha \r\n // \"fechaInicio\": \"01/10/1957\",\r\n // \"fechaFin\": \"31/03/1900\",\r\n  \"numPagina\": 1\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/ListadoAsignaciones",
+            "urlObject": {
+              "path": [
+                "ListadoAsignaciones"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "c0a2f284-01ad-4e5f-b777-b636b8886dd3"
+        }
+      ],
+      "id": "757a473e-f9ab-44f5-96eb-eefdd6dbbd0f",
+      "_postman_id": "757a473e-f9ab-44f5-96eb-eefdd6dbbd0f",
+      "description": ""
+    },
+    {
+      "name": "4 METODO EMISION",
+      "item": [
+        {
+          "name": "EMISION FACTURA BS CON EQUIVALENCIA EN OTRA MONEDA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const moment = require('moment');\r\npm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r\npm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r\n\r\n// Leemos el contador actual (Ej: si est\u00e1 en 0)\r\nlet contadorActual = pm.environment.get(\"contador_factura\") || 0;\r\n\r\n// Calculamos el intento actual (Ej: ser\u00e1 1)\r\nlet intentoContador = parseInt(contadorActual) + 1;\r\n\r\n// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r\npm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var statusCode = pm.response.code;\r\nvar jsonData = pm.response.json();\r\n\r\n// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r\nif (statusCode === 200) {\r\n    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r\n    \r\n    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r\n    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r\n    pm.environment.set(\"contador_factura\", numeroUsado);\r\n    \r\n} else {\r\n    // Si hay error, avisamos y el contador general sigue intacto\r\n    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r\n}"
+                ]
+              }
+            }
+          ],
+          "id": "24fa2898-6b06-4d0a-b718-55a788ffe87e",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"documentoElectronico\": {\r\n        \"encabezado\": {\r\n            \"identificacionDocumento\": {\r\n                 \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n                \"FechaEmision\": \"{{fecha_actual}}\",\r\n                \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n                \"HoraEmision\": \"{{hora_actual}}\",\r\n                \"numeroDocumento\": \"\",\r\n                \"serie\": \"\",\r\n                \"TipoDocumento\": \"01\",\r\n                \"tipoDePago\": \"CREDITO\",\r\n                \"moneda\": \"USD\",\r\n                \"transaccionId\": \"4793783CFC56236\",\r\n                \"urlPdf\": \"\",\r\n                \"tipoDeVenta\": \"VENTA\"\r\n            },\r\n            \"comprador\": {\r\n                \"tipoIdentificacion\": \"V\",\r\n                \"numeroIdentificacion\": \"27661390\",\r\n                \"razonSocial\": \"Carlos Decena\",\r\n                \"direccion\": \"Las Mercedes, Caracas, Miranda, Venezuela\",\r\n                \"telefono\": [],\r\n                \"correo\": [\r\n                    \"carlos.decena@bluecore-solutions.com\"\r\n                ],\r\n                \"notificar\": \"No\",\r\n                \"pais\": \"VE\"\r\n            },\r\n            \"totales\": {\r\n                \"nroItems\": \"6\",\r\n                \"montoGravadoTotal\": \"12325.00\",\r\n                \"montoExentoTotal\": \"7350.13\",\r\n                \"subtotal\": \"19675.13\",\r\n                \"totalIVA\": \"1972.00\",\r\n                \"montoTotalConIVA\": \"21647.13\",\r\n                \"totalAPagar\": \"21647.13\",\r\n                \"impuestosSubtotal\": [\r\n                    {\r\n                        \"codigoTotalImp\": \"G\",\r\n                        \"alicuotaImp\": \"16.00\",\r\n                        \"baseImponibleImp\": \"12325.00\",\r\n                        \"valorTotalImp\": \"1972.00\"\r\n                    }\r\n                ],\r\n                \"formasPago\": [\r\n                    {\r\n                        \"Forma\": \"01\",\r\n                        \"Monto\": \"21647.13\",\r\n                        \"Moneda\": \"USD\",\r\n                        \"TipoCambio\": \"1.00\",\r\n                        \"Descripcion\": \"A cr\u00e9dito\"\r\n                    }\r\n                ]\r\n            },\r\n            \"totalesOtraMoneda\": {\r\n                \"moneda\": \"VES\",\r\n                \"tipoCambio\": \"918.7662\",\r\n                \"montoGravadoTotal\": \"13.41\",\r\n                \"montoExentoTotal\": \"8.00\",\r\n                \"montoPercibidoTotal\": \"0.00\",\r\n                \"subtotal\": \"21.41\",\r\n                \"totalIVA\": \"2.15\",\r\n                \"montoTotalConIVA\": \"23.56\",\r\n                \"totalAPagar\": \"23.56\",\r\n                \"impuestosSubtotal\": [\r\n                    {\r\n                        \"codigoTotalImp\": \"G\",\r\n                        \"alicuotaImp\": \"16.00\",\r\n                        \"baseImponibleImp\": \"13.41\",\r\n                        \"valorTotalImp\": \"2.15\"\r\n                    }\r\n                ]\r\n            },\r\n            \"otrosTercero\": [\r\n                {\r\n                    \"tipoIdentificacion\": \"G\",\r\n                    \"numeroIdentificacion\": \"200003030\",\r\n                    \"razonSocial\": \"Servicio Nacional Integrado De Administracion Aduanera Y Tributaria\",\r\n                    \"direccion\": \"Final Gran Avenida, Torre SENIAT, Plaza Venezuela, Caracas 1050., Caracas, Distrito Capital, Venezuela\",\r\n                    \"tipo\": \"Servicios\",\r\n                    \"correo\": [],\r\n                    \"itemNro\": [\r\n                        5\r\n                    ]\r\n                },\r\n                {\r\n                    \"tipoIdentificacion\": \"J\",\r\n                    \"numeroIdentificacion\": \"315223163\",\r\n                    \"razonSocial\": \"Servicios Colonial C.A.\",\r\n                    \"direccion\": \"Calle prolongaci\u00f2n Rond\u00f2n. Edif Wever, C.A, Piso 01, OF S/N, Zona Centro de Puerto Cabello., Puerto Cabello, Carabobo, Venezuela\",\r\n                    \"tipo\": \"Servicios\",\r\n                    \"correo\": [\r\n                        \"servicioscolonial@gmail.com\"\r\n                    ],\r\n                    \"itemNro\": [\r\n                        6\r\n                    ]\r\n                }\r\n            ]\r\n        },\r\n        \"detallesItems\": [\r\n            {\r\n                \"numeroLinea\": \"1\",\r\n                \"indicadorBienoServicio\": \"1\",\r\n                \"codigoPLU\": \"SA-004\",\r\n                \"descripcion\": \"[SA-004] Gastos Administrativos - Aduana\",\r\n                \"cantidad\": \"30.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"220.00\",\r\n                \"precioItem\": \"6600.00\",\r\n                \"codigoImpuesto\": \"G\",\r\n                \"tasaIVA\": \"16.00\",\r\n                \"valorIVA\": \"1056.00\",\r\n                \"valorTotalItem\": \"7656.00\"\r\n            },\r\n            {\r\n                \"numeroLinea\": \"2\",\r\n                \"indicadorBienoServicio\": \"1\",\r\n                \"codigoPLU\": \"\",\r\n                \"descripcion\": \"Ingreso- despacho Materia Prima (por operaci\u00f3n)\",\r\n                \"cantidad\": \"15.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"25.00\",\r\n                \"precioItem\": \"375.00\",\r\n                \"codigoImpuesto\": \"G\",\r\n                \"tasaIVA\": \"16.00\",\r\n                \"valorIVA\": \"60.00\",\r\n                \"valorTotalItem\": \"435.00\"\r\n            },\r\n            {\r\n                \"numeroLinea\": \"3\",\r\n                \"indicadorBienoServicio\": \"1\",\r\n                \"codigoPLU\": \"\",\r\n                \"descripcion\": \"Ingreso por Consumible\",\r\n                \"cantidad\": \"100.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"20.00\",\r\n                \"precioItem\": \"2000.00\",\r\n                \"codigoImpuesto\": \"G\",\r\n                \"tasaIVA\": \"16.00\",\r\n                \"valorIVA\": \"320.00\",\r\n                \"valorTotalItem\": \"2320.00\"\r\n            },\r\n            {\r\n                \"numeroLinea\": \"4\",\r\n                \"indicadorBienoServicio\": \"1\",\r\n                \"codigoPLU\": \"\",\r\n                \"descripcion\": \"Gastos Operacionales por Servicio\",\r\n                \"cantidad\": \"134.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"25.00\",\r\n                \"precioItem\": \"3350.00\",\r\n                \"codigoImpuesto\": \"G\",\r\n                \"tasaIVA\": \"16.00\",\r\n                \"valorIVA\": \"536.00\",\r\n                \"valorTotalItem\": \"3886.00\"\r\n            },\r\n            {\r\n                \"numeroLinea\": \"5\",\r\n                \"indicadorBienoServicio\": \"2\",\r\n                \"codigoPLU\": \"TF\",\r\n                \"descripcion\": \"[TF] Timbres Fiscales (E)\\nTimbres Fiscales (E)\",\r\n                \"cantidad\": \"5.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"89.99\",\r\n                \"precioItem\": \"449.95\",\r\n                \"codigoImpuesto\": \"E\",\r\n                \"tasaIVA\": \"0.00\",\r\n                \"valorIVA\": \"0.00\",\r\n                \"valorTotalItem\": \"449.95\"\r\n            },\r\n            {\r\n                \"numeroLinea\": \"6\",\r\n                \"indicadorBienoServicio\": \"2\",\r\n                \"codigoPLU\": \"GEP\",\r\n                \"descripcion\": \"[GEP] Gastos Reembolsables Proyectos Especiales (E)\",\r\n                \"cantidad\": \"3.00\",\r\n                \"unidadMedida\": \"UND\",\r\n                \"precioUnitario\": \"2300.06\",\r\n                \"precioItem\": \"6900.18\",\r\n                \"codigoImpuesto\": \"E\",\r\n                \"tasaIVA\": \"0.00\",\r\n                \"valorIVA\": \"0.00\",\r\n                \"valorTotalItem\": \"6900.18\"\r\n            }\r\n        ],\r\n        \"infoAdicional\": [\r\n            {\r\n                \"campo\": \"Observaciones\",\r\n                \"valor\": \"PRUEBA USD 002\"\r\n            },\r\n            {\r\n                \"campo\": \"TotalServicioPropioBs\",\r\n                \"valor\": \"13135600.36\"\r\n            },\r\n            {\r\n                \"campo\": \"TotalServicioPropioUSD\",\r\n                \"valor\": \"14297.00\"\r\n            },\r\n            {\r\n                \"campo\": \"TotalTerceroBs\",\r\n                \"valor\": \"6753051.01\"\r\n            },\r\n            {\r\n                \"campo\": \"TotalTerceroUSD\",\r\n                \"valor\": \"7350.13\"\r\n            }\r\n        ]\r\n    }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [
+            {
+              "id": "62abbf85-fd28-41e5-b9a9-2456dc099a97",
+              "name": "EMISION FACTURA BS CON EQUIVALENCIA EN OTRA MONEDA",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"DocumentoElectronico\": {\r\n        \"Encabezado\": {\r\n            \"IdentificacionDocumento\": {\r\n                \"TipoDocumento\": \"01\",\r\n                \"TipoTransaccion\": \"01\",\r\n                \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n                \"FechaEmision\": \"{{fecha_actual}}\",\r\n                \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n                \"HoraEmision\": \"{{hora_actual}}\",\r\n                \"TipoDePago\": \"Inmediato\",\r\n                \"Serie\": \"\",\r\n                \"Sucursal\": \"0001\",\r\n                \"TipoDeVenta\": \"Interna\",\r\n                \"Moneda\": \"VES\"\r\n            },\r\n            \"Vendedor\": {\r\n                \"Codigo\": \"A01\",\r\n                \"Nombre\": \"Moises Parra\",\r\n                \"NumCajero\": \"001\"\r\n            },\r\n            \"Comprador\": {\r\n                \"TipoIdentificacion\": \"V\",\r\n                \"NumeroIdentificacion\": \"25862310\",\r\n                \"RazonSocial\": \"Imprenta de venezuela\",\r\n                \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n                \"Pais\": \"VE\",\r\n                \"Notificar\": \"Si\",\r\n                \"Telefono\": [\r\n                    \"042-412-3100\"\r\n                ],\r\n                \"Correo\": [\r\n                    \"jhefer2006@yopmail.com\"\r\n                ]\r\n            },\r\n            \"Totales\": {\r\n                \"NroItems\": \"1\",\r\n                \"MontoGravadoTotal\": \"25656.00\",\r\n                \"MontoExentoTotal\": \"0.00\",\r\n                \"MontoPercibidoTotal\": \"0.00\",\r\n                \"SubtotalAntesDescuento\": \"25656.00\",\r\n                \"Subtotal\": \"25656.00\",\r\n                \"TotalIVA\": \"4104.96\",\r\n                \"MontoTotalConIVA\": \"29760.96\",\r\n                \"TotalAPagar\": \"29760.96\",\r\n                \"MontoEnLetras\": \"veintinueve mil sietecientos sesenta bolivares con noventa y seis centimos\",\r\n                \"ImpuestosSubtotal\": [\r\n                    {\r\n                        \"CodigoTotalImp\": \"G\",\r\n                        \"AlicuotaImp\": \"16.00\",\r\n                        \"BaseImponibleImp\": \"25656.00\",\r\n                        \"ValorTotalImp\": \"4104.96\"\r\n                    }\r\n                ],\r\n                \"OtrosImpuestosSubtotal\": null,\r\n                \"FormasPago\": [\r\n                    {\r\n                        \"Descripcion\": \"Pago Movil\",\r\n                        \"Fecha\": \"{{fecha_actual}}\",\r\n                        \"Forma\": \"02\",\r\n                        \"Monto\": \"29760.96\",\r\n                        \"Moneda\": \"VES\",\r\n                        \"TipoCambio\": \"0.0000\"\r\n                    }\r\n                ]\r\n            },\r\n            \"TotalesOtraMoneda\": {\r\n                \"Moneda\": \"USD\",\r\n                \"TipoCambio\": \"652.9726\",\r\n                \"MontoGravadoTotal\": \"39.29\",\r\n                \"MontoPercibidoTotal\": \"0.00\",\r\n                \"MontoExentoTotal\": \"0.00\",\r\n                \"Subtotal\": \"39.29\",\r\n                \"TotalAPagar\": \"45.58\",\r\n                \"TotalIVA\": \"6.29\",\r\n                \"MontoTotalConIVA\": \"45.58\",\r\n                \"MontoEnLetras\": \"cuarenta y cinco dolares con cincuenta y ocho centimos\",\r\n                \"SubtotalAntesDescuento\": \"39.29\",\r\n                \"ImpuestosSubtotal\": [\r\n                    {\r\n                        \"CodigoTotalImp\": \"G\",\r\n                        \"AlicuotaImp\": \"16.00\",\r\n                        \"BaseImponibleImp\": \"39.29\",\r\n                        \"ValorTotalImp\": \"6.29\"\r\n                    }\r\n                ]\r\n            }\r\n        },\r\n        \"DetallesItems\": [\r\n            {\r\n                \"NumeroLinea\": \"1\",\r\n                \"CodigoCIIU\": \"0000\",\r\n                \"CodigoPLU\": \"25369\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"KGM\",\r\n                \"PrecioUnitario\": \"25656.0000\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0.00\",\r\n                \"PrecioItem\": \"25656.00\",\r\n                \"PrecioAntesDescuento\": \"25656.00\",\r\n                \"CodigoImpuesto\": \"G\",\r\n                \"TasaIVA\": \"16\",\r\n                \"ValorIVA\": \"4104.96\",\r\n                \"ValorTotalItem\": \"29760.96\",\r\n                \"InfoAdicionalItem\": []\r\n            }\r\n        ],\r\n        \"InfoAdicional\": [\r\n            {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n            }\r\n        ]\r\n    }\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{base_url}}/Emision"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "Text",
+              "header": [
+                {
+                  "key": ":status",
+                  "value": 200
+                },
+                {
+                  "key": "cache-control",
+                  "value": "no-store"
+                },
+                {
+                  "key": "content-security-policy",
+                  "value": "default-src 'self' https: data: 'unsafe-inline' 'unsafe-eval';  script-src 'self' https: data: 'unsafe-inline' 'unsafe-eval';  style-src 'self' https: data: 'unsafe-inline';  img-src 'self' https: data:;  font-src 'self' https: data:;  connect-src 'self' https: data:; object-src 'self' blob: data:; base-uri 'self';"
+                },
+                {
+                  "key": "content-type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "cross-origin-embedder-policy",
+                  "value": "require-corp"
+                },
+                {
+                  "key": "cross-origin-opener-policy",
+                  "value": "same-origin"
+                },
+                {
+                  "key": "cross-origin-resource-policy",
+                  "value": "same-origin"
+                },
+                {
+                  "key": "date",
+                  "value": "Mon, 06 Jul 2026 19:03:07 GMT"
+                },
+                {
+                  "key": "permissions-policy",
+                  "value": "geolocation=(self), microphone=(), camera=(), fullscreen=*"
+                },
+                {
+                  "key": "pragma",
+                  "value": "no-cache"
+                },
+                {
+                  "key": "referrer-policy",
+                  "value": "strict-origin-when-cross-origin"
+                },
+                {
+                  "key": "server",
+                  "value": "Kestrel"
+                },
+                {
+                  "key": "strict-transport-security",
+                  "value": "max-age=63072000; includeSubDomains; preload"
+                },
+                {
+                  "key": "vary",
+                  "value": "Origin"
+                },
+                {
+                  "key": "x-content-type-options",
+                  "value": "nosniff"
+                },
+                {
+                  "key": "x-frame-options",
+                  "value": "DENY"
+                },
+                {
+                  "key": "x-xss-protection",
+                  "value": "1; mode=block"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n    \"resultado\": {\n        \"imprentaDigital\": \"THE FACTORY HKA VENEZUELA, C.A.\",\n        \"autorizado\": \"Imprenta Digital Autorizada mediante Providencia SENIAT/INTI/XXXXXXX de fecha 09/09/2022\",\n        \"serie\": \"\",\n        \"tipoDocumento\": \"01\",\n        \"numeroDocumento\": \"54\",\n        \"numeroControl\": \"00-00000052\",\n        \"fechaAsignacion\": \"02/07/2026\",\n        \"horaAsignacion\": \"01:18:18 PM\",\n        \"fechaAsignacionNumeroControl\": \"06/07/2026\",\n        \"horaAsignacionNumeroControl\": \"03:03:07 PM\",\n        \"rangoAsignado\": \"Nros. de Control desde el 00-00000001 hasta 00-00001000\",\n        \"urlConsulta\": \"https://democonsulta.thefactoryhka.com.ve/?doc=nFPjH1H9Qj1c9L3x6FoCL79VTbwwRz9qbdbsCXep/StqI5ObwoPTWjiNqSdVjYyC\"\n    },\n    \"codigo\": \"200\",\n    \"mensaje\": \"Documento procesado correctamente\"\n}"
+            }
+          ],
+          "_postman_id": "24fa2898-6b06-4d0a-b718-55a788ffe87e"
+        },
+        {
+          "name": "EMISION FACTURA BS SIN EQUIVALENCIA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "9d26dd46-6047-4c44-81d7-92569b638845",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"25656.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"25656.00\",\r\n            \"Subtotal\": \"25656.00\",\r\n            \"TotalIVA\": \"4104.96\",\r\n            \"MontoTotalConIVA\": \"29760.96\",\r\n            \"TotalAPagar\": \"29760.96\",\r\n            \"MontoEnLetras\": \"veintinueve mil sietecientos sesenta bolivares con noventa y seis centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"25656.00\",\r\n                    \"ValorTotalImp\": \"4104.96\"\r\n                }\r\n            ],\r\n            \"OtrosImpuestosSubtotal\": null,\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"{{fecha_actual}}\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"29760.96\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       //EN EL NODO TOTALES OTRAS MONEDAS SIEMPRE ENVIAS LA EQUIVALENCIA SI ELIMINAS EL NODO Y SE CONFIGURA EL FORMATO DEL DOCUEMNTO PODRAS FACTURAR CON LOS TOTALES EN SOLO BS.\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0.00\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "9d26dd46-6047-4c44-81d7-92569b638845"
+        },
+        {
+          "name": "EMISION FACTURA EN MONEDA BASE USD",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "1ea3397d-6967-4981-b7a7-a6d24388b442",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"USD\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"2\",\r\n            \"MontoGravadoTotal\": \"6660320.52\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"6660320.52\",\r\n            \"Subtotal\": \"6660320.52\",\r\n            \"TotalIVA\": \"1065651.28\",\r\n            \"MontoTotalConIVA\": \"7725971.80\",\r\n            \"TotalAPagar\": \"7725971.80\",\r\n            \"MontoEnLetras\": \"siete millones sietecientos veinticinco mil novecientos setenta y un bolivares con ochenta centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"6660320.52\",\r\n                    \"ValorTotalImp\": \"1065651.28\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"7725971.80\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        },\r\n        \"TotalesRetencion\": null,\r\n        \"TotalesOtraMoneda\": {\r\n            \"Moneda\": \"USD\",\r\n            \"TipoCambio\": \"652.9726\",\r\n            \"MontoGravadoTotal\": \"10200.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"Subtotal\": \"10200.00\",\r\n            \"TotalAPagar\": \"11832.00\",\r\n            \"TotalIVA\": \"1632.00\",\r\n            \"MontoTotalConIVA\": \"11832.00\",\r\n            \"MontoEnLetras\": \"once mil ochocientos treinta y dos dolares con cero centimos\",\r\n            \"SubtotalAntesDescuento\": \"10200.00\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"10200.00\",\r\n                    \"ValorTotalImp\": \"1632.00\"\r\n                }\r\n            ]\r\n        }\r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0\",\r\n            \"CodigoPLU\": null,\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRUEBA 1\",\r\n            \"Cantidad\": \"100\",\r\n            \"UnidadMedida\": \"5A\",\r\n            \"PrecioUnitario\": \"100\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"10000.00\",\r\n            \"PrecioAntesDescuento\": \"10000.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"1600.00\",\r\n            \"ValorTotalItem\": \"11600\",\r\n            \"InfoAdicionalItem\": []\r\n        },\r\n        {\r\n            \"NumeroLinea\": \"2\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRUEBA 2\",\r\n            \"Cantidad\": \"20\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"10\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"200.00\",\r\n            \"PrecioAntesDescuento\": \"200.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"32.00\",\r\n            \"ValorTotalItem\": \"232\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "1ea3397d-6967-4981-b7a7-a6d24388b442"
+        },
+        {
+          "name": "EMISION FACTURA MONTOS EXENTOS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "08b8dcec-1d70-4a37-9fae-128040a80e75",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"0.00\",\r\n            \"MontoExentoTotal\": \"10000.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"10000.00\",\r\n            \"Subtotal\": \"10000.00\",\r\n            \"TotalIVA\": \"0.00\",\r\n            \"MontoTotalConIVA\": \"10000.00\",\r\n            \"TotalAPagar\": \"10000.00\",\r\n            \"MontoEnLetras\": \"diez mil bolivares con cero centimos\",\r\n          \r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"E\",\r\n                    \"AlicuotaImp\": \"00.00\",\r\n                    \"BaseImponibleImp\": \"10000.00\",\r\n                    \"ValorTotalImp\": \"00.00\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"10000.00\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO EXENTO5\",\r\n            \"Cantidad\": \"5\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"2000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"10000.00\",\r\n            \"PrecioAntesDescuento\": \"10000.00\",\r\n            \"CodigoImpuesto\": \"E\",\r\n            \"TasaIVA\": \"0\",\r\n            \"ValorIVA\": \"0.00\",\r\n            \"ValorTotalItem\": \"10000\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "08b8dcec-1d70-4a37-9fae-128040a80e75"
+        },
+        {
+          "name": "EMISION FACTURA MONTOS EXENTOS + GRAVADOS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "d99a6106-87ad-4892-a231-4653c3c0f459",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\":{\r\n            \"NroItems\": \"2\",\r\n            \"MontoGravadoTotal\": \"21390.00\",\r\n            \"MontoExentoTotal\": \"90000.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"111390.00\",\r\n            \"Subtotal\": \"111390.00\",\r\n            \"TotalIVA\": \"3422.40\",\r\n            \"MontoTotalConIVA\": \"114812.40\",\r\n            \"TotalAPagar\": \"114812.40\",\r\n            \"MontoEnLetras\": \"ciento catorce mil ochocientos doce bolivares con cuarenta centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"E\",\r\n                    \"AlicuotaImp\": \"00.00\",\r\n                    \"BaseImponibleImp\": \"90000.00\",\r\n                    \"ValorTotalImp\": \"00.00\"\r\n                },\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"21390.00\",\r\n                    \"ValorTotalImp\": \"3422.40\"\r\n                }\r\n            ],\r\n            \r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"114812.40\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO GRAVADO\",\r\n            \"Cantidad\": \"6\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"3565\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"21390.00\",\r\n            \"PrecioAntesDescuento\": \"21390.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"3422.40\",\r\n            \"ValorTotalItem\": \"24812.4\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        },\r\n        {\r\n            \"NumeroLinea\": \"2\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO EXENTO\",\r\n            \"Cantidad\": \"30\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"3000\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"90000.00\",\r\n            \"PrecioAntesDescuento\": \"90000.00\",\r\n            \"CodigoImpuesto\": \"E\",\r\n            \"TasaIVA\": \"0\",\r\n            \"ValorIVA\": \"0.00\",\r\n            \"ValorTotalItem\": \"90000\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "d99a6106-87ad-4892-a231-4653c3c0f459"
+        },
+        {
+          "name": "EMISION FACTURA CON TODAS LAS ALICUOTAS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "ccab6b28-5c0f-41b1-935a-8453804e64d7",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"documentoElectronico\": {\r\n        \"Encabezado\": {\r\n            \"IdentificacionDocumento\": {\r\n                \"TipoDocumento\": \"01\",\r\n                \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n                \"FechaEmision\": \"{{fecha_actual}}\",\r\n                \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n                \"HoraEmision\": \"{{hora_actual}}\",\r\n                \"TipoDePago\": \"Inmediato\",\r\n                \"Serie\": \"\",\r\n                \"Sucursal\": \"\",\r\n                \"TipoDeVenta\": \"Interna\",\r\n                \"Moneda\": \"BSD\"\r\n            },\r\n            \"Vendedor\": {\r\n                \"codigo\": \"01\",\r\n                \"nombre\": \"Pedro perez\",\r\n                \"numCajero\": \"01\"\r\n            },\r\n            \"Comprador\": {\r\n                \"TipoIdentificacion\": \"J\",\r\n                \"NumeroIdentificacion\": \"598585899\",\r\n                \"RazonSocial\": \"EMPRESA DE PRUEBA\",\r\n                \"Direccion\": \"CARACAS\",\r\n                \"Pais\": \"VE\",\r\n                \"Telefono\": [\r\n                    \"212-202-0811\"\r\n                ],\r\n                \"Correo\": [\r\n                    \"empresadeprueba@yopmail.com\"\r\n                ]\r\n            },\r\n            \"Totales\": {\r\n                \"NroItems\": \"5\",\r\n                \"MontoGravadoTotal\": \"3000.00\",\r\n                \"MontoExentoTotal\": \"1000.00\",\r\n                \"MontoPercibidoTotal\": \"1000.00\",\r\n                \"SubtotalAntesDescuento\": \"5000.00\",\r\n                \"Subtotal\": \"5000.00\",\r\n                \"TotalIVA\": \"550.00\",\r\n                \"MontoTotalConIVA\": \"5550.00\",\r\n                \"TotalAPagar\": \"5550.00\",\r\n                \"MontoEnLetras\": \"cinco mil quinientos cincuenta bolivares con cero centimos\",\r\n                \"ImpuestosSubtotal\": [\r\n                    {\r\n                        \"CodigoTotalImp\": \"E\",\r\n                        \"AlicuotaImp\": \"00.00\",\r\n                        \"BaseImponibleImp\": \"1000.00\",\r\n                        \"ValorTotalImp\": \"00.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"P\",\r\n                        \"AlicuotaImp\": \"00.00\",\r\n                        \"BaseImponibleImp\": \"1000.00\",\r\n                        \"ValorTotalImp\": \"00.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"R\",\r\n                        \"AlicuotaImp\": \"8.00\",\r\n                        \"BaseImponibleImp\": \"1000.00\",\r\n                        \"ValorTotalImp\": \"80.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"G\",\r\n                        \"AlicuotaImp\": \"16.00\",\r\n                        \"BaseImponibleImp\": \"1000.00\",\r\n                        \"ValorTotalImp\": \"160.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"A\",\r\n                        \"AlicuotaImp\": \"31.00\",\r\n                        \"BaseImponibleImp\": \"1000.00\",\r\n                        \"ValorTotalImp\": \"310.00\"\r\n                    }\r\n                ],\r\n                \"FormasPago\": [\r\n                    {\r\n                        \"Descripcion\": \"Dep\u00f3sito de cuenta\",\r\n                        \"Fecha\": \"13/08/2026\",\r\n                        \"Forma\": \"01\",\r\n                        \"Monto\": \"5550.00\",\r\n                        \"Moneda\": \"BSD\",\r\n                        \"TipoCambio\": \"0.0000\"\r\n                    }\r\n                ]\r\n            },\r\n            \"TotalesOtraMoneda\": {\r\n                \"Moneda\": \"USD\",\r\n                \"TipoCambio\": \"766.8603\",\r\n                \"MontoGravadoTotal\": \"3.90\",\r\n                \"MontoPercibidoTotal\": \"1.30\",\r\n                \"MontoExentoTotal\": \"1.30\",\r\n                \"Subtotal\": \"6.50\",\r\n                \"TotalAPagar\": \"7.22\",\r\n                \"TotalIVA\": \"0.72\",\r\n                \"MontoTotalConIVA\": \"7.22\",\r\n                \"MontoEnLetras\": \"siete dolares con veinticuatro centimos\",\r\n                \"SubtotalAntesDescuento\": \"6.50\",\r\n                \"ImpuestosSubtotal\": [\r\n                    {\r\n                        \"CodigoTotalImp\": \"E\",\r\n                        \"AlicuotaImp\": \"00.00\",\r\n                        \"BaseImponibleImp\": \"1.30\",\r\n                        \"ValorTotalImp\": \"00.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"P\",\r\n                        \"AlicuotaImp\": \"00.00\",\r\n                        \"BaseImponibleImp\": \"1.30\",\r\n                        \"ValorTotalImp\": \"00.00\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"R\",\r\n                        \"AlicuotaImp\": \"8.00\",\r\n                        \"BaseImponibleImp\": \"1.30\",\r\n                        \"ValorTotalImp\": \"0.10\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"G\",\r\n                        \"AlicuotaImp\": \"16.00\",\r\n                        \"BaseImponibleImp\": \"1.30\",\r\n                        \"ValorTotalImp\": \"0.21\"\r\n                    },\r\n                    {\r\n                        \"CodigoTotalImp\": \"A\",\r\n                        \"AlicuotaImp\": \"31.00\",\r\n                        \"BaseImponibleImp\": \"1.30\",\r\n                        \"ValorTotalImp\": \"0.40\"\r\n                    }\r\n                ]\r\n            }\r\n        },\r\n        \"DetallesItems\": [\r\n            {\r\n                \"NumeroLinea\": \"1\",\r\n                \"CodigoCIIU\": \"0198\",\r\n                \"CodigoPLU\": \"0198599\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"PRODUCTO O SERVICIO A FACTURAR 1\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"4L\",\r\n                \"PrecioUnitario\": \"1000.00\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0\",\r\n                \"PrecioItem\": \"1000.00\",\r\n                \"PrecioAntesDescuento\": \"1000.00\",\r\n                \"CodigoImpuesto\": \"G\",\r\n                \"TasaIVA\": \"16\",\r\n                \"ValorIVA\": \"160.00\",\r\n                \"ValorTotalItem\": \"1160\",\r\n                \"InfoAdicionalItem\": []\r\n            },\r\n            {\r\n                \"NumeroLinea\": \"2\",\r\n                \"CodigoCIIU\": \"0198\",\r\n                \"CodigoPLU\": \"0198599\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"PRODUCTO O SERVICIO A FACTURAR 2\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"4L\",\r\n                \"PrecioUnitario\": \"1000.00\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0\",\r\n                \"PrecioItem\": \"1000.00\",\r\n                \"PrecioAntesDescuento\": \"1000.00\",\r\n                \"CodigoImpuesto\": \"E\",\r\n                \"TasaIVA\": \"0\",\r\n                \"ValorIVA\": \"0.00\",\r\n                \"ValorTotalItem\": \"1000\",\r\n                \"InfoAdicionalItem\": []\r\n            },\r\n            {\r\n                \"NumeroLinea\": \"3\",\r\n                \"CodigoCIIU\": \"0198\",\r\n                \"CodigoPLU\": \"0198599\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"PRODUCTO O SERVICIO A FACTURAR 3\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"4L\",\r\n                \"PrecioUnitario\": \"1000.00\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0\",\r\n                \"PrecioItem\": \"1000.00\",\r\n                \"PrecioAntesDescuento\": \"1000.00\",\r\n                \"CodigoImpuesto\": \"R\",\r\n                \"TasaIVA\": \"8\",\r\n                \"ValorIVA\": \"80.00\",\r\n                \"ValorTotalItem\": \"1080\",\r\n                \"InfoAdicionalItem\": []\r\n            },\r\n            {\r\n                \"NumeroLinea\": \"4\",\r\n                \"CodigoCIIU\": \"0198\",\r\n                \"CodigoPLU\": \"0198599\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"PRODUCTO O SERVICIO A FACTURAR 1\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"4L\",\r\n                \"PrecioUnitario\": \"1000.00\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0\",\r\n                \"PrecioItem\": \"1000.00\",\r\n                \"PrecioAntesDescuento\": \"1000.00\",\r\n                \"CodigoImpuesto\": \"A\",\r\n                \"TasaIVA\": \"31\",\r\n                \"ValorIVA\": \"310.00\",\r\n                \"ValorTotalItem\": \"1310\",\r\n                \"InfoAdicionalItem\": []\r\n            },\r\n            {\r\n                \"NumeroLinea\": \"5\",\r\n                \"CodigoCIIU\": \"0198\",\r\n                \"CodigoPLU\": \"0198599\",\r\n                \"IndicadorBienoServicio\": \"1\",\r\n                \"Descripcion\": \"PRODUCTO O SERVICIO A FACTURAR 1\",\r\n                \"Cantidad\": \"1\",\r\n                \"UnidadMedida\": \"4L\",\r\n                \"PrecioUnitario\": \"1000.00\",\r\n                \"DescuentoMonto\": \"0.00\",\r\n                \"RecargoMonto\": \"0\",\r\n                \"PrecioItem\": \"1000.00\",\r\n                \"PrecioAntesDescuento\": \"1000.00\",\r\n                \"CodigoImpuesto\": \"P\",\r\n                \"TasaIVA\": \"0\",\r\n                \"ValorIVA\": \"0.00\",\r\n                \"ValorTotalItem\": \"1000\",\r\n                \"InfoAdicionalItem\": []\r\n            }\r\n        ]\r\n    }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "ccab6b28-5c0f-41b1-935a-8453804e64d7"
+        },
+        {
+          "name": "EMISION FACTURA CON IGTF TOTAL",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "b0386b57-00af-40b0-bbd7-6ffe0d8cdf8e",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\":{\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"2822160.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"2822160.00\",\r\n            \"Subtotal\": \"2822160.00\",\r\n            \"TotalIVA\": \"451545.60\",\r\n            \"MontoTotalConIVA\": \"3273705.60\",\r\n            \"TotalAPagar\": \"3371916.77\",\r\n            \"MontoEnLetras\": \"tres millones trescientos setenta y un mil novecientos diecis\u00e9is bolivares con setenta y siete centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"IGTF\",\r\n                    \"AlicuotaImp\": \"3.00\",\r\n                    \"BaseImponibleImp\": \"3273705.6\",\r\n                    \"ValorTotalImp\": \"98211.17\"\r\n                },\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"2822160.00\",\r\n                    \"ValorTotalImp\": \"451545.60\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Efectivo Divisa\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"09\",\r\n                    \"Monto\": \"5163.95\",\r\n                    \"Moneda\": \"USD\",\r\n                    \"TipoCambio\": \"652.9726\"\r\n                }\r\n            ]\r\n        }\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"110\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"2822160.00\",\r\n            \"PrecioAntesDescuento\": \"2822160.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"451545.60\",\r\n            \"ValorTotalItem\": \"3273705.6\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "b0386b57-00af-40b0-bbd7-6ffe0d8cdf8e"
+        },
+        {
+          "name": "EMISION FACTURA CON IGTF PARCIAL",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "7684af1f-df43-4f3c-8b64-6a383cbd5045",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\":{\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"250000.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"250000.00\",\r\n            \"Subtotal\": \"250000.00\",\r\n            \"TotalIVA\": \"40000.00\",\r\n            \"MontoTotalConIVA\": \"290000.00\",\r\n            \"TotalAPagar\": \"293917.84\",\r\n            \"MontoEnLetras\": \"doscientos noventa y tres mil novecientos diecisiete bolivares con ochenta y cuatro centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"IGTF\",\r\n                    \"AlicuotaImp\": \"3.00\",\r\n                    \"BaseImponibleImp\": \"130594.52\",\r\n                    \"ValorTotalImp\": \"3917.84\"\r\n                },\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"250000.00\",\r\n                    \"ValorTotalImp\": \"40000.00\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Efectivo Divisa\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"09\",\r\n                    \"Monto\": \"200\",\r\n                    \"Moneda\": \"USD\",\r\n                    \"TipoCambio\": \"652.9726\"\r\n                },\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"163323.32\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n       {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"100\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"2500.00\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"250000.00\",\r\n            \"PrecioAntesDescuento\": \"250000.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"40000.00\",\r\n            \"ValorTotalItem\": \"290000\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "7684af1f-df43-4f3c-8b64-6a383cbd5045"
+        },
+        {
+          "name": "EMISION FACTURA DESCUENTO ITEMS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "ece5dcba-3bb2-4503-8a43-31e3f6222848",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n             \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"16676.40\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"16676.40\",\r\n            \"Subtotal\": \"16676.40\",\r\n            \"TotalIVA\": \"2668.22\",\r\n            \"MontoTotalConIVA\": \"19344.62\",\r\n            \"TotalAPagar\": \"19344.62\",\r\n            \"MontoEnLetras\": \"diecinueve mil trescientos cuarenta y cuatro bolivares con sesenta y dos centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"16676.40\",\r\n                    \"ValorTotalImp\": \"2668.22\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"19344.62\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"Producto PRUEBA\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"8979.60\", // COMO ES DESCUENTO ES POR ITEMS SOLO SE DECLARA ACA Y NO EN LOS TOTALES\r\n            \"RecargoMonto\": \"0.00\",\r\n            \"PrecioItem\": \"16676.40\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"2668.22\",\r\n            \"ValorTotalItem\": \"19344.62\",\r\n            \"InfoAdicionalItem\": []\r\n           \r\n        }\r\n    ],\r\n     \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"GF\"\r\n        }\r\n    ]\r\n   \r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "ece5dcba-3bb2-4503-8a43-31e3f6222848"
+        },
+        {
+          "name": "EMISION FACTURA DESCUENTO GLOBAL",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "466d930a-0380-407b-923c-767e003492dd",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n             \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"2\",\r\n            \"MontoGravadoTotal\": \"30124.80\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"37656.00\",\r\n            \"TotalDescuento\": \"7531.20\",\r\n            \"Subtotal\": \"30124.80\",\r\n            \"TotalIVA\": \"4819.97\",\r\n            \"MontoTotalConIVA\": \"34944.77\",\r\n            \"TotalAPagar\": \"34944.77\",\r\n            \"MontoEnLetras\": \"treinta y cuatro mil novecientos cuarenta y cuatro bolivares con setenta y siete centimos\",\r\n            \"ListaDescBonificacion\": [//ESTO ES OPCIONAL NO ES OBLIGATORIO ENVIARLO LO PUEDEN QUITAR COMPELTAMENTE SI NO LO QUIEREN ENVIAR\r\n                {\r\n                    \"DescDescuento\": \"DESCUENTO 20%\",\r\n                    \"MontoDescuento\": \"7531.20\"\r\n                }\r\n            ],\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"30124.80\",\r\n                    \"ValorTotalImp\": \"4819.97\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"34944.77\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO PRUEBA\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        },\r\n        {\r\n            \"NumeroLinea\": \"2\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"02514\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO  PRUEBA 2\",\r\n            \"Cantidad\": \"100\",\r\n            \"UnidadMedida\": \"1C\",\r\n            \"PrecioUnitario\": \"120.0000\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"12000.00\",\r\n            \"PrecioAntesDescuento\": \"12000.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"1920.00\",\r\n            \"ValorTotalItem\": \"13920\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        }\r\n    ],\r\n     \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"GF\"\r\n        }\r\n    ]\r\n   \r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "466d930a-0380-407b-923c-767e003492dd"
+        },
+        {
+          "name": "EMISION FACTURA DESCUENTO GLOBAL + DESCUENTO ITEMS",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "75e85685-c76a-4199-9b13-353d5f86c6ff",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n             \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"2\",\r\n            \"MontoGravadoTotal\": \"158040.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"175600.00\",\r\n            \"TotalDescuento\": \"17560.00\",\r\n            \"Subtotal\": \"158040.00\",\r\n            \"TotalIVA\": \"25286.40\",\r\n            \"MontoTotalConIVA\": \"183326.40\",\r\n            \"TotalAPagar\": \"183326.40\",\r\n            \"MontoEnLetras\": \"ciento ochenta y tres mil trescientos veintiseis bolivares con cuarenta centimos\",\r\n            \r\n            \"ListaDescBonificacion\": [\r\n                {\r\n                    \"DescDescuento\": \"PROMO TODO DESCUENTO\",\r\n                    \"MontoDescuento\": \"17560.00\"\r\n                }\r\n            ],\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"158040.00\",\r\n                    \"ValorTotalImp\": \"25286.40\"\r\n                }\r\n            ],\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"03/07/2026\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"183326.40\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0\",\r\n            \"CodigoPLU\": \"0255\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO PRUEBA1\",\r\n            \"Cantidad\": \"100\",\r\n            \"UnidadMedida\": \"5A\",\r\n            \"PrecioUnitario\": \"100.0000\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"10000.00\",\r\n            \"PrecioAntesDescuento\": \"10000.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"1600.00\",\r\n            \"ValorTotalItem\": \"11600\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        },\r\n        {\r\n            \"NumeroLinea\": \"2\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"PRODUCTO PRUEBA 2\",\r\n            \"Cantidad\": \"9\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"23000\",\r\n            \"PrecioUnitarioDescuento\": null,\r\n            \"MontoBonificacion\": null,\r\n            \"DescripcionBonificacion\": null,\r\n            \"DescuentoMonto\": \"41400.00\",\r\n            \"RecargoMonto\": \"0\",\r\n            \"PrecioItem\": \"165600.00\",\r\n            \"PrecioAntesDescuento\": \"207000.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"26496.00\",\r\n            \"ValorTotalItem\": \"192096\",\r\n            \"InfoAdicionalItem\": [],\r\n            \"ListaItemOTI\": null\r\n        }\r\n    ],\r\n     \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"GF\"\r\n        }\r\n    ]\r\n   \r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "75e85685-c76a-4199-9b13-353d5f86c6ff"
+        },
+        {
+          "name": "FACTURACION A CUENTAS DE TERCERO",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "00f90f7e-dad7-44df-9f5c-d1971e1b773a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_factura\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoFA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "92957079-09a4-4365-8935-df6c564e6b93",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoFA\");\r",
+                  "    pm.environment.set(\"contador_factura\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "5af61224-1625-4a66-a9c2-5c0b40a97da2",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"01\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoFA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Tercero\": {\r\n                \"TipoIdentificacion\": \"V\",\r\n                \"NumeroIdentificacion\": \"123456789\",\r\n                \"RazonSocial\": \"DOCSYS C.A\",\r\n                \"Direccion\": \"MIRANDA\",\r\n                \"Tipo\": \"TERCEROS\",\r\n                \"Correo\": [\r\n                    \"prueba@yopmail.com\"\r\n                ]\r\n        },\r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"prueba@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"25656.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"25656.00\",\r\n            \"Subtotal\": \"25656.00\",\r\n            \"TotalIVA\": \"4104.96\",\r\n            \"MontoTotalConIVA\": \"29760.96\",\r\n            \"TotalAPagar\": \"29760.96\",\r\n            \"MontoEnLetras\": \"veintinueve mil sietecientos sesenta bolivares con noventa y seis centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"25656.00\",\r\n                    \"ValorTotalImp\": \"4104.96\"\r\n                }\r\n            ],\r\n            \"OtrosImpuestosSubtotal\": null,\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"{{fecha_actual}}\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"29760.96\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        },\r\n        \"TotalesOtraMoneda\": {\r\n            \"Moneda\": \"USD\",\r\n            \"TipoCambio\": \"652.9726\",\r\n            \"MontoGravadoTotal\": \"39.29\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"Subtotal\": \"39.29\",\r\n            \"TotalAPagar\": \"45.58\",\r\n            \"TotalIVA\": \"6.29\",\r\n            \"MontoTotalConIVA\": \"45.58\",\r\n            \"MontoEnLetras\": \"cuarenta y cinco dolares con cincuenta y ocho centimos\",\r\n            \"SubtotalAntesDescuento\": \"39.29\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"39.29\",\r\n                    \"ValorTotalImp\": \"6.29\"\r\n                }\r\n            ]\r\n        }\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0.00\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "5af61224-1625-4a66-a9c2-5c0b40a97da2"
+        },
+        {
+          "name": "EMISION NOTA DEBITO",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "49868892-cf98-4cf6-bf22-06ed2750ad20",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_ND\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoND\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "970132ac-6d64-4c6f-9bc7-4b01800517e9",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoND\");\r",
+                  "    pm.environment.set(\"contador_ND\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "1d6b78a8-9df6-4b3f-8275-01376dde7622",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"03\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoND}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"SerieFacturaAfectada\": \"\",\r\n            \"NumeroFacturaAfectada\": \"1\",\r\n            \"FechaFacturaAfectada\": \"{{fecha_actual}}\",\r\n            \"MontoFacturaAfectada\": \"116000.00\",\r\n            \"ComentarioFacturaAfectada\": \"Ejemplo de nota de credito\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"25656.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"25656.00\",\r\n            \"Subtotal\": \"25656.00\",\r\n            \"TotalIVA\": \"4104.96\",\r\n            \"MontoTotalConIVA\": \"29760.96\",\r\n            \"TotalAPagar\": \"29760.96\",\r\n            \"MontoEnLetras\": \"veintinueve mil sietecientos sesenta bolivares con noventa y seis centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"25656.00\",\r\n                    \"ValorTotalImp\": \"4104.96\"\r\n                }\r\n            ],\r\n            \"OtrosImpuestosSubtotal\": null,\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"{{fecha_actual}}\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"29760.96\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       //EN EL NODO TOTALES OTRAS MONEDAS SIEMPRE ENVIAS LA EQUIVALENCIA SI ELIMINAS EL NODO Y SE CONFIGURA EL FORMATO DEL DOCUEMNTO PODRAS FACTURAR CON LOS TOTALES EN SOLO BS.\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0.00\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "1d6b78a8-9df6-4b3f-8275-01376dde7622"
+        },
+        {
+          "name": "EMISION NOTA CREDITO",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "277311c8-9d63-4a70-ad7c-0a516b325906",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_NC\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoNC\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "69fb9e8b-cf00-42a9-ba97-a1910a64fadc",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoNC\");\r",
+                  "    pm.environment.set(\"contador_NC\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "60871f19-6ca9-4292-b711-7b56da8bdef9",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"02\",\r\n            \"TipoTransaccion\": \"01\",\r\n            \"NumeroDocumento\": \"{{numero_documentoNC}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"SerieFacturaAfectada\": \"\",\r\n            \"NumeroFacturaAfectada\": \"1\",\r\n            \"FechaFacturaAfectada\": \"{{fecha_actual}}\",\r\n            \"MontoFacturaAfectada\": \"116000.00\",\r\n            \"ComentarioFacturaAfectada\": \"Ejemplo de nota de credito\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"Sucursal\": \"0001\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"Vendedor\": { \r\n                \"Codigo\": \"A01\", \r\n                \"Nombre\": \"Moises Parra\", \r\n                \"NumCajero\": \"001\" \r\n        }, \r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"25862310\",\r\n            \"RazonSocial\": \"Imprenta de venezuela\",\r\n            \"Direccion\": \"carcacas xxxxxx xxxxxxxxxx xxxxxxxxxxxx xxxxxxxxxxx\",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"042-412-3100\"\r\n            ],\r\n            \"Correo\": [\r\n                \"jhefer2006@yopmail.com\"\r\n            ]\r\n        },\r\n        \"Totales\": {\r\n            \"NroItems\": \"1\",\r\n            \"MontoGravadoTotal\": \"25656.00\",\r\n            \"MontoExentoTotal\": \"0.00\",\r\n            \"MontoPercibidoTotal\": \"0.00\",\r\n            \"SubtotalAntesDescuento\": \"25656.00\",\r\n            \"Subtotal\": \"25656.00\",\r\n            \"TotalIVA\": \"4104.96\",\r\n            \"MontoTotalConIVA\": \"29760.96\",\r\n            \"TotalAPagar\": \"29760.96\",\r\n            \"MontoEnLetras\": \"veintinueve mil sietecientos sesenta bolivares con noventa y seis centimos\",\r\n            \"ImpuestosSubtotal\": [\r\n                {\r\n                    \"CodigoTotalImp\": \"G\",\r\n                    \"AlicuotaImp\": \"16.00\",\r\n                    \"BaseImponibleImp\": \"25656.00\",\r\n                    \"ValorTotalImp\": \"4104.96\"\r\n                }\r\n            ],\r\n            \"OtrosImpuestosSubtotal\": null,\r\n            \"FormasPago\": [\r\n                {\r\n                    \"Descripcion\": \"Pago Movil\",\r\n                    \"Fecha\": \"{{fecha_actual}}\",\r\n                    \"Forma\": \"02\",\r\n                    \"Monto\": \"29760.96\",\r\n                    \"Moneda\": \"VES\",\r\n                    \"TipoCambio\": \"0.0000\"\r\n                }\r\n            ]\r\n        }\r\n       //EN EL NODO TOTALES OTRAS MONEDAS SIEMPRE ENVIAS LA EQUIVALENCIA SI ELIMINAS EL NODO Y SE CONFIGURA EL FORMATO DEL DOCUEMNTO PODRAS FACTURAR CON LOS TOTALES EN SOLO BS.\r\n       \r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"CUATRO PRODUCTOS\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"DescuentoMonto\": \"0.00\",\r\n            \"RecargoMonto\": \"0.00\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"PrecioAntesDescuento\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": []\r\n        }\r\n    ],\r\n    \"InfoAdicional\": \r\n    [\r\n        {\r\n                \"Campo\": \"Observaciones\",\r\n                \"Valor\": \"rebaja 10%\"\r\n        }\r\n    ]\r\n}\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "60871f19-6ca9-4292-b711-7b56da8bdef9"
+        },
+        {
+          "name": "EMISION GUIA DE DESPACHO",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const moment = require('moment');\r\npm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r\npm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r\n\r\n// Leemos el contador actual (Ej: si est\u00e1 en 0)\r\nlet contadorActual = pm.environment.get(\"contador_GD\") || 0;\r\n\r\n// Calculamos el intento actual (Ej: ser\u00e1 1)\r\nlet intentoContador = parseInt(contadorActual) + 1;\r\n\r\n// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r\npm.environment.set(\"numero_documentoGD\", intentoContador.toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var statusCode = pm.response.code;\r\nvar jsonData = pm.response.json();\r\n\r\n// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r\nif (statusCode === 200) {\r\n    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r\n    \r\n    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r\n    let numeroUsado = pm.environment.get(\"numero_documentoGD\");\r\n    pm.environment.set(\"contador_GD\", numeroUsado);\r\n    \r\n} else {\r\n    // Si hay error, avisamos y el contador general sigue intacto\r\n    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r\n}"
+                ]
+              }
+            }
+          ],
+          "id": "033948dc-4820-4d0b-bf4c-6f846dc8aae4",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"documentoElectronico\":{\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"04\",\r\n            \"NumeroDocumento\": \"{{numero_documentoGD}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"FechaVencimiento\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"TipoDePago\": \"Inmediato\",\r\n            \"Serie\": \"\",\r\n            \"TipoDeVenta\": \"Interna\",\r\n            \"Moneda\": \"BSD\"\r\n        },\r\n        \"Comprador\": {\r\n            \"TipoIdentificacion\": \"J\",\r\n            \"NumeroIdentificacion\": \"582522055\",\r\n            \"RazonSocial\": \"razon social del cliente\",\r\n            \"Direccion\": \"mandar direccion \",\r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": [\r\n                \"424-123-5012\" \r\n            ],\r\n            \"Correo\": [\r\n                \"2006@gmail.com\"\r\n            ]\r\n        }\r\n    },\r\n    \"DetallesItems\": [\r\n        {\r\n            \"NumeroLinea\": \"1\",\r\n            \"CodigoCIIU\": \"0000\",\r\n            \"CodigoPLU\": \"25369\",\r\n            \"IndicadorBienoServicio\": \"1\",\r\n            \"Descripcion\": \"Prueba\",\r\n            \"Cantidad\": \"1\",\r\n            \"UnidadMedida\": \"KGM\",\r\n            \"PrecioUnitario\": \"25656.0000\",\r\n            \"PrecioItem\": \"25656.00\",\r\n            \"CodigoImpuesto\": \"G\",\r\n            \"TasaIVA\": \"16\",\r\n            \"ValorIVA\": \"4104.96\",\r\n            \"ValorTotalItem\": \"29760.96\",\r\n            \"InfoAdicionalItem\": [\r\n            ]\r\n        }\r\n    ],\r\n    \"InfoAdicional\": [ \r\n        {\r\n            \"Campo\": \"Observaciones\",\r\n            \"Valor\": \"Direccion del despacho\"\r\n        }\r\n    ],\r\n     \"guiaDespacho\": {\r\n        \"esGuiaDespacho\": \"1\", // guia u orden (0 orden de entrega 1 guia de Despacho)\r\n        \"motivoTraslado\": \"motivo\",\r\n        \"origenProducto\": \"origen deltraslado\",\r\n        \"conductor\": {\r\n            \"nombreCompleto\": \"conductor\",\r\n            \"tipoIdentificacion\": \"J\",\r\n            \"numeroIdentificacion\": \"2584360\",\r\n            \"tipoLicencia\": \"LICENCIA\",\r\n            \"infoContacto\": \"0126588989\"\r\n        },\r\n        \"vehiculo\": {\r\n            \"tipoVehiculo\": \"VEHICULO\",\r\n            \"numeroTransporte\": \"NUMERO DE transporte\",\r\n            \"numeroPlaca\": \"N023A\"\r\n        },\r\n        \"transportista\": {\r\n            \"razonSocial\": \"TRANSPORTISTA\",\r\n            \"numeroIdentificacion\": \"NUMERO TRANSPORTISTA\",\r\n            \"domicilioFiscal\": \"string\"\r\n        }\r\n    }\r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "033948dc-4820-4d0b-bf4c-6f846dc8aae4"
+        },
+        {
+          "name": "EMISION COMPROBANTE ISLR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "200bcaf5-c53f-458d-9eae-ecd28ea3b440",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoISRL\");\r",
+                  "    pm.environment.set(\"contador_ISRL\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "35feb33b-eb86-475c-879e-37636b01fa83",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_ISRL\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoISRL\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "0ff21a61-530b-461c-a62e-cbc848764cf3",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\":{\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"06\",\r\n            \"NumeroDocumento\": \"{{numero_documentoISRL}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"Serie\": \"\",\r\n            \"TipoDeVenta\": \"INTERNA\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"SujetoRetenido\": {\r\n            \"TipoIdentificacion\": \"V\",\r\n            \"NumeroIdentificacion\": \"00000000\",\r\n            \"RazonSocial\": \"prueba\",\r\n            \"Direccion\": \"CL 13 CASA NRO 17 URB CARTANAL SECTOR 04 EL CARTANAL MIRANDA ZONA POSTAL 1215 Edo. DISTRITO CAPITAL  LIBERTADOR CARACAS\",\r\n           \r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": null,\r\n            \"Correo\": [\r\n                \"n22o@no.com\"\r\n            ]\r\n        },\r\n        \"TotalesRetencion\": {\r\n            \"TotalBaseImponible\": \"26345.30\",\r\n            \"NumeroCompRetencion\": \"{{numero_documentoISRL}}\",\r\n            \"FechaEmisionCR\": \"{{fecha_actual}}\",\r\n            \"TotalISRL\": \"227.62\",\r\n            \"TipoComprobante\": \"1\"\r\n        }\r\n    },\r\n    \"DetallesRetencion\": [\r\n        {\r\n            \"NumeroLinea\": \"001\",\r\n            \"FechaDocumento\": \"10/04/2026\",\r\n            \"SerieDocumento\": null,\r\n            \"TipoDocumento\": \"01\",\r\n            \"NumeroDocumento\": \"000001\",\r\n            \"NumeroControl\": \"00-00001\",\r\n            \"MontoTotal\": \"30560.54\",\r\n            \"MontoExento\": null,\r\n            \"BaseImponible\": \"26345.30\",\r\n            \"Porcentaje\": \"0.01\",\r\n            \"PorcentajeRetencion\": \"0.01\",\r\n            \"Sustraendo\": \"35.83\",\r\n            \"Retenido\": \"227.62\",\r\n            \"Percibido\": \"30332.92\",\r\n            \"CodigoConcepto\": \"053\",\r\n            \"Moneda\": \"VES\",\r\n            \"InfoAdicionalItem\": null\r\n        }\r\n    ]\r\n    \r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "0ff21a61-530b-461c-a62e-cbc848764cf3"
+        },
+        {
+          "name": "EMISION COMPROBANTE IVA",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "01b2cb86-ec32-4873-aa65-16c92605249a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_IVA\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoIVA\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "382a36d0-558c-4eb5-b190-0b18f34a9cd5",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoIVA\");\r",
+                  "    pm.environment.set(\"contador_IVA\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "1f4aa6f9-31de-4ba6-9cce-5459cb19ed2c",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\":{\r\n    \"Encabezado\": {\r\n        \"IdentificacionDocumento\": {\r\n            \"TipoDocumento\": \"05\",\r\n            \"NumeroDocumento\": \"{{numero_documentoIVA}}\",\r\n            \"FechaEmision\": \"{{fecha_actual}}\",\r\n            \"HoraEmision\": \"{{hora_actual}}\",\r\n            \"Serie\": \"\",\r\n            \"TipoDeVenta\": \"INTERNA\",\r\n            \"Moneda\": \"VES\"\r\n        },\r\n        \"SujetoRetenido\": {\r\n           \r\n            \"TipoIdentificacion\": \"J\",\r\n            \"NumeroIdentificacion\": \"000000000\",\r\n            \"RazonSocial\": \"prueba\",\r\n            \"Direccion\": \"AV PPAL EDIF PUROLOMO ZONA INDUSTRIAL LAS VEGAS CAGUA ESTADO ARAGUA Edo. ARAGUA  SUCRE CAGUA\",\r\n          \r\n            \"Pais\": \"VE\",\r\n            \"Notificar\": \"Si\",\r\n            \"Telefono\": null,\r\n            \"Correo\": [\r\n                \"Prueba@yopmail.com\"\r\n            ]\r\n        },\r\n        \"TotalesRetencion\": {\r\n            \"TotalBaseImponible\": \"5177221.94\",\r\n            \"NumeroCompRetencion\": \"{{numero_documentoIVA}}\",\r\n            \"FechaEmisionCR\": \"{{fecha_actual}}\",\r\n            \"TotalIVA\": \"828354.17\",\r\n            \"TotalRetenido\": \"621265.63\"\r\n        }\r\n    },\r\n    \"DetallesRetencion\": [\r\n        {\r\n            \"NumeroLinea\": \"1 \",\r\n            \"FechaDocumento\": \"13/04/2026\",\r\n            \"SerieDocumento\": null,\r\n            \"TipoDocumento\": \"01\",\r\n            \"NumeroDocumento\": \"00001\",\r\n            \"NumeroControl\": \"00-0000001\",\r\n            \"MontoTotal\": \"6005576.11\",\r\n            \"MontoExento\": \"0.00\",\r\n            \"BaseImponible\": \"5177221.94\",\r\n            \"Porcentaje\": \"0.16\",\r\n            \"PorcentajeRetencion\": \"0.75\",\r\n            \"Sustraendo\": \"0.00\",\r\n            \"MontoIVA\": \"828354.17\",\r\n            \"Retenido\": \"621265.63\",\r\n            \"Percibido\": \"5384310.48\",\r\n            \"Moneda\": \"VES\",\r\n            \"InfoAdicionalItem\": [\r\n                {\r\n                \r\n                }\r\n            ]\r\n        }\r\n    ]\r\n}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Emision",
+            "urlObject": {
+              "path": [
+                "Emision"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "1f4aa6f9-31de-4ba6-9cce-5459cb19ed2c"
+        }
+      ],
+      "id": "4db401a9-5e1a-486d-a992-a97dc0127a89",
+      "description": "<p>Este es el m\u00e9todo principal para la emisi\u00f3n de un documento digital. Aqu\u00ed enviar\u00e1s el nodo <code>DocumentoElectronico</code> que contiene toda la estructura de la factura: Encabezado, Detalles de los \u00cdtems y Totales.</p>\n",
+      "_postman_id": "4db401a9-5e1a-486d-a992-a97dc0127a89"
+    },
+    {
+      "name": "5 M\u00c9TODO ESTADO DE DOCUMENTO",
+      "item": [
+        {
+          "name": "ESTADO DOCUMENTO",
+          "id": "6e83f784-ff7c-41b0-b70c-5e619f1aa868",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true,
+            "tlsDisabledProtocols": []
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"serie\": \"\",\r\n  \"tipoDocumento\": \"01\",\r\n  \"numeroDocumento\": \"8\"\r\n  //\"transaccionId\": \"string\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/EstadoDocumento",
+            "description": "<p>Utiliza este endpoint con el objetivo de consultar el estado actual de un documento digital previamente emitido.</p>\n<p>Para realizar la consulta de manera exitosa, debes proveer el <code>tipoDocumento</code>, el <code>numeroDocumento</code> y la <code>serie</code> correspondiente al documento que deseas verificar.</p>\n",
+            "urlObject": {
+              "path": [
+                "EstadoDocumento"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "6e83f784-ff7c-41b0-b70c-5e619f1aa868"
+        }
+      ],
+      "id": "7337e1ed-48bb-4259-ab51-c123b9e6518f",
+      "_postman_id": "7337e1ed-48bb-4259-ab51-c123b9e6518f",
+      "description": ""
+    },
+    {
+      "name": "6 METODO ANULACION",
+      "item": [
+        {
+          "name": "ANULACION",
+          "id": "12e5131d-e8c4-48ba-bc60-0d7e2e3b2899",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"serie\": \"\",\r\n  \"tipoDocumento\": \"01\",\r\n  \"numeroDocumento\": \"20\",\r\n  \"motivoAnulacion\": \"INGRESAR ACA EL MOTIVO DE LA ANULACION\",\r\n  \"fechaAnulacion\": \"{{fecha_actual}}\",\r\n  \"horaAnulacion\": \"{{hora_actual}}\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/Anular",
+            "description": "<p>Este endpoint tiene como objetivo la anulaci\u00f3n de un documento digital previamente emitido.</p>\n<p>Para que la anulaci\u00f3n sea procesada correctamente, es obligatorio especificar la justificaci\u00f3n en el campo <code>motivoAnulacion</code>, as\u00ed como indicar la <code>fechaAnulacion</code> y la <code>horaAnulacion</code> en la que se est\u00e1 ejecutando la reversi\u00f3n de la operaci\u00f3n.</p>\n",
+            "urlObject": {
+              "path": [
+                "Anular"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "12e5131d-e8c4-48ba-bc60-0d7e2e3b2899"
+        }
+      ],
+      "id": "40e6ff5e-d4d7-430e-9564-ea5ba4229e70",
+      "_postman_id": "40e6ff5e-d4d7-430e-9564-ea5ba4229e70",
+      "description": ""
+    },
+    {
+      "name": "7 METODO APLICA RETENCION",
+      "item": [
+        {
+          "name": "APLICA RETENCION",
+          "id": "e5a71590-4878-45c6-93f3-3db24ada2d5b",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true,
+            "tlsDisabledProtocols": []
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"serie\": \"\",\r\n  \"tipoDocumento\": \"01\",\r\n  \"numeroDocumento\": \"51\",\r\n  \"numeroControl\": \"00-00000049\",\r\n  \"totalRetencion\": {\r\n    \"totalBaseImponible\": \"1000.00\",\r\n    \"numeroCompRetencion\": \"20260500001111\",\r\n    \"fechaEmisionCR\": \"{{fecha_actual}}\",\r\n    \"totalIVA\": \"160.00\",\r\n    \"totalRetenido\": \"120.00\"\r\n  }\r\n}\r\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/AplicarRetencion",
+            "description": "<p>Este m\u00e9todo tiene como objetivo actualizar los datos de una factura al recibir el comprobante de retenci\u00f3n, con miras a reflejarlo correctamente en el Libro de Ventas.</p>\n<p>En el nodo <code>totalRetencion</code> deber\u00e1s enviar el n\u00famero del comprobante, la fecha de emisi\u00f3n del mismo, y especificar los montos exactos retenidos (ya sea de IVA, ISLR).</p>\n",
+            "urlObject": {
+              "path": [
+                "AplicarRetencion"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "e5a71590-4878-45c6-93f3-3db24ada2d5b"
+        }
+      ],
+      "id": "b1ee8d3e-9be5-4dfd-a3e1-11307e36b025",
+      "_postman_id": "b1ee8d3e-9be5-4dfd-a3e1-11307e36b025",
+      "description": ""
+    },
+    {
+      "name": "METODO EMISION ARCV",
+      "item": [
+        {
+          "name": "COMPROBANTES RETENCIONES VARIAS ARCV",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "id": "01b2cb86-ec32-4873-aa65-16c92605249a",
+                "exec": [
+                  "const moment = require('moment');\r",
+                  "pm.environment.set(\"fecha_actual\", moment().format(\"DD/MM/YYYY\"));\r",
+                  "pm.environment.set(\"hora_actual\", moment().format(\"hh:mm:ss a\"));\r",
+                  "\r",
+                  "// Leemos el contador actual (Ej: si est\u00e1 en 0)\r",
+                  "let contadorActual = pm.environment.get(\"contador_ARCV\") || 0;\r",
+                  "\r",
+                  "// Calculamos el intento actual (Ej: ser\u00e1 1)\r",
+                  "let intentoContador = parseInt(contadorActual) + 1;\r",
+                  "\r",
+                  "// Inyectamos el n\u00famero al JSON para ESTE intento, pero NO avanzamos el contador definitivo\r",
+                  "pm.environment.set(\"numero_documentoARCV\", intentoContador.toString());"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "id": "382a36d0-558c-4eb5-b190-0b18f34a9cd5",
+                "exec": [
+                  "var statusCode = pm.response.code;\r",
+                  "var jsonData = pm.response.json();\r",
+                  "\r",
+                  "// Verificamos si la emisi\u00f3n fue un \u00e9xito absoluto (Ajusta esto seg\u00fan el c\u00f3digo de \u00e9xito de tu API, asumo 200)\r",
+                  "if (statusCode === 200) {\r",
+                  "    console.log(\"\u2705 \u00a1Emisi\u00f3n exitosa! Consolidando el correlativo.\");\r",
+                  "    \r",
+                  "    // Como fue un \u00e9xito, ahora S\u00cd actualizamos el contador general de facturas\r",
+                  "    let numeroUsado = pm.environment.get(\"numero_documentoARCV\");\r",
+                  "    pm.environment.set(\"contador_ARCV\", numeroUsado);\r",
+                  "    \r",
+                  "} else {\r",
+                  "    // Si hay error, avisamos y el contador general sigue intacto\r",
+                  "    console.warn(\"\u26a0\ufe0f Hubo un error en la emisi\u00f3n. El correlativo general no avanz\u00f3.\");\r",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {},
+                "requests": {}
+              }
+            }
+          ],
+          "id": "2443ca31-ea4c-4896-8750-87dc7c189d8a",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": {
+                "basicConfig": [
+                  {
+                    "key": "token",
+                    "value": "{{token1}}"
+                  }
+                ]
+              },
+              "isInherited": false
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"DocumentoElectronico\": {\r\n        \"Encabezado\": {\r\n            \"IdentificacionDocumento\": {\r\n                \"TipoDocumento\": \"07\",\r\n                \"NumeroDocumento\": \"{{numero_documentoARCV}}\",\r\n                \"Serie\": \"\",\r\n                \"TipoAgente\": null,\r\n                \"FechaCierreEjercicio\": \"11/06/2026\",\r\n                \"HoraCierreEjercicio\": \"09:32:00 am\",\r\n                \"PeriodoRetencion\": {\r\n                    \"Desde\": \"01/05/2026\",\r\n                    \"Hasta\": \"31/05/2026\"\r\n                },\r\n                \"Observaciones\": null,\r\n                \"Sucursal\": \"\",\r\n                \"Moneda\": \"BSD\"\r\n            },\r\n            \"Beneficiario\": {\r\n                \"TipoIdentificacion\": \"V\",\r\n                \"NumeroIdentificacion\": \"9999999\",\r\n                \"RazonSocial\": \"EMPRESA DE PRUEBA\",\r\n                \"Nacionalidad\": \"VENEZOLANA\",\r\n                \"ConstituidaPais\": false,\r\n                \"DomiciliadaPais\": true,\r\n                \"Direccion\": \"CARACAS\",\r\n                \"FechaPago\": \"01/06/2026\",\r\n                \"Notificar\": null,\r\n                \"Telefono\": null,\r\n                \"Correo\": null\r\n            },\r\n            \"TotalesRetencion\": {\r\n                \"TotalCantidadPagada\": \"10.00\",\r\n                \"TotalCantidadObjetoRet\": \"2.00\",\r\n                \"TotalImpuestoRetenido\": \"2.00\",\r\n                \"TotalObjetoRetAcumulado\": \"2.00\",\r\n                \"TotalImpuestoRetAcumulado\": \"2.00\"\r\n            }\r\n        },\r\n        \"DetallesRetencion\": [\r\n            {\r\n                \"Mes\": \"01\",\r\n                \"CodigoRetencion\": \"003\",\r\n                \"MontoPagado\": \"10.00\",\r\n                \"MontoObjetoRet\": \"2.0\",\r\n                \"PorcentajeOTarifa\": \"100\",\r\n                \"ImpuestoRetenido\": \"2.00\",\r\n                \"ObjetoRetAcumulado\": \"2\",\r\n                \"ImpuestoRetAcumulado\": \"2\",\r\n                \"ImpuestoEnterado\": {\r\n                    \"Fecha\": \"01/05/2026\",\r\n                    \"Banco\": \"2.0\"\r\n                },\r\n                \"InfoAdicional\": []\r\n            }\r\n        ]\r\n    }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{base_url}}/EmisionARC",
+            "urlObject": {
+              "path": [
+                "EmisionARC"
+              ],
+              "host": [
+                "{{base_url}}"
+              ],
+              "query": [],
+              "variable": []
+            }
+          },
+          "response": [],
+          "_postman_id": "2443ca31-ea4c-4896-8750-87dc7c189d8a"
+        }
+      ],
+      "id": "75e04578-df35-4744-8ce3-db3e296b2d05",
+      "description": "<p>Este es el m\u00e9todo principal para la emisi\u00f3n de <strong>Comprobante Retenciones Varias ARCV</strong></p>\n",
+      "_postman_id": "75e04578-df35-4744-8ce3-db3e296b2d05"
+    }
+  ]
+}

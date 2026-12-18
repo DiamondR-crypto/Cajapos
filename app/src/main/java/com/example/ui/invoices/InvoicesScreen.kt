@@ -61,6 +61,9 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     val quotes by viewModel.allQuotes.collectAsStateWithLifecycle()
     val creditSales by viewModel.allCreditSales.collectAsStateWithLifecycle()
     val purchaseInvoices by viewModel.allPurchaseInvoices.collectAsStateWithLifecycle()
+    val isImprentaEnabled = viewModel.prefs.isImprentaDigitalEnabled
+    val pendingFiscalCount = remember(sales) { sales.count { it.fiscalStatus == "PENDIENTE" } }
+    val isSyncingFiscalInvoices by viewModel.isSyncingFiscalInvoices.collectAsStateWithLifecycle()
 
     var dateFilter by remember { mutableStateOf(DateFilterUtils.allTime()) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Facturas, 1: Notas de Entrega, 2: En Espera, 3: Presupuestos
@@ -157,6 +160,62 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Text("Ver Deudas", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                            }
+                        }
+                    )
+                }
+            }
+
+            // Pending Fiscal Invoices Queue Banner (Offline wait)
+            if (isImprentaEnabled && pendingFiscalCount > 0) {
+                Surface(
+                    color = Color(0xFFFEF3C7),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.syncPendingFiscalInvoices(context) }
+                ) {
+                    ResponsiveActionRow(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        breakpoint = 340.dp,
+                        content = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.CloudOff, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text(
+                                        "$pendingFiscalCount factura(s) en espera (Imprenta Digital)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E)
+                                    )
+                                    Text(
+                                        "Generadas sin internet. Pulsa para reintentar el envío ahora.",
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFFB45309)
+                                    )
+                                }
+                            }
+                        },
+                        action = {
+                            Button(
+                                onClick = { viewModel.syncPendingFiscalInvoices(context) },
+                                enabled = !isSyncingFiscalInvoices,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                if (isSyncingFiscalInvoices) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                                } else {
+                                    Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Enviar Ahora", fontSize = 11.sp)
+                                }
                             }
                         }
                     )
@@ -395,6 +454,35 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                         )
                                                     }
+                                                    if (isImprentaEnabled) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            color = when (sale.fiscalStatus) {
+                                                                "EMITIDA" -> Color(0xFF059669).copy(alpha = 0.15f)
+                                                                "PENDIENTE" -> Color(0xFFF59E0B).copy(alpha = 0.18f)
+                                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                                            }
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    if (sale.fiscalStatus == "EMITIDA") Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                                                                    contentDescription = null,
+                                                                    tint = if (sale.fiscalStatus == "EMITIDA") Color(0xFF047857) else Color(0xFFB45309),
+                                                                    modifier = Modifier.size(10.dp)
+                                                                )
+                                                                Text(
+                                                                    text = if (sale.fiscalStatus == "EMITIDA") "Fiscal OK" else "En Espera",
+                                                                    fontSize = 9.5.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = if (sale.fiscalStatus == "EMITIDA") Color(0xFF047857) else Color(0xFFB45309)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                     Text(
                                                         text = dateTimeSdf.format(Date(sale.timestamp)),
                                                         style = MaterialTheme.typography.labelSmall,
@@ -433,6 +521,25 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+
+                                        if (sale.customerEmail.isNotBlank()) {
+                                            Text(
+                                                text = "✉️ ${sale.customerEmail}",
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        if (isImprentaEnabled && sale.fiscalDocNumber.isNotBlank()) {
+                                            Text(
+                                                text = "Doc. Fiscal: ${sale.fiscalDocNumber}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF047857)
+                                            )
+                                        }
 
                                         FlowRow(
                                             modifier = Modifier.fillMaxWidth(),

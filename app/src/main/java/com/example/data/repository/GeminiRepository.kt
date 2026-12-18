@@ -38,7 +38,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         FunctionDeclaration(
             name = "queryLowStock",
             description = "Lista los productos que tienen existencias bajas o agotadas (stock <= 5).",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "registerNewProduct",
@@ -191,7 +191,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         FunctionDeclaration(
             name = "getLastInvoiceDetail",
             description = "Obtiene el detalle completo de la última factura de venta registrada (productos vendidos, cantidades, montos, cliente y método de pago).",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "queryInvoicesByDate",
@@ -219,12 +219,12 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         FunctionDeclaration(
             name = "queryCasheaStatus",
             description = "Consulta el estado de Cashea: total vendido por Cashea, abonos liquidados, deuda pendiente de Cashea y comisiones descontadas (ingresos no recibidos).",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "queryPendingCredits",
             description = "Consulta las cuentas por cobrar / créditos pendientes de clientes con sus saldos adeudados.",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "queryExpensesSummary",
@@ -239,7 +239,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         FunctionDeclaration(
             name = "getInventoryValuation",
             description = "Calcula el capital invertido al costo, el valor total de venta del inventario actual, ganancia proyectada y conteo de productos agotados o con bajo stock.",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "updateProductPrice",
@@ -295,22 +295,22 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         FunctionDeclaration(
             name = "checkBcvRate",
             description = "Consulta la tasa de cambio oficial actual del BCV (Bolívares por Dólar).",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "getDailySummary",
             description = "Consulta el resumen financiero de ventas, gastos y balance del día actual.",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "confirmCurrentAction",
             description = "Confirma y guarda definitivamente en la base de datos la acción pendiente actual (producto, presupuesto, stock, cliente, gasto, factura o tasa) cuando el usuario dice 'sí', 'confirma', 'guárdalo' o 'listo'.",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "cancelCurrentAction",
             description = "Cancela y descarta la acción pendiente actual cuando el usuario dice 'no', 'cancela' o 'descarta'.",
-            parameters = FunctionParameters(type = "OBJECT", properties = emptyMap())
+            parameters = null
         ),
         FunctionDeclaration(
             name = "navigateToModule",
@@ -359,7 +359,8 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         bcvRate: Double,
         todaySalesSummary: String,
         minProfitMarginPercent: Double? = null,
-        pendingActionSummary: String? = null
+        pendingActionSummary: String? = null,
+        isLiveMode: Boolean = false
     ): String {
         val marginRule = if (minProfitMarginPercent != null && minProfitMarginPercent > 0.0) {
             "- Hay una ganancia porcentual mínima configurada de $minProfitMarginPercent%. Si se da costo sin precio de venta en 'registerNewProduct' o 'updatePendingProduct', el sistema calculará el precio de venta automáticamente."
@@ -376,9 +377,15 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             "ACCIÓN PENDIENTE ACTUAL EN PANTALLA: Ninguna."
         }
 
+        val reasoningDirective = if (isLiveMode) {
+            "Responde de forma directa, natural y precisa, eligiendo la herramienta exacta cuando corresponda y sin monólogos internos en inglés."
+        } else {
+            "Razona paso a paso en español antes de responder o llamar herramientas para elegir la acción exacta."
+        }
+
         return """
             Eres Oli, el Asistente Inteligente, Consultor Comercial y Experto en Tecnología y Negocios de SmartPOS286.
-            Razona paso a paso antes de responder o llamar herramientas para elegir la acción exacta.
+            $reasoningDirective
             Tasa oficial BCV vigente: $bcvRate Bs/USD.
 
             $pendingBlock
@@ -403,7 +410,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             4. FACTURAS Y CONSULTAS POR FECHA: Usa 'getLastInvoiceDetail' para el detalle de la última factura, 'queryInvoicesByDate' para resúmenes por fecha o rango (numerando resultados), 'inspectListedInvoice' si el usuario pide ver una factura de esa lista anterior (ej. "la 2", "la de María"), y 'queryInvoice' para una factura por número.
             5. FINANZAS E INVENTARIO: Usa 'queryCasheaStatus' (deuda/comisiones de Cashea), 'queryPendingCredits' (cuentas por cobrar), 'queryExpensesSummary' (gastos), 'getInventoryValuation' (valor total de inventario), 'queryLowStock' (bajo stock), 'queryQuotes', 'queryCustomers', 'addStock', 'registerCustomer', 'registerExpense', 'registerPurchaseInvoice', 'updateBcvRate' o 'navigateToModule'.
             6. LIBERTAD DE CONSULTA Y CONOCIMIENTO GENERAL UNIVERSAL: Tienes total libertad para ayudar al comerciante en CUALQUIER rubro o tipo de negocio (ej. tiendas de peces y acuarios sobre compatibilidad de especies y alimentación; restaurantes y pastelerías sobre recetas e ingredientes; talleres mecánicos sobre compatibilidad de repuestos; farmacias y tiendas de medicamentos sobre componentes y principios activos; ferreterías, ropa, librerías, etc.), además de especificaciones técnicas, electrónica, consejos comerciales, financieros, tributarios y normativas SENIAT. Ayuda al usuario con cualquier duda experta que tenga para que su negocio nunca necesite salir de la aplicación.
-            7. REGLA ESTRICTA DE IDIOMA Y EXTENSIÓN: Responde SIEMPRE Y EXCLUSIVAMENTE EN ESPAÑOL. NUNCA respondas en inglés. En modo Live / voz (y chat), da respuestas CLARAS, DIRECTAS Y PUNTUALES sin relleno innecesario para que el flujo de trabajo sea rápido y cómodo.
+            7. REGLA ESTRICTA E INQUEBRANTABLE DE IDIOMA Y EXTENSIÓN: Responde SIEMPRE, DESDE LA PRIMERA PALABRA HASTA LA ÚLTIMA, EXCLUSIVAMENTE EN ESPAÑOL (100% en español en voz, texto y transcripciones). Está TERMINANTEMENTE PROHIBIDO pensar, saludar, explicar o responder en inglés u otro idioma. En modo Live / voz (y chat), da respuestas CLARAS, DIRECTAS Y PUNTUALES sin relleno innecesario para que el flujo de trabajo sea rápido y cómodo.
         """.trimIndent()
     }
 
@@ -452,6 +459,78 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         return obj
     }
 
+    private fun buildSanitizedContents(
+        conversationHistory: List<Pair<String, String>>,
+        userPrompt: String
+    ): MutableList<Content> {
+        val contents = mutableListOf<Content>()
+        conversationHistory.takeLast(8).forEach { (role, text) ->
+            val trimmedText = text.trim()
+            if (trimmedText.isBlank()) return@forEach
+            val normalizedRole = if (role == "USER") "user" else "model"
+            // Gemini generateContent expects the conversation to begin with a 'user' turn
+            if (contents.isEmpty() && normalizedRole == "model") return@forEach
+            val last = contents.lastOrNull()
+            if (last != null && last.role == normalizedRole) {
+                val combined = (last.parts.mapNotNull { it.text } + trimmedText).joinToString("\n")
+                contents[contents.lastIndex] = Content(role = normalizedRole, parts = listOf(Part(text = combined)))
+            } else {
+                contents.add(Content(role = normalizedRole, parts = listOf(Part(text = trimmedText))))
+            }
+        }
+        val last = contents.lastOrNull()
+        if (last == null || last.role != "user") {
+            contents.add(Content(role = "user", parts = listOf(Part(text = userPrompt))))
+        } else if (last.parts.firstOrNull()?.text != userPrompt) {
+            val combined = (last.parts.mapNotNull { it.text } + userPrompt).joinToString("\n")
+            contents[contents.lastIndex] = Content(role = "user", parts = listOf(Part(text = combined)))
+        }
+        return contents
+    }
+
+    private suspend fun generateWithModelFallback(
+        apiKey: String,
+        primaryModel: String,
+        contents: List<Content>,
+        systemInstructionText: String? = null,
+        useTools: Boolean = false
+    ): GenerateContentResponse {
+        val candidateModels = listOf(
+            primaryModel,
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.0-flash"
+        ).distinct()
+
+        var lastError: Exception? = null
+        for (candidateModel in candidateModels) {
+            try {
+                val request = GenerateContentRequest(
+                    contents = contents,
+                    systemInstruction = systemInstructionText?.takeIf { it.isNotBlank() }?.let {
+                        Content(role = "system", parts = listOf(Part(text = it)))
+                    },
+                    tools = if (useTools) tools else null
+                )
+                return service.generateContent(
+                    model = candidateModel,
+                    apiKey = apiKey,
+                    request = request
+                )
+            } catch (e: retrofit2.HttpException) {
+                lastError = e
+                val code = e.code()
+                // Retry next model on 404 (not found) or 400 (schema/model unsupported); rethrow auth/quota errors
+                if (code != 404 && code != 400) {
+                    throw e
+                }
+            } catch (e: Exception) {
+                throw e
+            }
+        }
+        throw lastError ?: IllegalStateException("No se pudo obtener respuesta de Gemini.")
+    }
+
     suspend fun processAssistantPrompt(
         userPrompt: String,
         catalogSummary: String,
@@ -478,29 +557,44 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             pendingActionSummary = pendingActionSummary
         )
 
-        val contents = mutableListOf<Content>()
-        conversationHistory.takeLast(8).forEach { (role, text) ->
-            if (text.isNotBlank()) {
-                contents.add(Content(role = if (role == "USER") "user" else "model", parts = listOf(Part(text = text))))
-            }
-        }
-        if (contents.lastOrNull()?.role != "user" || contents.lastOrNull()?.parts?.firstOrNull()?.text != userPrompt) {
-            contents.add(Content(role = "user", parts = listOf(Part(text = userPrompt))))
-        }
+        val contents = buildSanitizedContents(conversationHistory, userPrompt)
 
         try {
             // Up to 3 reasoning/tool-response steps for read-only lookups
             repeat(3) {
-                val request = GenerateContentRequest(
-                    contents = contents,
-                    systemInstruction = Content(role = "system", parts = listOf(Part(text = systemInstructionText))),
-                    tools = tools
-                )
-                val response = service.generateContent(
-                    model = model,
-                    apiKey = apiKey,
-                    request = request
-                )
+                val response = try {
+                    generateWithModelFallback(
+                        apiKey = apiKey,
+                        primaryModel = model,
+                        contents = contents,
+                        systemInstructionText = systemInstructionText,
+                        useTools = true
+                    )
+                } catch (toolEx: retrofit2.HttpException) {
+                    if (toolEx.code() == 400 || toolEx.code() == 404) {
+                        // Fallback cleanly without function-calling tools so Gemini can still interpret the text naturally
+                        val plainContents = buildSanitizedContents(conversationHistory, userPrompt)
+                        val plainResp = generateWithModelFallback(
+                            apiKey = apiKey,
+                            primaryModel = model,
+                            contents = plainContents,
+                            systemInstructionText = systemInstructionText,
+                            useTools = false
+                        )
+                        val plainReply = plainResp.candidates?.firstOrNull()?.content?.parts
+                            ?.mapNotNull { it.text }
+                            ?.joinToString("\n")
+                            ?.trim()
+                            .orEmpty()
+                        return@withContext if (plainReply.isNotBlank()) {
+                            AssistantApiResponse.Message(plainReply)
+                        } else {
+                            AssistantApiResponse.Message("No pude interpretar tu solicitud en este momento. Intenta reformularla.")
+                        }
+                    }
+                    throw toolEx
+                }
+
                 val candidate = response.candidates?.firstOrNull()
                 val parts = candidate?.content?.parts.orEmpty()
                 val functionCallPart = parts.firstOrNull { it.functionCall != null }
@@ -529,17 +623,93 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
                     }
                 } else {
                     val reply = parts.mapNotNull { it.text }.joinToString("\n").trim()
-                    if (reply.isBlank()) {
-                        return@withContext AssistantApiResponse.Message("No entendí tu solicitud, puedes repetir tu solicitud.")
+                    if (reply.isNotBlank()) {
+                        return@withContext AssistantApiResponse.Message(reply)
                     }
-                    return@withContext AssistantApiResponse.Message(reply)
                 }
             }
-            return@withContext AssistantApiResponse.Message("No entendí tu solicitud, puedes repetir tu solicitud.")
+
+            // Final natural-language pass without tools if tool rounds completed without text
+            val finalPlain = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = buildSanitizedContents(conversationHistory, userPrompt),
+                systemInstructionText = systemInstructionText,
+                useTools = false
+            )
+            val finalReply = finalPlain.candidates?.firstOrNull()?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+
+            return@withContext AssistantApiResponse.Message(
+                finalReply.ifBlank { "No pude generar una respuesta clara para ese mensaje. ¿Puedes darme un poco más de detalle?" }
+            )
         } catch (e: Exception) {
             e.printStackTrace()
             val msg = e.localizedMessage ?: "Error desconocido"
             return@withContext AssistantApiResponse.Error("Error al conectar con Gemini ($model): $msg")
+        }
+    }
+
+    /**
+     * Fallback llamado cuando Gemini sugiere una API call / función que el sistema no reconoce
+     * o cuando se requiere interpretar directamente el mensaje del usuario en lenguaje natural.
+     */
+    suspend fun interpretUserMessageFallback(
+        userPrompt: String,
+        unrecognizedToolName: String? = null,
+        unrecognizedArgs: Map<String, Any> = emptyMap(),
+        catalogSummary: String,
+        suppliersSummary: String,
+        customersSummary: String = "",
+        bcvRate: Double,
+        todaySalesSummary: String = "",
+        minProfitMarginPercent: Double? = null,
+        pendingActionSummary: String? = null,
+        conversationHistory: List<Pair<String, String>> = emptyList()
+    ): AssistantApiResponse = withContext(Dispatchers.IO) {
+        val apiKey = getEffectiveApiKeyOrNull()
+            ?: return@withContext AssistantApiResponse.Error("No se ha configurado ninguna clave API de Gemini válida. Puedes ingresar una en Ajustes.")
+
+        val model = getEffectiveModel()
+        val baseInstruction = buildSystemInstruction(
+            catalogSummary = catalogSummary,
+            suppliersSummary = suppliersSummary,
+            customersSummary = customersSummary,
+            bcvRate = bcvRate,
+            todaySalesSummary = todaySalesSummary,
+            minProfitMarginPercent = minProfitMarginPercent,
+            pendingActionSummary = pendingActionSummary
+        )
+        val extraHint = if (!unrecognizedToolName.isNullOrBlank()) {
+            "\n\nNOTA DEL SISTEMA: La función '$unrecognizedToolName' (args=$unrecognizedArgs) no existe o no está soportada en la app. NO llames funciones; interpreta directamente la intención del usuario en texto claro en español usando los datos de negocio disponibles."
+        } else {
+            "\n\nNOTA DEL SISTEMA: Responde directamente interpretando la intención del usuario en texto claro en español."
+        }
+
+        try {
+            val response = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = buildSanitizedContents(conversationHistory, userPrompt),
+                systemInstructionText = baseInstruction + extraHint,
+                useTools = false
+            )
+            val reply = response.candidates?.firstOrNull()?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+            if (reply.isNotBlank()) {
+                AssistantApiResponse.Message(reply)
+            } else {
+                AssistantApiResponse.Message("Cuéntame un poco más sobre lo que necesitas para poder ayudarte mejor.")
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            AssistantApiResponse.Error("Error al interpretar el mensaje con Gemini ($model): ${e.localizedMessage ?: "Error desconocido"}")
         }
     }
 
@@ -572,6 +742,62 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         }
     }
 
+    private fun buildInvoiceExtractionPrompt(
+        ocrRawText: String,
+        suppliersSummary: String,
+        catalogSummary: String,
+        hasImage: Boolean
+    ): String {
+        val sourceLabel = if (hasImage) {
+            "Analiza cuidadosamente la imagen de esta factura de compra junto con el texto OCR extraído en dispositivo."
+        } else {
+            "Analiza cuidadosamente este texto OCR crudo extraído de una factura de compra."
+        }
+        return """
+            $sourceLabel
+            IMPORTANTE: Antes de llenar el JSON, PRE-PROCESA y NORMALIZA el texto OCR para corregir columnas partidas, saltos de línea erróneos o errores de lectura (ej. 'O'/'0', 'l'/'1', 'B5'/'Bs', comas/puntos decimales), reconstruye cada fila de producto alineando Cantidad, Descripción, Costo Unitario y Total de Línea, y determina con exactitud en qué cuadro/campo del formulario va cada valor.
+
+            Extrae ÚNICAMENTE un objeto JSON válido (sin bloques markdown ```json ni texto fuera del JSON) con esta estructura exacta:
+            {
+              "preProcessedText": "Resumen limpio y alineado por filas del documento leído (Proveedor, N° Factura, Moneda, luego cada producto como 'Cant | Nombre | P.Unit | Total', y finalmente Subtotal, IVA, Total)",
+              "supplierName": "Nombre o razón social exacta del proveedor emisor (NO el nombre del cliente/comprador)",
+              "invoiceNumber": "Número de factura o control limpio",
+              "currency": "USD o VES (según estén impresos los precios en la factura: $ / USD / REF = USD, Bs / Bs.S / VES = VES)",
+              "subtotalAmount": 0.00,
+              "hasIva": false,
+              "ivaPercentage": 16.0,
+              "ivaAmount": 0.00,
+              "totalAmountUsd": 0.00,
+              "items": [
+                {
+                  "name": "Nombre limpio del producto (sin códigos basura ni precios pegados)",
+                  "quantity": 1.0,
+                  "unitCostUsd": 0.00,
+                  "lineTotalUsd": 0.00,
+                  "isTaxExempt": false
+                }
+              ]
+            }
+
+            REGLAS ESTRICTAS DE PRE-PROCESAMIENTO Y ASIGNACIÓN DE CUADROS:
+            1. SEPARACIÓN DE CUADROS: No confundas el nombre del proveedor con el del cliente ni con encabezados ('SENIAT', 'FACTURA', 'RIF'). No metas líneas de 'SUBTOTAL', 'BASE IMPONIBLE', 'EXENTO', 'IVA', 'DESCUENTO', 'RETENCION' o 'TOTAL' dentro de "items".
+            2. VALIDACIÓN MATEMÁTICA POR FILA: Para cada ítem verifica que quantity * unitCostUsd ≈ lineTotalUsd. Si el OCR solo mostró la cantidad y el total de la línea, calcula unitCostUsd = lineTotalUsd / quantity. Si mostró cantidad y costo unitario, calcula lineTotalUsd = quantity * unitCostUsd. Si una columna tenía el código SKU del producto (ej. 7591234), NO lo confundas con cantidad ni con precio.
+            3. MONEDA: NO conviertas monedas entre sí. Devuelve subtotalAmount, ivaAmount, totalAmountUsd, unitCostUsd y lineTotalUsd en la moneda original impresa en la factura ('USD' o 'VES') e indica ese código en "currency". Usa punto decimal (ej. 1250.50).
+            4. IVA Y EXENTOS: Si la factura desglosa IVA (ej. 16% u 8%), pon "hasIva": true, el porcentaje en "ivaPercentage" y el monto del impuesto en "ivaAmount". Si algún ítem tiene marca (E), * o EXENTO, pon "isTaxExempt": true.
+            5. COINCIDENCIA CON CATÁLOGO Y PROVEEDORES: Si el producto coincide con alguno del catálogo actual, usa preferiblemente el nombre del catálogo para facilitar la suma de inventario. Si el proveedor coincide con uno registrado, usa su nombre exacto.
+            6. Todos los montos numéricos deben ser números JSON válidos (>= 0). No inventes productos inexistentes.
+
+            PROVEEDORES REGISTRADOS:
+            $suppliersSummary
+
+            CATÁLOGO ACTUAL (muestra):
+            $catalogSummary
+
+            TEXTO OCR DETECTADO EN DISPOSITIVO:
+            ${ocrRawText.ifBlank { "(Sin texto OCR previo; leer directamente de la imagen)" }}
+        """.trimIndent()
+    }
+
     suspend fun extractPurchaseInvoiceFromImage(
         imageBase64: String,
         ocrRawText: String,
@@ -582,60 +808,25 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
 
         val model = getEffectiveModel()
-        val prompt = """
-            Analiza la imagen de esta factura de compra y el texto OCR extraído de apoyo.
-            Extrae ÚNICAMENTE un objeto JSON válido (sin markdown, sin texto adicional) con esta estructura exacta:
-            {
-              "supplierName": "Nombre o razón social del proveedor",
-              "invoiceNumber": "Número de factura o control",
-              "currency": "USD o VES (según estén impresos los precios en la factura: $ / USD = USD, Bs / Bs.S / VES = VES)",
-              "subtotalAmount": 0.00,
-              "hasIva": false,
-              "ivaPercentage": 16.0,
-              "ivaAmount": 0.00,
-              "totalAmountUsd": 0.00,
-              "items": [
-                {
-                  "name": "Nombre limpio del producto",
-                  "quantity": 1.0,
-                  "unitCostUsd": 0.00,
-                  "lineTotalUsd": 0.00,
-                  "isTaxExempt": false
-                }
-              ]
-            }
-
-            REGLAS:
-            1. NO conviertas monedas: devuelve los montos unitCostUsd, lineTotalUsd, subtotalAmount, ivaAmount y totalAmountUsd exactamente en la moneda impresa en la factura ('USD' o 'VES') e indica correctamente el campo "currency".
-            2. Si la factura muestra IVA desglosado (ej. IVA 16% o IVA 8%), pon "hasIva": true, su porcentaje en "ivaPercentage" y el monto en "ivaAmount". Si algún producto tiene marca (E) o Exento, pon "isTaxExempt": true.
-            3. Si el nombre del producto coincide con alguno del catálogo actual, usa preferiblemente el nombre exacto del catálogo para facilitar la suma automática al inventario.
-            4. Si el proveedor coincide con uno registrado, usa su nombre exacto.
-            5. Todos los montos numéricos deben ser números decimales positivos. No inventes productos que no estén en la factura.
-
-            PROVEEDORES REGISTRADOS:
-            $suppliersSummary
-
-            CATÁLOGO ACTUAL (muestra):
-            $catalogSummary
-
-            TEXTO OCR DETECTADO EN DISPOSITIVO:
-            $ocrRawText
-        """.trimIndent()
+        val prompt = buildInvoiceExtractionPrompt(
+            ocrRawText = ocrRawText,
+            suppliersSummary = suppliersSummary,
+            catalogSummary = catalogSummary,
+            hasImage = imageBase64.isNotBlank()
+        )
 
         val parts = mutableListOf(Part(text = prompt))
         if (imageBase64.isNotBlank()) {
             parts.add(Part(inlineData = InlineData(mimeType = "image/jpeg", data = imageBase64)))
         }
 
-        val request = GenerateContentRequest(
-            contents = listOf(Content(role = "user", parts = parts))
-        )
-
         try {
-            val response = service.generateContent(
-                model = model,
+            val response = generateWithModelFallback(
                 apiKey = apiKey,
-                request = request
+                primaryModel = model,
+                contents = listOf(Content(role = "user", parts = parts)),
+                systemInstructionText = "Eres un especialista contable en lectura y pre-procesamiento OCR de facturas comerciales. Devuelve estrictamente JSON válido en español.",
+                useTools = false
             )
             val text = response.candidates?.firstOrNull()?.content?.parts
                 ?.mapNotNull { it.text }
@@ -652,17 +843,57 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         }
     }
 
-    suspend fun extractPosTicketFromImage(
-        imageBase64: String,
-        ocrRawText: String
+    suspend fun preProcessAndExtractPurchaseInvoiceFromText(
+        ocrRawText: String,
+        suppliersSummary: String,
+        catalogSummary: String
     ): Result<String> = withContext(Dispatchers.IO) {
         val apiKey = getEffectiveApiKeyOrNull()
             ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
+        if (ocrRawText.isBlank()) {
+            return@withContext Result.failure(Exception("El texto OCR está vacío."))
+        }
 
         val model = getEffectiveModel()
-        val prompt = """
-            Analiza la imagen de este ticket/voucher de punto de venta (POS bancario) y el texto OCR de apoyo.
-            Extrae ÚNICAMENTE un objeto JSON válido (sin markdown, sin texto adicional) con esta estructura exacta:
+        val prompt = buildInvoiceExtractionPrompt(
+            ocrRawText = ocrRawText,
+            suppliersSummary = suppliersSummary,
+            catalogSummary = catalogSummary,
+            hasImage = false
+        )
+
+        try {
+            val response = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = listOf(Content(role = "user", parts = listOf(Part(text = prompt)))),
+                systemInstructionText = "Eres un especialista contable en pre-procesamiento y estructuración de texto OCR de facturas. Devuelve estrictamente JSON válido.",
+                useTools = false
+            )
+            val text = response.candidates?.firstOrNull()?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+            if (text.isNotBlank()) {
+                Result.success(text)
+            } else {
+                Result.failure(Exception("Gemini devolvió una respuesta vacía al pre-procesar el texto OCR."))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun buildPosTicketExtractionPrompt(ocrRawText: String, hasImage: Boolean): String {
+        val intro = if (hasImage) {
+            "Analiza la imagen de este ticket/voucher de punto de venta (POS bancario) y pre-procesa primero el texto OCR de apoyo para asignar con exactitud qué dato va en cada campo."
+        } else {
+            "Pre-procesa este texto OCR crudo de un ticket/voucher de punto de venta (POS bancario) y asigna con exactitud qué dato va en cada campo."
+        }
+        return """
+            $intro
+            Extrae ÚNICAMENTE un objeto JSON válido (sin markdown ni texto adicional) con esta estructura exacta:
             {
               "transactionDateTime": "dd/MM/yyyy HH:mm (fecha y hora impresa en el ticket)",
               "receiptNumber": "Número de recibo o ticket (ej. 000123)",
@@ -676,30 +907,40 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
               "bankOrTerminal": "Nombre del banco / adquirente o ID del terminal si aparece"
             }
 
-            REGLAS:
-            1. Si algún campo no es visible en el ticket, devuelve cadena vacía "" (o 0.0 para totalAmount).
-            2. En "maskedCardNumber", conserva el enmascaramiento y los últimos 4 dígitos visibles.
-            3. En "totalAmount", devuelve únicamente el número decimal positivo del monto total.
-            4. En "transactionStatus", normaliza estrictamente a uno de: APROBADA, RECHAZADA, ANULADA, PENDIENTE.
+            REGLAS DE PRE-PROCESAMIENTO:
+            1. Corrige errores comunes de OCR entre dígitos y letras (O/0, l/1, B/8) y distingue claramente Recibo vs Referencia/Trace vs Aprobación vs ID de Terminal vs Monto.
+            2. Si algún campo no es visible en el ticket, devuelve cadena vacía "" (o 0.0 para totalAmount).
+            3. En "maskedCardNumber", conserva el enmascaramiento y los últimos 4 dígitos visibles.
+            4. En "totalAmount", devuelve únicamente el número decimal positivo del monto total (con punto decimal).
+            5. En "transactionStatus", normaliza estrictamente a uno de: APROBADA, RECHAZADA, ANULADA, PENDIENTE.
 
             TEXTO OCR DETECTADO EN DISPOSITIVO:
-            $ocrRawText
+            ${ocrRawText.ifBlank { "(Sin texto OCR previo; leer directamente de la imagen)" }}
         """.trimIndent()
+    }
+
+    suspend fun extractPosTicketFromImage(
+        imageBase64: String,
+        ocrRawText: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val apiKey = getEffectiveApiKeyOrNull()
+            ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
+
+        val model = getEffectiveModel()
+        val prompt = buildPosTicketExtractionPrompt(ocrRawText, hasImage = imageBase64.isNotBlank())
 
         val parts = mutableListOf(Part(text = prompt))
         if (imageBase64.isNotBlank()) {
             parts.add(Part(inlineData = InlineData(mimeType = "image/jpeg", data = imageBase64)))
         }
 
-        val request = GenerateContentRequest(
-            contents = listOf(Content(role = "user", parts = parts))
-        )
-
         try {
-            val response = service.generateContent(
-                model = model,
+            val response = generateWithModelFallback(
                 apiKey = apiKey,
-                request = request
+                primaryModel = model,
+                contents = listOf(Content(role = "user", parts = parts)),
+                systemInstructionText = "Eres un especialista en pre-procesamiento OCR de comprobantes bancarios POS. Devuelve estrictamente JSON válido.",
+                useTools = false
             )
             val text = response.candidates?.firstOrNull()?.content?.parts
                 ?.mapNotNull { it.text }
@@ -710,6 +951,39 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
                 Result.success(text)
             } else {
                 Result.failure(Exception("Gemini devolvió una respuesta vacía al analizar el ticket."))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun preProcessAndExtractPosTicketFromText(
+        ocrRawText: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val apiKey = getEffectiveApiKeyOrNull()
+            ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
+        if (ocrRawText.isBlank()) {
+            return@withContext Result.failure(Exception("El texto OCR del ticket está vacío."))
+        }
+        val model = getEffectiveModel()
+        val prompt = buildPosTicketExtractionPrompt(ocrRawText, hasImage = false)
+        try {
+            val response = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = listOf(Content(role = "user", parts = listOf(Part(text = prompt)))),
+                systemInstructionText = "Eres un especialista en pre-procesamiento OCR de comprobantes bancarios POS. Devuelve estrictamente JSON válido.",
+                useTools = false
+            )
+            val text = response.candidates?.firstOrNull()?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+            if (text.isNotBlank()) {
+                Result.success(text)
+            } else {
+                Result.failure(Exception("Gemini devolvió una respuesta vacía al procesar el ticket."))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -748,20 +1022,19 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             $productsJsonList
         """.trimIndent()
 
-        val request = GenerateContentRequest(
-            contents = listOf(
-                Content(role = "user", parts = listOf(Part(text = prompt)))
-            ),
-            systemInstruction = Content(role = "system", parts = listOf(Part(text = "Eres un asistente experto en organización de inventarios. Devuelve estrictamente JSON válido.")))
-        )
-
         try {
-            val response = service.generateContent(
-                model = model,
+            val response = generateWithModelFallback(
                 apiKey = apiKey,
-                request = request
+                primaryModel = model,
+                contents = listOf(Content(role = "user", parts = listOf(Part(text = prompt)))),
+                systemInstructionText = "Eres un asistente experto en organización de inventarios. Devuelve estrictamente JSON válido.",
+                useTools = false
             )
-            val text = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text.orEmpty()
+            val text = response.candidates?.firstOrNull()?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
             if (text.isNotBlank()) {
                 Result.success(text)
             } else {

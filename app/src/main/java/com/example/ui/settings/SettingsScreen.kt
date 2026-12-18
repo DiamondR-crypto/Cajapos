@@ -44,9 +44,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.assistant.AiRuleCategory
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.ResponsivePair
@@ -101,6 +104,8 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val commissionEnabledRegisters by viewModel.commissionEnabledRegisters.collectAsStateWithLifecycle()
     val isMinProfitMarginEnabled by viewModel.isMinProfitMarginEnabled.collectAsStateWithLifecycle()
     val minProfitMarginPercent by viewModel.minProfitMarginPercent.collectAsStateWithLifecycle()
+    val isRequirePinToRemoveProduct by viewModel.isRequirePinToRemoveProduct.collectAsStateWithLifecycle()
+    var editRequirePinToRemoveProduct by remember(isRequirePinToRemoveProduct) { mutableStateOf(isRequirePinToRemoveProduct) }
 
     val cloudUsername by viewModel.cloudUsername.collectAsStateWithLifecycle()
     val cloudPassword by viewModel.cloudPassword.collectAsStateWithLifecycle()
@@ -143,6 +148,8 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
     val licenseKey by viewModel.licenseKey.collectAsStateWithLifecycle()
     val licenseExpiryTimestamp by viewModel.licenseExpiryTimestamp.collectAsStateWithLifecycle()
+    val licensePlanLabel by viewModel.licensePlanLabel.collectAsStateWithLifecycle()
+    val licenseStatus by viewModel.licenseStatus.collectAsStateWithLifecycle()
     val isUnlimitedInventory by viewModel.isUnlimitedInventory.collectAsStateWithLifecycle()
     val customProductLimit by viewModel.customProductLimit.collectAsStateWithLifecycle()
     val isUnlimitedDailyInvoices by viewModel.isUnlimitedDailyInvoices.collectAsStateWithLifecycle()
@@ -157,6 +164,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var showPrinterScanDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
 
     val isAdmin = currentUser == null || currentUser?.role == "ADMIN" || currentUser?.username.equals("Olivtech", ignoreCase = true)
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
@@ -170,6 +178,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var showNotificationsDialog by remember { mutableStateOf(false) }
 
     val googleAuthUserEmail by viewModel.googleAuthUserEmail.collectAsStateWithLifecycle()
+    val isImprentaDigitalEnabled by viewModel.isImprentaDigitalEnabled.collectAsStateWithLifecycle()
+    val imprentaDigitalBaseUrl by viewModel.imprentaDigitalBaseUrl.collectAsStateWithLifecycle()
+    val imprentaDigitalUser by viewModel.imprentaDigitalUser.collectAsStateWithLifecycle()
+    var inputImprentaUrl by remember(imprentaDigitalBaseUrl) { mutableStateOf(imprentaDigitalBaseUrl) }
+    var inputImprentaUser by remember(imprentaDigitalUser) { mutableStateOf(imprentaDigitalUser) }
+    var inputImprentaPass by remember { mutableStateOf("") }
+    var isTestingImprenta by remember { mutableStateOf(false) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
     val lastFirebaseBackupSummary by viewModel.lastFirebaseBackupSummary.collectAsStateWithLifecycle()
@@ -396,18 +411,25 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             )
                             Column {
                                 Text(
-                                    text = if (isLicensed) "Licencia Registrada Activa" else "Versión Sin Licencia (Límites Activos)",
+                                    text = if (isLicensed) "Licencia Registrada Activa ($licensePlanLabel)"
+                                    else if (licenseStatus.equals("DISABLED", true)) "Licencia Desactivada en Firebase"
+                                    else if (licenseStatus.equals("EXPIRED", true)) "Licencia Vencida ($licensePlanLabel)"
+                                    else "Versión Sin Licencia (Límites Activos)",
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = if (isLicensed) Color(0xFF059669) else Color(0xFFD97706)
                                 )
                                 Text(
                                     text = if (isLicensed) {
+                                        val emailSuffix = googleAuthUserEmail?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                                         if (licenseExpiryTimestamp > 0L) {
                                             val expStr = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(licenseExpiryTimestamp))
-                                            "Clave: $licenseKey • Vence: $expStr"
-                                        } else "Clave: $licenseKey"
-                                    } else "Máximo 10 productos y 5 facturas al día",
+                                            "Plan: $licensePlanLabel • Vence: $expStr$emailSuffix"
+                                        } else "Clave: $licenseKey • Permanente$emailSuffix"
+                                    } else {
+                                        val emailPrefix = googleAuthUserEmail?.takeIf { it.isNotBlank() }?.let { "$it • " }.orEmpty()
+                                        "${emailPrefix}Máximo 10 productos y 5 facturas al día"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -427,6 +449,16 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         }
                     }
                 )
+
+                OutlinedButton(
+                    onClick = { showTermsDialog = true },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Términos y Condiciones de Uso")
+                }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
@@ -970,6 +1002,57 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(2.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = if (editRequirePinToRemoveProduct) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column {
+                        Text(
+                            "Seguridad de Facturación",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Solicitar PIN de administrador o supervisor para eliminar un producto o vaciar el carrito antes de cobrar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = editRequirePinToRemoveProduct,
+                    onCheckedChange = { enabled ->
+                        editRequirePinToRemoveProduct = enabled
+                        viewModel.setRequirePinToRemoveProduct(enabled)
+                        Toast.makeText(
+                            context,
+                            if (enabled) "PIN requerido para eliminar productos activado" else "PIN requerido para eliminar productos desactivado",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    modifier = Modifier.testTag("settings_require_pin_switch")
+                )
+            }
+        }
+
         // --- COMMISSION MANAGEMENT BY CASH REGISTER (ADMIN ONLY) ---
         if (currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR") {
             Text(
@@ -1260,6 +1343,15 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             // --- ASISTENTE OLI & IA ADAPTATIVA ---
             val isLearningEnabled by viewModel.isGeminiLearningAiEnabled.collectAsStateWithLifecycle()
+            val aiLearnedRules by viewModel.aiLearnedRules.collectAsStateWithLifecycle()
+            var isLearningRulesExpanded by remember { mutableStateOf(false) }
+            var selectedRuleIdsForDeletion by remember { mutableStateOf(setOf<String>()) }
+            var showClearLearningMemoryDialog by remember { mutableStateOf(false) }
+
+            LaunchedEffect(aiLearnedRules) {
+                val activeIds = aiLearnedRules.map { it.id }.toSet()
+                selectedRuleIdsForDeletion = selectedRuleIdsForDeletion.intersect(activeIds)
+            }
 
             Text(
                 "Asistente Conversacional (Oli)",
@@ -1300,7 +1392,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                "Versiones gratuitas activas: Flash 3.5 y Flash 3.1",
+                                "Versiones activas: Gemini 3.5 Flash Lite y Live",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -1324,14 +1416,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Oli utiliza automáticamente Flash 3.5 y Flash 3.1 en sus versiones gratuitas para ofrecerte la máxima velocidad, consultas de conocimiento general, especificaciones técnicas y asistencia comercial en tiempo real sin necesidad de configurar claves externas.",
+                                text = "Oli utiliza aprendizaje adaptativo local para memorizar correcciones de inventario, márgenes de ganancia, datos de tu tienda, sinónimos, consultas repetidas y hábitos de facturación, generando un filtro previo por palabras clave antes de consultar a Gemini.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
 
-                    // IA de Aprendizaje Adaptativo Switch
+                    // IA de Aprendizaje Adaptativo Switch + Botón Limpiar Memoria + Desplegable de Reglas
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (isLearningEnabled) Color(0xFF6366F1).copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
@@ -1341,49 +1433,341 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Filled.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = if (isLearningEnabled) Color(0xFF6366F1) else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = if (isLearningEnabled) Color(0xFF6366F1) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            "IA de Aprendizaje Adaptativo",
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (isLearningEnabled) Color(0xFF4F46E5) else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        "IA de Aprendizaje Adaptativo",
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isLearningEnabled) Color(0xFF4F46E5) else MaterialTheme.colorScheme.onSurface
+                                        "Guarda patrones locales, correcciones de nombres, márgenes, datos de tienda, sinónimos y uso de facturación para pre-filtrar consultas con palabras clave y ahorrar tokens.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    "Permite al asistente comprender profundamente tus necesidades, identificar patrones de comportamiento, palabras clave y guardar instrucciones estructuradas en la nube para auto-aprendizaje futuro.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = isLearningEnabled,
+                                    onCheckedChange = { viewModel.setGeminiLearningAiEnabled(it) },
+                                    modifier = Modifier.testTag("ai_learning_toggle_switch"),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = Color(0xFF6366F1)
+                                    )
                                 )
                             }
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Switch(
-                                checked = isLearningEnabled,
-                                onCheckedChange = { viewModel.setGeminiLearningAiEnabled(it) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = Color(0xFF6366F1)
-                                )
-                            )
+
+                            // Botón junto al aprendizaje IA: Limpiar memoria + Toggle lista desplegable
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showClearLearningMemoryDialog = true },
+                                    enabled = aiLearnedRules.isNotEmpty(),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("ai_learning_clear_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (aiLearnedRules.isNotEmpty()) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Filled.DeleteSweep,
+                                        contentDescription = "Limpiar memoria de aprendizaje",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Limpiar memoria")
+                                }
+
+                                OutlinedButton(
+                                    onClick = { isLearningRulesExpanded = !isLearningRulesExpanded },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("ai_learning_rules_dropdown"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        Color(0xFF6366F1).copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Psychology,
+                                        contentDescription = "Ver reglas aprendidas",
+                                        tint = Color(0xFF4F46E5),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "Reglas aprendidas (${aiLearnedRules.size})",
+                                        color = Color(0xFF4F46E5)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = if (isLearningRulesExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = if (isLearningRulesExpanded) "Contraer reglas" else "Desplegar reglas",
+                                        tint = Color(0xFF4F46E5),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(visible = isLearningRulesExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                                    if (aiLearnedRules.isEmpty()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "Aún no hay reglas guardadas. Activa el aprendizaje adaptativo y usa el chat IA, la facturación o edita productos/márgenes/datos de tienda para que Oli genere reglas locales automáticamente.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(12.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            "Selecciona manualmente las reglas que la IA haya deducido mal para eliminarlas:",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            val allSelected = selectedRuleIdsForDeletion.size == aiLearnedRules.size && aiLearnedRules.isNotEmpty()
+                                            TextButton(
+                                                onClick = {
+                                                    selectedRuleIdsForDeletion = if (allSelected) {
+                                                        emptySet()
+                                                    } else {
+                                                        aiLearnedRules.map { it.id }.toSet()
+                                                    }
+                                                },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                            ) {
+                                                Text(if (allSelected) "Deseleccionar todas" else "Seleccionar todas")
+                                            }
+
+                                            Button(
+                                                onClick = {
+                                                    val count = selectedRuleIdsForDeletion.size
+                                                    viewModel.deleteAiLearnedRules(selectedRuleIdsForDeletion)
+                                                    selectedRuleIdsForDeletion = emptySet()
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Se eliminaron $count regla(s) seleccionadas.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                enabled = selectedRuleIdsForDeletion.isNotEmpty(),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("ai_learning_delete_selected_button"),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.error
+                                                ),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.DeleteOutline,
+                                                    contentDescription = "Eliminar reglas seleccionadas",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Eliminar marcadas (${selectedRuleIdsForDeletion.size})")
+                                            }
+                                        }
+
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            aiLearnedRules.forEachIndexed { idx, rule ->
+                                                val isChecked = rule.id in selectedRuleIdsForDeletion
+                                                val badgeColor = when (rule.category) {
+                                                    AiRuleCategory.INVENTORY_NAME_CORRECTION -> Color(0xFF0284C7)
+                                                    AiRuleCategory.PROFIT_MARGIN -> Color(0xFF059669)
+                                                    AiRuleCategory.STORE_FACT -> Color(0xFF7C3AED)
+                                                    AiRuleCategory.SYNONYM -> Color(0xFFD97706)
+                                                    AiRuleCategory.QUERY_PATTERN -> Color(0xFF4F46E5)
+                                                    AiRuleCategory.BILLING_USAGE -> Color(0xFFDB2777)
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = if (isChecked) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
+                                                    else MaterialTheme.colorScheme.surface,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isChecked) MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+                                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            selectedRuleIdsForDeletion = if (isChecked) {
+                                                                selectedRuleIdsForDeletion - rule.id
+                                                            } else {
+                                                                selectedRuleIdsForDeletion + rule.id
+                                                            }
+                                                        }
+                                                        .testTag("ai_learning_rule_item_$idx")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .defaultMinSize(minHeight = 56.dp)
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isChecked,
+                                                            onCheckedChange = { checked ->
+                                                                selectedRuleIdsForDeletion = if (checked) {
+                                                                    selectedRuleIdsForDeletion + rule.id
+                                                                } else {
+                                                                    selectedRuleIdsForDeletion - rule.id
+                                                                }
+                                                            },
+                                                            modifier = Modifier.testTag("ai_learning_rule_checkbox_$idx")
+                                                        )
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(6.dp),
+                                                                    color = badgeColor.copy(alpha = 0.14f)
+                                                                ) {
+                                                                    Text(
+                                                                        text = rule.category.displayName,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = badgeColor,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                    )
+                                                                }
+                                                                if (rule.hitCount > 1) {
+                                                                    Surface(
+                                                                        shape = RoundedCornerShape(6.dp),
+                                                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                                                    ) {
+                                                                        Text(
+                                                                            text = "${rule.hitCount}x",
+                                                                            style = MaterialTheme.typography.labelSmall,
+                                                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                            Text(
+                                                                text = rule.detailText,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            if (rule.keywords.isNotEmpty()) {
+                                                                Text(
+                                                                    text = "Claves: ${rule.keywords.take(6).joinToString(", ")}",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            if (showClearLearningMemoryDialog) {
+                KeyboardAwareAlertDialog(
+                    onDismissRequest = { showClearLearningMemoryDialog = false },
+                    icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    title = { Text("Limpiar Memoria de Aprendizaje", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text(
+                            "Se eliminarán todas las ${aiLearnedRules.size} regla(s) aprendidas localmente (correcciones de inventario, márgenes, datos de tienda, sinónimos, patrones y estadísticas de facturación). ¿Deseas continuar?"
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                viewModel.clearAiLearningMemory()
+                                selectedRuleIdsForDeletion = emptySet()
+                                showClearLearningMemoryDialog = false
+                                Toast.makeText(context, "Memoria de aprendizaje eliminada.", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.testTag("confirm_clear_ai_memory_button")
+                        ) {
+                            Text("Limpiar Todo")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showClearLearningMemoryDialog = false }) {
+                            Text("Cancelar")
+                        }
+                    }
+                )
             }
         }
 
@@ -1593,6 +1977,223 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Actualizar Respaldo Encriptado Ahora", color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+
+        // --- IMPRENTA DIGITAL API (FACTURACIÓN FISCAL PRINCIPAL) ---
+        Text(
+            "Imprenta Digital API (Facturación Fiscal Principal)",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            border = BorderStroke(1.dp, if (isImprentaDigitalEnabled) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isImprentaDigitalEnabled) Color(0xFF059669).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, if (isImprentaDigitalEnabled) Color(0xFF059669).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.ReceiptLong,
+                                contentDescription = null,
+                                tint = if (isImprentaDigitalEnabled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (isImprentaDigitalEnabled) "Imprenta Digital API (Activa como Principal)" else "Imprenta Digital API (Desactivada)",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isImprentaDigitalEnabled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Emisión automática de facturas y documentos fiscales vía API Postman",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = isImprentaDigitalEnabled,
+                            onCheckedChange = {
+                                viewModel.setImprentaDigitalEnabled(it)
+                                Toast.makeText(context, if (it) "Imprenta Digital API activada como principal" else "Imprenta Digital API desactivada", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = inputImprentaUrl,
+                    onValueChange = { inputImprentaUrl = it },
+                    label = { Text("URL Base API (Base URL)") },
+                    placeholder = { Text("https://api.imprentadigital.com") },
+                    leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = inputImprentaUser,
+                    onValueChange = { inputImprentaUser = it },
+                    label = { Text("Usuario API") },
+                    placeholder = { Text("usuario_api") },
+                    leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = inputImprentaPass,
+                    onValueChange = { inputImprentaPass = it },
+                    label = { Text("Clave API (Contraseña)") },
+                    placeholder = { Text("********") },
+                    leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        Button(
+                            onClick = {
+                                if (inputImprentaUrl.isBlank() || inputImprentaUser.isBlank()) {
+                                    Toast.makeText(context, "Ingrese la URL Base y el Usuario API", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                viewModel.setImprentaDigitalConfig(inputImprentaUrl, inputImprentaUser, inputImprentaPass) { success, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Guardar Config")
+                        }
+                    },
+                    second = { mod ->
+                        OutlinedButton(
+                            onClick = {
+                                isTestingImprenta = true
+                                viewModel.testImprentaDigitalAuth { success, msg ->
+                                    isTestingImprenta = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            enabled = !isTestingImprenta,
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (isTestingImprenta) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Verified, contentDescription = null, tint = Color(0xFF059669))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Probar Token API")
+                        }
+                    }
+                )
+
+                val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
+                val pendingFiscalInvoicesCount = remember(salesForImprenta) {
+                    salesForImprenta.count { it.fiscalStatus == "PENDIENTE" }
+                }
+                val isSyncingInvoices by viewModel.isSyncingFiscalInvoices.collectAsStateWithLifecycle()
+
+                if (isImprentaDigitalEnabled) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (pendingFiscalInvoicesCount > 0) Color(0xFFFEF3C7) else Color(0xFFDCFCE7).copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, if (pendingFiscalInvoicesCount > 0) Color(0xFFF59E0B) else Color(0xFF86EFAC)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    if (pendingFiscalInvoicesCount > 0) Icons.Filled.CloudOff else Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (pendingFiscalInvoicesCount > 0) Color(0xFFD97706) else Color(0xFF166534),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        if (pendingFiscalInvoicesCount > 0)
+                                            "$pendingFiscalInvoicesCount factura(s) en espera de envío fiscal"
+                                        else
+                                            "Cola de facturas fiscales al día (0 en espera)",
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (pendingFiscalInvoicesCount > 0) Color(0xFF92400E) else Color(0xFF166534)
+                                    )
+                                    Text(
+                                        if (pendingFiscalInvoicesCount > 0)
+                                            "Si facturaste sin conexión a internet, se enviarán automáticamente al pulsar reintentar."
+                                        else
+                                            "Todas las facturas emitidas están registradas correctamente.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (pendingFiscalInvoicesCount > 0) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { viewModel.syncPendingFiscalInvoices(context) },
+                                    enabled = !isSyncingInvoices,
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    if (isSyncingInvoices) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                    } else {
+                                        Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Reintentar", fontSize = 12.sp)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2367,4 +2968,77 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         )
     }
+
+    if (showTermsDialog) {
+        TermsAndConditionsDialog(onDismiss = { showTermsDialog = false })
+    }
 }
+}
+
+@Composable
+fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
+    KeyboardAwareAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Gavel, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Términos y Condiciones de Uso", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    "Bienvenido a SmartPOS. Al utilizar nuestra aplicación, usted acepta los siguientes términos y condiciones oficiales de uso y operación:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                TermSection(
+                    title = "1. Acceso a la Cuenta de Google y Almacenamiento de Datos",
+                    body = "La aplicación accede de manera segura a su cuenta de Google (a través de Credential Manager) para la autenticación de usuarios y el almacenamiento o respaldo sincronizado de los datos comerciales en la nube (Google Cloud / Firebase Firestore), garantizando la integridad y respaldo de su información."
+                )
+
+                TermSection(
+                    title = "2. Facturación Digital y Validez Legal",
+                    body = "El uso del sistema de facturación digital está sujeto a la legislación tributaria aplicable. **Sin una impresora fiscal homologada conectada o un usuario/API de Imprenta Digital activa, no se pueden emitir facturas legales válidas ante el ente fiscal**, emitiéndose en su lugar únicamente tickets de control interno, presupuestos o notas de entrega."
+                )
+
+                TermSection(
+                    title = "3. Límites de Planes y Licencias",
+                    body = "El uso y las capacidades operativas del sistema (inventario de artículos, número de movimientos mensuales que abarca facturas, notas de entrega y presupuestos, y cantidad máxima de dispositivos simultáneos permitidos) están estrictamente limitados según el nivel del plan o licencia elegido y contratado por el usuario."
+                )
+
+                TermSection(
+                    title = "4. Incumplimiento de Pagos y Bloqueo de Facturación Fiscal",
+                    body = "El incumplimiento con los pagos correspondientes o la expiración de la licencia **bloquea totalmente la emisión de nuevas facturas fiscales y transacciones operativas**, restringiendo el acceso exclusivamente a la consulta y **exportación de libros contables, reportes y facturas emitidas** previamente."
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Entendido y Aceptado")
+            }
+        }
+    )
+}
+
+@Composable
+private fun TermSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+

@@ -10,18 +10,34 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.Realtime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
+import java.net.UnknownHostException
 
 class CloudSyncRepository(private val localRepository: AppRepository) {
 
     private val TAG = "CloudSyncSupabase"
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var pollerJob: Job? = null
+    private var liveStreamingPollerJob: Job? = null
+
+    @Volatile
+    private var cachedHostReachable: Boolean? = null
+
+    @Volatile
+    private var lastHostCheckTimestampMs: Long = 0L
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -48,6 +64,86 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         } catch (e: Exception) {
             false
         }
+    }
+
+    private fun extractSupabaseHost(): String? {
+        return try {
+            val url = BuildConfig.SUPABASE_URL.trim()
+            if (url.isBlank()) null else URI(url).host?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun isHostReachable(forceCheck: Boolean = false): Boolean {
+        if (!isConfigured()) return false
+        val now = System.currentTimeMillis()
+        val cached = cachedHostReachable
+        val cacheDurationMs = if (cached == false) 10 * 60 * 1000L else 60 * 1000L
+        if (!forceCheck && cached != null && (now - lastHostCheckTimestampMs) < cacheDurationMs) {
+            return cached
+        }
+        val host = extractSupabaseHost() ?: return false
+        val reachable = withContext(Dispatchers.IO) {
+            try {
+                val addr = InetAddress.getByName(host)
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(addr, 443), 2500)
+                }
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        if (cached != reachable) {
+            if (!reachable) {
+                Log.i(TAG, "Host de Supabase '$host' no accesible (sin DNS o sin conexión); operando con modo local/Firebase.")
+            } else {
+                Log.i(TAG, "Host de Supabase '$host' disponible.")
+            }
+        }
+        cachedHostReachable = reachable
+        lastHostCheckTimestampMs = now
+        return reachable
+    }
+
+    private fun isCloudSyncEnabled(): Boolean = localRepository.prefs.isCloudConnected && isConfigured()
+
+    fun stopSync() {
+        pollerJob?.cancel()
+        pollerJob = null
+        liveStreamingPollerJob?.cancel()
+        liveStreamingPollerJob = null
+        isLiveStreamingActive = false
+    }
+
+    private fun isNetworkOrDnsFailure(t: Throwable): Boolean {
+        var current: Throwable? = t
+        var depth = 0
+        while (current != null && depth < 8) {
+            val msg = current.message.orEmpty()
+            if (current is UnknownHostException ||
+                current is java.net.ConnectException ||
+                current is java.net.SocketTimeoutException ||
+                msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("No address associated with hostname", ignoreCase = true) ||
+                msg.contains("Failed to connect", ignoreCase = true)
+            ) {
+                return true
+            }
+            current = current.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun markHostUnreachableIfNetworkError(t: Throwable): Boolean {
+        if (isNetworkOrDnsFailure(t)) {
+            cachedHostReachable = false
+            lastHostCheckTimestampMs = System.currentTimeMillis()
+            return true
+        }
+        return false
     }
 
     val supabase: SupabaseClient? by lazy {
@@ -105,9 +201,12 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             return Result.failure(Exception("El usuario y la contraseña no pueden estar vacíos."))
         }
 
-        // 2. Validar contra la nube de Supabase si está configurada
+        // 2. Validar contra la nube de Supabase si está configurada y accesible
         if (!isConfigured()) {
             return Result.failure(Exception("Supabase no está configurado."))
+        }
+        if (!isHostReachable(forceCheck = true)) {
+            return Result.failure(Exception("No se pudo conectar con el servidor de Supabase. Verifica tu conexión o URL."))
         }
 
         return try {
@@ -191,8 +290,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             }
         }
 
-        if (!isConfigured()) {
-            // Modo local sin backend configurado en .env
+        if (!isConfigured() || !isHostReachable(forceCheck = true)) {
+            // Modo local sin backend accesible
             return Result.success(true)
         }
 
@@ -245,10 +344,14 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      */
     fun syncInstantBackend(explicitUserId: String? = null) {
         val prefs = localRepository.prefs
+        if (!isCloudSyncEnabled()) return
         val userId = getEffectiveUserId(explicitUserId)
 
         scope.launch {
             try {
+                if (!isHostReachable()) {
+                    return@launch
+                }
                 val localProducts = localRepository.allProducts.first()
                 val localSales = localRepository.allSales.first()
 
@@ -369,27 +472,33 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 val candidateTables = listOf("user_sync", "user_data", "inventories", "company_backups", "app_sync", "account_sync")
 
                 for (table in candidateTables) {
+                    if (cachedHostReachable == false) break
                     try {
                         client.postgrest[table].upsert(jsonSyncRecord)
                         syncedSuccessfully = true
                         Log.i(TAG, "RESPALDO INSTANTÁNEO EN SUPABASE EXITOSO en tabla '$table' con JSON para user_id '$userId'")
                         break
                     } catch (e: Exception) {
+                        if (markHostUnreachableIfNetworkError(e)) break
                         try {
                             client.postgrest[table].upsert(stringSyncRecord)
                             syncedSuccessfully = true
                             Log.i(TAG, "RESPALDO INSTANTÁNEO EN SUPABASE EXITOSO en tabla '$table' (formato texto) para user_id '$userId'")
                             break
                         } catch (e2: Exception) {
+                            if (markHostUnreachableIfNetworkError(e2)) break
                             Log.d(TAG, "Tabla '$table' no compatible o no disponible: ${e2.message}")
                         }
                     }
                 }
 
                 // Also maintain legacy individual table syncing for maximum cross-compatibility
-                uploadFullAccountBackup(userId)
+                if (cachedHostReachable != false) {
+                    uploadFullAccountBackup(userId)
+                }
 
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error en respaldo instantáneo de inventario y tickets: ${e.message}")
             }
         }
@@ -399,13 +508,14 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      * Pulls the backend JSON inventory and tickets from Supabase for the given user_id and updates Room locally.
      */
     suspend fun pullInstantBackend(explicitUserId: String? = null): Boolean {
-        if (!isConfigured()) return false
+        if (!isHostReachable()) return false
         val client = supabase ?: return false
         val userId = getEffectiveUserId(explicitUserId)
 
         val candidateTables = listOf("user_sync", "user_data", "inventories", "company_backups", "app_sync", "account_sync")
 
         for (table in candidateTables) {
+            if (cachedHostReachable == false) break
             try {
                 val records = client.postgrest[table]
                     .select {
@@ -509,6 +619,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     return true
                 }
             } catch (e: Exception) {
+                if (markHostUnreachableIfNetworkError(e)) break
                 // Table might not exist or schema differs, try next candidate
             }
         }
@@ -516,33 +627,40 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     fun startSync() {
-        if (!isConfigured()) {
-            Log.i(TAG, "Cloud sync desactivado: operando en modo local seguro.")
+        if (!isCloudSyncEnabled()) {
+            stopSync()
+            Log.i(TAG, "Cloud sync Supabase desactivado: operando con modo local/Firebase.")
             return
         }
 
         scope.launch {
             try {
+                if (!isHostReachable()) {
+                    return@launch
+                }
                 val client = supabase ?: return@launch
                 Log.d(TAG, "Iniciando sincronización con Supabase vía REST...")
                 pullInstantBackend()
-                pullProducts(client)
-                pullUsers(client)
-                startInstantRealTimeSyncPoller()
+                if (cachedHostReachable != false) pullProducts(client)
+                if (cachedHostReachable != false) pullUsers(client)
+                if (cachedHostReachable != false) startInstantRealTimeSyncPoller()
             } catch (t: Throwable) {
+                markHostUnreachableIfNetworkError(t)
                 Log.w(TAG, "Aviso sincronización inicial: ${t.message}")
             }
         }
     }
 
     private fun startInstantRealTimeSyncPoller() {
-        scope.launch {
-            while (true) {
+        pollerJob?.cancel()
+        pollerJob = scope.launch {
+            while (isCloudSyncEnabled()) {
                 delay(30000L) // Background heartbeat sync every 30 seconds
-                if (isConfigured()) {
+                if (isHostReachable()) {
                     try {
                         pullInstantBackend()
                     } catch (e: Exception) {
+                        markHostUnreachableIfNetworkError(e)
                         Log.d(TAG, "Aviso de sincronización en segundo plano: ${e.message}")
                     }
                 }
@@ -551,6 +669,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     private suspend fun pullProducts(client: SupabaseClient) {
+        if (!isHostReachable()) return
         try {
             val remoteProducts = client.postgrest["products"].select().decodeList<Product>()
             val localProducts = localRepository.allProducts.first()
@@ -571,11 +690,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 }
             }
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Sincronización de productos no disponible: ${e.message}")
         }
     }
 
     private suspend fun pullUsers(client: SupabaseClient) {
+        if (!isHostReachable()) return
         try {
             val remoteUsers = client.postgrest["users"].select().decodeList<User>()
             for (remote in remoteUsers) {
@@ -585,60 +706,69 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 }
             }
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Sincronización de usuarios no disponible: ${e.message}")
         }
     }
 
     fun pushProduct(product: Product) {
+        if (!isCloudSyncEnabled()) return
         syncInstantBackend()
-        if (!isConfigured()) return
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["products"].upsert(product)
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error enviando producto a la nube: ${e.message}")
             }
         }
     }
 
     fun pushSale(sale: Sale, items: List<SaleItem>) {
+        if (!isCloudSyncEnabled()) return
         syncInstantBackend()
-        if (!isConfigured()) return
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["sales"].insert(sale)
                 items.forEach { item ->
                     client.postgrest["sale_items"].insert(item)
                 }
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error enviando venta a la nube: ${e.message}")
             }
         }
     }
 
     fun pushUser(user: User) {
-        if (!isConfigured()) return
+        if (!isCloudSyncEnabled()) return
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["users"].upsert(user)
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error enviando usuario a la nube: ${e.message}")
             }
         }
     }
 
     fun pushPurchaseInvoice(invoice: PurchaseInvoice) {
+        if (!isCloudSyncEnabled()) return
         syncInstantBackend()
-        if (!isConfigured()) return
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["purchase_invoices"].upsert(invoice)
                 Log.i(TAG, "Factura de compra transmitida en vivo a la nube.")
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error enviando factura de compra a la nube: ${e.message}")
             }
         }
@@ -662,6 +792,10 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) {
+                isLiveStreamingActive = false
+                return@launch
+            }
             try {
                 val devices = client.postgrest["devices"].select().decodeList<DeviceRegistration>()
                 val activeForAccount = devices.filter { it.googleAccount.equals(googleAccount, ignoreCase = true) }
@@ -676,17 +810,22 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     Log.i(TAG, "Modo Dispositivo Único / Offline Autónomo con respaldos parciales para $googleAccount.")
                 }
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Verificación de dispositivos para transmisión en vivo: ${e.message}")
             }
         }
     }
 
     private fun startLiveStreamingPoller(client: SupabaseClient) {
-        scope.launch {
+        liveStreamingPollerJob?.cancel()
+        liveStreamingPollerJob = scope.launch {
             while (isLiveStreamingActive) {
                 try {
-                    pullLiveStreamingUpdates(client)
+                    if (isHostReachable()) {
+                        pullLiveStreamingUpdates(client)
+                    }
                 } catch (e: Exception) {
+                    markHostUnreachableIfNetworkError(e)
                     Log.w(TAG, "Fallo en ciclo de transmisión en vivo: ${e.message}")
                 }
                 delay(5000L) // Poll every 5 seconds for live real-time sync
@@ -699,6 +838,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      * Automatically inserts them locally and deducts stock on all devices to ensure zero stock loss or discrepancy.
      */
     suspend fun pullLiveStreamingUpdates(client: SupabaseClient) {
+        if (!isHostReachable()) return
         val now = System.currentTimeMillis()
         val querySince = lastLivePullTimestamp
         lastLivePullTimestamp = now - 5000L // 5 seconds buffer
@@ -741,6 +881,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             pullInstantBackend()
 
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Aviso sincronización streaming: ${e.message}")
         }
     }
@@ -771,18 +912,20 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         Log.i(TAG, "Notificando registro de dispositivo sin conexión persistente: $deviceModel ($deviceId) -> $googleAccount")
 
-        if (!isConfigured()) {
+        if (!isCloudSyncEnabled()) {
             Log.i(TAG, "Servidor en modo Offline Autónomo. Registro de dispositivo resguardado localmente.")
             return
         }
 
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["devices"].upsert(registration)
                 Log.i(TAG, "Servidor notificado exitosamente del dispositivo para $googleAccount")
                 checkAndStartMultiDeviceLiveStreaming(googleAccount)
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Registro de dispositivo enviado localmente (Servidor Offline): ${e.message}")
             }
         }
@@ -808,6 +951,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 val products = localRepository.allProducts.first()
                 val sales = localRepository.allSales.first()
@@ -831,10 +975,12 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         val client = supabase ?: return
         scope.launch {
+            if (!isHostReachable()) return@launch
             try {
                 client.postgrest["user_licenses"].upsert(record)
                 Log.i(TAG, "Licencia actualizada exitosamente en el servidor para ${record.googleAccount}")
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Registro de licencia resguardado localmente por fallo en red: ${e.message}")
             }
         }
@@ -844,7 +990,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      * Queries the server for the user's account license status, expiration date, and remaining days.
      */
     suspend fun checkRemoteAccountLicense(googleAccount: String): UserLicenseRecord? {
-        if (!isConfigured() || googleAccount.isBlank()) return null
+        if (googleAccount.isBlank() || !isHostReachable()) return null
         val client = supabase ?: return null
         return try {
             val response = client.postgrest["user_licenses"]
@@ -859,6 +1005,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             Log.i(TAG, "Licencia remota consultada para $googleAccount: Status=${record?.status}, Expira=${record?.expirationDateIso}")
             record
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Error consultando licencia en servidor para $googleAccount: ${e.message}")
             null
         }
@@ -878,8 +1025,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (googleAccount.isBlank()) return null
         val prefs = localRepository.prefs
 
-        if (!isConfigured()) {
-            Log.i(TAG, "Servidor offline o sin configurar. No se pudo verificar respaldo en la nube para $googleAccount")
+        if (!isHostReachable()) {
+            Log.i(TAG, "Servidor Supabase no accesible. Se omite verificación de respaldo Supabase para $googleAccount")
             return null
         }
 
@@ -917,6 +1064,43 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 if (backup.companyRegisteredAt > 0L) prefs.companyRegisteredAt = backup.companyRegisteredAt
                 prefs.companyGoogleAccount = googleAccount
                 prefs.isCompanyRegistered = true
+            }
+
+            // 1b. Restore License Preferences from cloud backup when valid and not expired
+            if (backup.hasUsedTrialCode12345678) {
+                prefs.hasUsedTrialCode12345678 = true
+            }
+            val now = System.currentTimeMillis()
+            val backupExpired = backup.licenseExpiryTimestamp > 0L && now >= backup.licenseExpiryTimestamp
+            val backupHasLicense = backup.isLicensed &&
+                (backup.licenseKey.isNotBlank() ||
+                    backup.isFullTimeLicense ||
+                    backup.licenseStatus.contains("ACTIVE", ignoreCase = true) ||
+                    backup.licenseStatus.contains("Olivtech", ignoreCase = true))
+
+            if (backupHasLicense && !backupExpired) {
+                if (!prefs.isLicensed || backup.licenseActivatedAt >= prefs.licenseActivatedAt) {
+                    prefs.isLicensed = true
+                    prefs.licenseKey = backup.licenseKey
+                    prefs.licenseAdminUser = backup.licenseAdminUser
+                    prefs.licenseGoogleAccount = backup.licenseGoogleAccount.ifBlank { googleAccount }
+                    prefs.licenseActivatedAt = backup.licenseActivatedAt
+                    prefs.isUnlimitedInventory = backup.isUnlimitedInventory
+                    prefs.customProductLimit = backup.customProductLimit
+                    prefs.isUnlimitedDailyInvoices = backup.isUnlimitedDailyInvoices
+                    prefs.customDailyInvoiceLimit = backup.customDailyInvoiceLimit
+                    prefs.isFullTimeLicense = backup.isFullTimeLicense
+                    prefs.licenseExpiryTimestamp = backup.licenseExpiryTimestamp
+                    prefs.licenseStatus = backup.licenseStatus.ifBlank { "ACTIVE" }
+                }
+            } else if (backupHasLicense && backupExpired && (!prefs.isLicensed || backup.licenseActivatedAt >= prefs.licenseActivatedAt)) {
+                prefs.isLicensed = false
+                prefs.licenseKey = backup.licenseKey
+                prefs.licenseAdminUser = backup.licenseAdminUser
+                prefs.licenseGoogleAccount = backup.licenseGoogleAccount.ifBlank { googleAccount }
+                prefs.licenseActivatedAt = backup.licenseActivatedAt
+                prefs.licenseExpiryTimestamp = backup.licenseExpiryTimestamp
+                prefs.licenseStatus = "EXPIRED"
             }
 
             // 2. Restore Database Items into Room
@@ -983,6 +1167,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             Log.i(TAG, "¡Restauración automática completa para $googleAccount exitosa!")
             backup
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Excepción al consultar o restaurar respaldo en la nube para $googleAccount: ${e.message}")
             null
         }
@@ -998,6 +1183,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         scope.launch {
             try {
+                if (!isHostReachable()) return@launch
                 val products = localRepository.allProducts.first()
                 val customers = localRepository.allCustomers.first()
                 val sales = localRepository.allSales.first()
@@ -1021,6 +1207,19 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     companyRegisteredAt = prefs.companyRegisteredAt,
                     isCompanyRegistered = prefs.isCompanyRegistered,
                     lastBackupTimestamp = System.currentTimeMillis(),
+                    isLicensed = prefs.isLicensed,
+                    licenseKey = prefs.licenseKey,
+                    licenseAdminUser = prefs.licenseAdminUser,
+                    licenseGoogleAccount = prefs.licenseGoogleAccount.ifBlank { googleAccount },
+                    licenseActivatedAt = prefs.licenseActivatedAt,
+                    isUnlimitedInventory = prefs.isUnlimitedInventory,
+                    customProductLimit = prefs.customProductLimit,
+                    isUnlimitedDailyInvoices = prefs.isUnlimitedDailyInvoices,
+                    customDailyInvoiceLimit = prefs.customDailyInvoiceLimit,
+                    isFullTimeLicense = prefs.isFullTimeLicense,
+                    hasUsedTrialCode12345678 = prefs.hasUsedTrialCode12345678,
+                    licenseExpiryTimestamp = prefs.licenseExpiryTimestamp,
+                    licenseStatus = prefs.licenseStatus,
                     products = products,
                     customers = customers,
                     sales = sales,
@@ -1043,7 +1242,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
                 Log.i(TAG, "Subiendo respaldo completo JSON de la cuenta $googleAccount a la nube (${products.size} productos)...")
 
-                if (isConfigured()) {
+                if (isHostReachable()) {
                     val client = supabase
                     if (client != null) {
                         client.postgrest["company_backups"].upsert(record)
@@ -1051,6 +1250,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     }
                 }
             } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
                 Log.w(TAG, "Error guardando respaldo completo de cuenta en la nube: ${e.message}")
             }
         }
