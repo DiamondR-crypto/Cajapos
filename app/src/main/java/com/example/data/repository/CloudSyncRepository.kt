@@ -177,7 +177,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             prefs.cloudUsername.isNotBlank() -> prefs.cloudUsername.trim()
             prefs.googleAccount.isNotBlank() -> prefs.googleAccount.trim()
             prefs.companyGoogleAccount.isNotBlank() -> prefs.companyGoogleAccount.trim()
-            else -> "leornardcano@gmail.com"
+            else -> ""
         }
     }
 
@@ -907,7 +907,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         val registration = DeviceRegistration(
             deviceId = deviceId,
-            googleAccount = googleAccount.ifBlank { "leornardcano@gmail.com" },
+            googleAccount = googleAccount.ifBlank { "" },
             deviceModel = deviceModel,
             storeName = storeName.ifBlank { "Mi Tienda" },
             storeRif = storeRif.ifBlank { "J-00000000-0" },

@@ -160,7 +160,13 @@ class PosViewModel(
         prefs.isWelcomeSetupCompleted = true
         _isWelcomeSetupCompleted.value = true
         if (mode == "GOOGLE") {
-            setBackupModeGoogle()
+            val email = googleAuthUserEmail.value ?: prefs.googleAccount
+            if (email.isNotBlank()) {
+                setBackupModeGoogle(email)
+            } else {
+                prefs.backupMode = "GOOGLE_CLOUD"
+                _backupMode.value = "GOOGLE_CLOUD"
+            }
         } else if (mode == "OFFLINE") {
             prefs.backupMode = "OFFLINE_LOCAL"
             _backupMode.value = "OFFLINE_LOCAL"
@@ -206,7 +212,7 @@ class PosViewModel(
     private val _backupMode = MutableStateFlow<String?>(prefs.backupMode.ifBlank { null })
     val backupMode = _backupMode.asStateFlow()
 
-    private val _googleAccount = MutableStateFlow<String>(prefs.googleAccount.ifBlank { "leornardcano@gmail.com" })
+    private val _googleAccount = MutableStateFlow<String>(prefs.googleAccount)
     val googleAccount = _googleAccount.asStateFlow()
 
     val isGoogleSignedIn: StateFlow<Boolean> = combine(_backupMode, _googleAccount) { mode, account ->
@@ -1387,7 +1393,7 @@ class PosViewModel(
     }
 
     fun setBackupModeGoogle(
-        email: String = "leornardcano@gmail.com",
+        email: String,
         onRestoreCompleted: ((Boolean, String) -> Unit)? = null
     ) {
         prefs.backupMode = "GOOGLE_CLOUD"
