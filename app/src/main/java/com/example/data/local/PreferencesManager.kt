@@ -138,6 +138,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getLong("lastBcvAutoUpdateTimestamp", 0L)
         set(value) = prefs.edit().putLong("lastBcvAutoUpdateTimestamp", value).apply()
 
+    var lastSupabasePullTimestamp: Long
+        get() = prefs.getLong("lastSupabasePullTimestamp", 0L)
+        set(value) = prefs.edit().putLong("lastSupabasePullTimestamp", value).apply()
+
     var hasAcceptedTerms: Boolean
         get() = prefs.getBoolean("hasAcceptedTerms", false)
         set(value) = prefs.edit().putBoolean("hasAcceptedTerms", value).apply()

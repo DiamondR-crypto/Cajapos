@@ -19,6 +19,7 @@ import com.example.data.local.Supplier
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.User
 import com.example.data.remote.RetrofitClient
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 
 class AppRepository(
@@ -113,6 +114,15 @@ class AppRepository(
             }
         }
         return saleId
+    }
+
+    suspend fun insertImportedSale(sale: Sale, items: List<SaleItem>): Long {
+        return database.withTransaction {
+            val saleId = database.saleDao().insertSale(sale)
+            val itemsWithId = items.map { it.copy(saleId = saleId.toInt()) }
+            database.saleDao().insertSaleItems(itemsWithId)
+            saleId
+        }
     }
 
     // Held Sales (Facturas en Espera / Guardadas)

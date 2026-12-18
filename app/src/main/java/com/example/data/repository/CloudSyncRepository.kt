@@ -533,6 +533,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                             val localProducts = localRepository.allProducts.first()
                             for (remote in inventoryPayload.products) {
                                 val existing = localProducts.find { it.code == remote.code || it.name == remote.name }
+                                // El stock es autoritativo en el equipo que registra la venta; el servidor va por detrás y no debe sobrescribirlo.
                                 val p = Product(
                                     id = existing?.id ?: 0,
                                     code = remote.code,
@@ -540,7 +541,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                                     category = remote.category,
                                     priceUsd = remote.priceUsd,
                                     costPriceUsd = remote.costPriceUsd,
-                                    stock = remote.stock,
+                                    stock = existing?.stock ?: remote.stock,
                                     invoiceNumber = remote.invoiceNumber,
                                     isTaxExempt = remote.isTaxExempt,
                                     hasCommission = remote.hasCommission,
@@ -678,10 +679,10 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 if (existing == null) {
                     localRepository.insertProduct(remote.copy(id = 0))
                 } else {
+                    // El stock es autoritativo en el equipo que registra la venta; el servidor va por detrás y no debe sobrescribirlo.
                     localRepository.updateProduct(
                         existing.copy(
                             priceUsd = remote.priceUsd,
-                            stock = remote.stock,
                             costPriceUsd = remote.costPriceUsd,
                             invoiceNumber = remote.invoiceNumber,
                             wholesalePriceUsd = remote.wholesalePriceUsd
@@ -777,8 +778,6 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     var isLiveStreamingActive: Boolean = false
         private set
 
-    private var lastLivePullTimestamp: Long = System.currentTimeMillis() - 86400000L // last 24h
-
     /**
      * Checks if multiple devices are using the same Google Account.
      * If multiple devices are active, enables LIVE STREAMING mode to sync invoices, purchases, and deduct stock in real time across all cash registers.
@@ -839,9 +838,15 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      */
     suspend fun pullLiveStreamingUpdates(client: SupabaseClient) {
         if (!isHostReachable()) return
+        val prefs = localRepository.prefs
+        var storedTimestamp = prefs.lastSupabasePullTimestamp
+        if (storedTimestamp == 0L) {
+            storedTimestamp = System.currentTimeMillis()
+            prefs.lastSupabasePullTimestamp = storedTimestamp
+        }
         val now = System.currentTimeMillis()
-        val querySince = lastLivePullTimestamp
-        lastLivePullTimestamp = now - 5000L // 5 seconds buffer
+        val querySince = storedTimestamp
+        prefs.lastSupabasePullTimestamp = now - 5000L // 5 seconds buffer
 
         try {
             // Pull new sales from other devices
@@ -858,9 +863,9 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                         emptyList()
                     }
 
-                    // Process sale locally: inserts sale record AND deducts product stock in real time!
-                    localRepository.processSale(sale.copy(id = 0), remoteItems)
-                    Log.i(TAG, "TRANSMISIÓN EN VIVO: Venta remota sincronizada. Inventario descontado en tiempo real.")
+                    // Import sale without touching inventory stock
+                    localRepository.insertImportedSale(sale.copy(id = 0), remoteItems)
+                    Log.i(TAG, "TRANSMISIÓN EN VIVO: Venta remota sincronizada (historial sin descontar stock).")
                 }
             }
 

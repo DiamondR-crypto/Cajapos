@@ -2317,6 +2317,8 @@ class PosViewModel(
         _cartDiscountUsd.value = 0.0
     }
 
+    private val saleInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun processSale(
         customerName: String,
         customerDocument: String,
@@ -2350,6 +2352,8 @@ class PosViewModel(
             onError?.invoke(msg)
             return false
         }
+
+        if (!saleInFlight.compareAndSet(false, true)) return false
 
         val taxableItems = _cart.value.filter { !it.product.isTaxExempt }
         val exemptItems = _cart.value.filter { it.product.isTaxExempt }
@@ -2457,43 +2461,50 @@ class PosViewModel(
         )
 
         viewModelScope.launch {
-            val preSaleCatalog = repository.allProducts.firstOrNull().orEmpty()
-            val saleId = repository.processSaleAndGetId(sale, items).toInt()
-            val savedSale = sale.copy(id = saleId)
-            val savedItems = items.map { it.copy(saleId = saleId) }
-            aiLearningMemory.recordBillingPattern(
-                customerName = customerName,
-                totalUsd = finalTotalUsd,
-                paymentCashUsd = paymentCashUsd,
-                paymentMobileBs = paymentMobileBs,
-                paymentCardBs = paymentCardBs,
-                paymentCreditUsd = paymentCreditUsd,
-                paymentCasheaUsd = paymentCasheaUsd,
-                itemNames = items.map { it.productName }
-            )
-            cloudSyncRepository.pushSale(savedSale, savedItems)
-            clearCart()
-            onSuccess(savedSale)
-            firestoreSyncRepository.recordSaleAtomically(savedSale, savedItems, preSaleCatalog)
+            try {
+                val preSaleCatalog = repository.allProducts.firstOrNull().orEmpty()
+                val saleId = repository.processSaleAndGetId(sale, items).toInt()
+                val savedSale = sale.copy(id = saleId)
+                val savedItems = items.map { it.copy(saleId = saleId) }
+                aiLearningMemory.recordBillingPattern(
+                    customerName = customerName,
+                    totalUsd = finalTotalUsd,
+                    paymentCashUsd = paymentCashUsd,
+                    paymentMobileBs = paymentMobileBs,
+                    paymentCardBs = paymentCardBs,
+                    paymentCreditUsd = paymentCreditUsd,
+                    paymentCasheaUsd = paymentCasheaUsd,
+                    itemNames = items.map { it.productName }
+                )
+                cloudSyncRepository.pushSale(savedSale, savedItems)
+                clearCart()
+                onSuccess(savedSale)
+                firestoreSyncRepository.recordSaleAtomically(savedSale, savedItems, preSaleCatalog)
 
-            if (prefs.isImprentaDigitalEnabled) {
-                try {
-                    val res = imprentaDigitalRepository.emitirFacturaFiscal(savedSale, savedItems, resolvedCustomerEmail)
-                    res.onSuccess { resp ->
-                        val numDoc = (resp["NumeroDocumento"] as? String)
-                            ?: (resp["numeroDocumento"] as? String)
-                            ?: (resp["documento"] as? String)
-                            ?: String.format(java.util.Locale.getDefault(), "%08d", savedSale.id)
-                        repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
-                        android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
-                    }.onFailure { err ->
-                        android.util.Log.w("PosViewModel", "Imprenta Digital API en espera / sin conexión: ${err.message}")
+                if (prefs.isImprentaDigitalEnabled) {
+                    try {
+                        val res = imprentaDigitalRepository.emitirFacturaFiscal(savedSale, savedItems, resolvedCustomerEmail)
+                        res.onSuccess { resp ->
+                            val numDoc = (resp["NumeroDocumento"] as? String)
+                                ?: (resp["numeroDocumento"] as? String)
+                                ?: (resp["documento"] as? String)
+                                ?: String.format(java.util.Locale.getDefault(), "%08d", savedSale.id)
+                            repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                            android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
+                        }.onFailure { err ->
+                            android.util.Log.w("PosViewModel", "Imprenta Digital API en espera / sin conexión: ${err.message}")
+                            repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("PosViewModel", "Fallo de conexión en Imprenta Digital. Factura en espera.", e)
                         repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
                     }
-                } catch (e: Exception) {
-                    android.util.Log.e("PosViewModel", "Fallo de conexión en Imprenta Digital. Factura en espera.", e)
-                    repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
                 }
+            } catch (e: Exception) {
+                android.util.Log.e("PosViewModel", "Error guardando la venta", e)
+                onError?.invoke("No se pudo guardar la venta: " + e.message)
+            } finally {
+                saleInFlight.set(false)
             }
         }
         return true

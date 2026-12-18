@@ -1406,6 +1406,8 @@ fun CheckoutDialog(
     val todaySalesCount = viewModel.getTodaySalesCount()
     var showLicenseDialogInCheckout by remember { mutableStateOf(false) }
 
+    var isSavingSale by remember { mutableStateOf(false) }
+    var saleErrorMessage by remember { mutableStateOf<String?>(null) }
     val effectiveRate = if (bcvRate > 0.001) bcvRate else 1.0
 
     val taxableItems = cart.filter { !it.product.isTaxExempt }
@@ -2048,6 +2050,15 @@ fun CheckoutDialog(
                     }
                 }
 
+                saleErrorMessage?.let { errMsg ->
+                    Text(
+                        text = errMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                }
+
                 // Actions
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -2062,36 +2073,44 @@ fun CheckoutDialog(
                     }
                     Button(
                         onClick = {
-                            val creditDueTimestamp = if (paidCreditUsd > 0.001) {
-                                System.currentTimeMillis() + (creditDueDateDays.toLong() * 24L * 60L * 60L * 1000L)
-                            } else {
-                                0L
-                            }
-                            viewModel.processSale(
-                                customerName = customerName,
-                                customerDocument = customerDoc,
-                                paymentCashUsd = paidCashUsd,
-                                paymentMobileBs = paidMobileBs,
-                                paymentCardBs = paidCardBs,
-                                paymentCreditUsd = paidCreditUsd,
-                                paymentCasheaUsd = paidCasheaUsd,
-                                creditDueDate = creditDueTimestamp,
-                                creditNotes = creditNotesInput.trim(),
-                                discountUsd = effectiveDiscountUsd,
-                                customerEmail = customerEmail,
-                                onSuccess = { sale ->
-                                    val items = cart.map {
-                                        SaleItem(0, sale.id, it.product.id, it.product.name, it.quantity, it.effectivePrice, it.product.isTaxExempt)
-                                    }
-                                    onSaleComplete(sale, items)
+                            if (!isSavingSale) {
+                                isSavingSale = true
+                                saleErrorMessage = null
+                                val creditDueTimestamp = if (paidCreditUsd > 0.001) {
+                                    System.currentTimeMillis() + (creditDueDateDays.toLong() * 24L * 60L * 60L * 1000L)
+                                } else {
+                                    0L
                                 }
-                            )
+                                viewModel.processSale(
+                                    customerName = customerName,
+                                    customerDocument = customerDoc,
+                                    paymentCashUsd = paidCashUsd,
+                                    paymentMobileBs = paidMobileBs,
+                                    paymentCardBs = paidCardBs,
+                                    paymentCreditUsd = paidCreditUsd,
+                                    paymentCasheaUsd = paidCasheaUsd,
+                                    creditDueDate = creditDueTimestamp,
+                                    creditNotes = creditNotesInput.trim(),
+                                    discountUsd = effectiveDiscountUsd,
+                                    customerEmail = customerEmail,
+                                    onError = { msg ->
+                                        isSavingSale = false
+                                        saleErrorMessage = msg
+                                    },
+                                    onSuccess = { sale ->
+                                        val items = cart.map {
+                                            SaleItem(0, sale.id, it.product.id, it.product.name, it.quantity, it.effectivePrice, it.product.isTaxExempt)
+                                        }
+                                        onSaleComplete(sale, items)
+                                    }
+                                )
+                            }
                         },
-                        enabled = canProcessSale && (isPaidComplete || totalPaidUsd > 0.0),
+                        enabled = canProcessSale && (isPaidComplete || totalPaidUsd > 0.0) && !isSavingSale,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text("Confirmar Venta")
+                        Text(if (isSavingSale) "Guardando..." else "Confirmar Venta")
                     }
                 }
             }
