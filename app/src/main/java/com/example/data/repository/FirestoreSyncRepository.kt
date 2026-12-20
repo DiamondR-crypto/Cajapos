@@ -147,6 +147,7 @@ class FirestoreSyncRepository(
             _isSyncing.value = true
             try {
                 Log.i(TAG, "Starting Firestore real-time sync for user: $uid")
+                registerCurrentDevice()
                 bootstrapInitialSync(uid)
                 attachSnapshotListeners(uid)
             } catch (e: Exception) {
@@ -1870,28 +1871,7 @@ class FirestoreSyncRepository(
                     backupRef.update(fsBackup.toUpdateMap()).await()
                 }
 
-                val safeDeviceId = prefs.deviceUniqueId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
-                if (safeDeviceId.isNotBlank()) {
-                    try {
-                        val deviceRef = userRef.collection("devices").document(safeDeviceId)
-                        val devSnap = deviceRef.get().await()
-                        if (!devSnap.exists()) {
-                            val fsDev = FsDevice(userId = uid, deviceModel = deviceModel, googleEmail = email)
-                            deviceRef.set(fsDev.toCreateMap(uid)).await()
-                        } else {
-                            deviceRef.update(
-                                mapOf(
-                                    "deviceModel" to deviceModel,
-                                    "googleEmail" to email,
-                                    "lastActiveAt" to FieldValue.serverTimestamp(),
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).await()
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Device heartbeat update skipped: ${e.message}")
-                    }
-                }
+                registerCurrentDevice()
 
                 val summary = "${payload.productsCount} prod. • ${payload.salesCount} ventas • $deviceModel"
                 prefs.lastFirebaseEncryptedBackupTimestamp = payload.exportedAt
@@ -1915,6 +1895,79 @@ class FirestoreSyncRepository(
             } finally {
                 _isUploadingEncryptedBackup.value = false
             }
+        }
+    }
+
+    suspend fun registerCurrentDevice() {
+        val uid = currentUserId ?: return
+        val prefs = localRepository.prefs
+        val safeDeviceId = prefs.deviceUniqueId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
+        if (safeDeviceId.isBlank()) return
+        val deviceModel = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".take(120)
+        val email = (auth.currentUser?.email ?: prefs.googleAccount).take(200)
+        try {
+            val deviceRef = firestore.collection("users").document(uid).collection("devices").document(safeDeviceId)
+            val devSnap = deviceRef.get().await()
+            if (!devSnap.exists()) {
+                val fsDev = FsDevice(userId = uid, deviceModel = deviceModel, googleEmail = email)
+                deviceRef.set(fsDev.toCreateMap(uid)).await()
+            } else {
+                deviceRef.update(
+                    mapOf(
+                        "deviceModel" to deviceModel,
+                        "googleEmail" to email,
+                        "lastActiveAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Device heartbeat update skipped: ${e.message}")
+        }
+    }
+
+    suspend fun countActiveDevices(): Result<Int> {
+        val uid = currentUserId ?: return Result.failure(Exception("Sin sesión de Google activa."))
+        return try {
+            val cutoffMs = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+            val snap = firestore.collection("users").document(uid).collection("devices").get().await()
+            val count = snap.documents.count { doc ->
+                val ts = doc.getTimestamp("lastActiveAt")?.toDate()?.time ?: 0L
+                ts >= cutoffMs
+            }
+            Result.success(count)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
+        }
+    }
+
+    suspend fun enforceDeviceLimit(maxDevices: Int): Result<Boolean> {
+        // Si el equipo usa solo Supabase (sin sesión de Google/Firebase), no hay registro de dispositivos: falla abierto y no bloquea.
+        val uid = currentUserId ?: return Result.success(true)
+        if (maxDevices <= 0) return Result.success(true)
+        val safeDeviceId = localRepository.prefs.deviceUniqueId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
+        if (safeDeviceId.isBlank()) return Result.success(true)
+        return try {
+            val cutoffMs = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+            val snap = firestore.collection("users").document(uid).collection("devices").get().await()
+            val activeEntries = snap.documents.mapNotNull { doc ->
+                val ts = doc.getTimestamp("lastActiveAt")?.toDate()?.time ?: 0L
+                if (ts >= cutoffMs) doc.id to ts else null
+            }.toMutableList()
+            if (activeEntries.none { it.first == safeDeviceId }) {
+                activeEntries.add(safeDeviceId to System.currentTimeMillis())
+            }
+            val topIds = activeEntries
+                .sortedByDescending { it.second }
+                .take(maxDevices)
+                .map { it.first }
+            Result.success(safeDeviceId in topIds)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Device limit check skipped (fail-open): ${e.message}")
+            Result.success(true)
         }
     }
 

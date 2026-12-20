@@ -87,7 +87,9 @@ fun PosScreen(
     val isRequirePinToRemoveProduct by viewModel.isRequirePinToRemoveProduct.collectAsStateWithLifecycle()
     var showAdminPinDialog by remember { mutableStateOf(false) }
     var pendingRemovalAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val todaySalesCount = remember(sales) { viewModel.getTodaySalesCount() }
+    val deliveryNotes by viewModel.allDeliveryNotes.collectAsStateWithLifecycle()
+    val quotes by viewModel.allQuotes.collectAsStateWithLifecycle()
+    val todaySalesCount = remember(sales, deliveryNotes, quotes) { viewModel.getTodayMovementsCount() }
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -964,6 +966,9 @@ fun PosScreen(
                             completedDeliveryNote = Pair(createdNote, noteItems)
                         }
                         Toast.makeText(context, "Nota de entrega ${createdNote.noteNumber} emitida con éxito", Toast.LENGTH_SHORT).show()
+                    },
+                    onLimitReached = { msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     }
                 )
             }
@@ -989,9 +994,9 @@ fun PosScreen(
             text = {
                 Text(
                     if (!isLicensed) {
-                        "La versión sin licencia permite un máximo de 5 facturas al día (Has emitido $todaySalesCount facturas hoy).\n\nPara facturación ilimitada o límites ampliados, el administrador debe registrar una clave de licencia."
+                        "La versión sin licencia permite un máximo de 5 movimientos al día (Has registrado $todaySalesCount movimientos hoy).\n\nPara movimientos ilimitados o límites ampliados, el administrador debe registrar una clave de licencia."
                     } else {
-                        "Has alcanzado el límite diario de $customDailyInvoiceLimit facturas configurado para esta licencia. Puedes ampliar el límite en la gestión de licencia."
+                        "Has alcanzado el límite diario de $customDailyInvoiceLimit movimientos (facturas, notas y presupuestos) configurado para esta licencia. Puedes ampliar el límite en la gestión de licencia."
                     }
                 )
             },
@@ -1403,7 +1408,7 @@ fun CheckoutDialog(
     val customDailyInvoiceLimit by viewModel.customDailyInvoiceLimit.collectAsStateWithLifecycle()
     val canProcessSale = viewModel.canProcessMoreInvoicesToday()
     val maxAllowedInvoices = viewModel.getMaxDailyInvoicesAllowed()
-    val todaySalesCount = viewModel.getTodaySalesCount()
+    val todaySalesCount = viewModel.getTodayMovementsCount()
     var showLicenseDialogInCheckout by remember { mutableStateOf(false) }
 
     var isSavingSale by remember { mutableStateOf(false) }

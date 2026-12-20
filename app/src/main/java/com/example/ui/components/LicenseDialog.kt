@@ -66,8 +66,8 @@ fun LicenseDialog(
 
     val scope = rememberCoroutineScope()
 
-    val todaySalesCount = remember(viewModel.allSales) {
-        viewModel.getTodaySalesCount()
+    val todaySalesCount = remember(viewModel.allSales, viewModel.allDeliveryNotes, viewModel.allQuotes) {
+        viewModel.getTodayMovementsCount()
     }
 
     var keyInput by remember { mutableStateOf("") }
@@ -322,7 +322,7 @@ fun LicenseDialog(
                             content = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text("Facturas Emitidas Hoy:", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Movimientos de Hoy:", style = MaterialTheme.typography.bodyMedium)
                                 }
                             },
                             action = {
@@ -631,7 +631,7 @@ fun LicenseDialog(
                                     OutlinedTextField(
                                         value = invLimitText,
                                         onValueChange = { invLimitText = it.filter { ch -> ch.isDigit() } },
-                                        label = { Text("Límite de movimientos / facturas") },
+                                        label = { Text("Límite de movimientos diarios") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                                         shape = RoundedCornerShape(10.dp)
@@ -972,14 +972,14 @@ private fun FirebaseLicenseAdminCard(
                         )
                     }
 
-                    // Movimientos Mensuales (Facturas, Notas, Presupuestos)
+                    // Movimientos Diarios (Facturas, Notas, Presupuestos)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Movimientos Mensuales Ilimitados", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text("Movimientos Diarios Ilimitados", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                             Text("Facturas, notas de entrega, presupuestos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
@@ -991,7 +991,7 @@ private fun FirebaseLicenseAdminCard(
                         OutlinedTextField(
                             value = customInvoiceLimit,
                             onValueChange = onCustomInvoiceLimitChange,
-                            label = { Text("Máx. movimientos mensuales (Documentos)") },
+                            label = { Text("Máx. movimientos diarios (facturas, notas y presupuestos)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),

@@ -120,6 +120,31 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
+    val isDeviceLimitBlocked by viewModel.isDeviceLimitBlocked.collectAsStateWithLifecycle()
+    val maxDevices by viewModel.maxDevices.collectAsStateWithLifecycle()
+    if (isDeviceLimitBlocked) {
+        val dialogContext = LocalContext.current
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Límite de dispositivos alcanzado", fontWeight = FontWeight.Bold) },
+            text = { Text("Tu licencia permite hasta $maxDevices dispositivo(s). Este equipo no puede facturar. Libera un dispositivo desde el panel del administrador o amplía la licencia.") },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.checkDeviceLimit() }
+                ) {
+                    Text("Reintentar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.signOutGoogle(dialogContext) {} }
+                ) {
+                    Text("Cerrar sesión")
+                }
+            }
+        )
+    }
+
     val isWelcomeSetupCompleted by viewModel.isWelcomeSetupCompleted.collectAsStateWithLifecycle()
     if (!isWelcomeSetupCompleted) {
         WelcomeSetupScreen(viewModel)

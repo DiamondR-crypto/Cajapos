@@ -17,6 +17,8 @@ import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
+import android.widget.Toast
+import com.example.utils.ExportGate
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -1491,6 +1493,10 @@ object TicketUtils {
     }
 
     fun shareFile(context: Context, file: File, mimeType: String, packageName: String? = null) {
+        if (ExportGate.isTrialExpired(context)) {
+            Toast.makeText(context, ExportGate.MESSAGE, Toast.LENGTH_LONG).show()
+            return
+        }
         val uri = getUriForFile(context, file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
@@ -1524,6 +1530,10 @@ object TicketUtils {
         phone: String? = null,
         captionText: String = "Comprobante de venta"
     ) {
+        if (ExportGate.isTrialExpired(context)) {
+            Toast.makeText(context, ExportGate.MESSAGE, Toast.LENGTH_LONG).show()
+            return
+        }
         val uri = getUriForFile(context, file)
         val cleanPhone = phone?.replace(Regex("[^0-9]"), "") ?: ""
         val formattedPhone = when {

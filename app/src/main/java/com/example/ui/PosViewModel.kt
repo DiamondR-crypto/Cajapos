@@ -299,6 +299,7 @@ class PosViewModel(
                         }
                     }
                     _isGoogleAuthLoading.value = false
+                    checkDeviceLimit()
                     onResult(true, "¡Sesión iniciada con Google (${session.email})!")
                 }.onFailure { err ->
                     _isGoogleAuthLoading.value = false
@@ -478,6 +479,22 @@ class PosViewModel(
     private val _maxDevices = MutableStateFlow(prefs.maxDevices)
     val maxDevices: StateFlow<Int> = _maxDevices.asStateFlow()
 
+    private val _isDeviceLimitBlocked = MutableStateFlow(prefs.isDeviceLimitBlocked)
+    val isDeviceLimitBlocked: StateFlow<Boolean> = _isDeviceLimitBlocked.asStateFlow()
+
+    fun checkDeviceLimit() {
+        if (!prefs.isLicensed || isMasterAccount()) {
+            prefs.isDeviceLimitBlocked = false
+            _isDeviceLimitBlocked.value = false
+            return
+        }
+        viewModelScope.launch {
+            val permitido = firestoreSyncRepository.enforceDeviceLimit(_maxDevices.value).getOrDefault(true)
+            prefs.isDeviceLimitBlocked = !permitido
+            _isDeviceLimitBlocked.value = !permitido
+        }
+    }
+
     val isMasterAccount: StateFlow<Boolean> = combine(
         isFirebaseLicenseAdmin,
         _licenseKey,
@@ -567,6 +584,24 @@ class PosViewModel(
                     message = "El sistema está operando en modo limitado. Activa una licencia para acceso total.",
                     type = NotificationType.LICENSE_EXPIRY
                 ))
+                if (!isMasterAccount()) {
+                    val daysLeft = trialDaysLeft()
+                    if (isTrialExpired()) {
+                        list.add(SystemNotification(
+                            id = "trial_expired",
+                            title = "Prueba Finalizada",
+                            message = "La prueba de 15 días terminó. Registra tu licencia para seguir facturando y exportar.",
+                            type = NotificationType.LICENSE_EXPIRY
+                        ))
+                    } else if (daysLeft <= 3) {
+                        list.add(SystemNotification(
+                            id = "trial_expiring",
+                            title = "Prueba por Vencer",
+                            message = "Tu prueba gratis vence en $daysLeft días.",
+                            type = NotificationType.LICENSE_EXPIRY
+                        ))
+                    }
+                }
             }
         }
 
@@ -904,13 +939,43 @@ class PosViewModel(
         return allSales.value.count { it.timestamp >= startOfDay }
     }
 
+    fun getTodayMovementsCount(): Int {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val startOfDay = cal.timeInMillis
+        return allSales.value.count { it.timestamp >= startOfDay } +
+            allDeliveryNotes.value.count { it.timestamp >= startOfDay } +
+            allQuotes.value.count { it.timestamp >= startOfDay }
+    }
+
+    private fun movementLimitMessage(): String {
+        val maxAllowed = getMaxDailyInvoicesAllowed()
+        return if (!_isLicensed.value) {
+            "Límite diario alcanzado: La versión sin licencia permite un máximo de $maxAllowed facturas al día. El administrador debe registrar una clave de licencia para facturación ilimitada."
+        } else {
+            "Límite diario alcanzado: Has alcanzado el límite configurado de $maxAllowed facturas por día para esta licencia."
+        }
+    }
+
+    fun trialDaysLeft(): Int {
+        if (prefs.firstLaunchAt == 0L) return 15
+        val elapsed = System.currentTimeMillis() - prefs.firstLaunchAt
+        return (15 - elapsed / (24L * 60L * 60L * 1000L)).toInt().coerceAtLeast(0)
+    }
+
+    fun isTrialExpired(): Boolean = !prefs.isLicensed && !isMasterAccount() && trialDaysLeft() <= 0
+
+    fun exportProductsBlocked(): Boolean = isTrialExpired()
+
     fun canAddMoreProducts(): Boolean {
         val count = allProducts.value.size
         return count < getMaxProductsAllowed()
     }
 
     fun canProcessMoreInvoicesToday(): Boolean {
-        val todayCount = getTodaySalesCount()
+        val todayCount = getTodayMovementsCount()
         return todayCount < getMaxDailyInvoicesAllowed()
     }
 
@@ -1614,11 +1679,13 @@ class PosViewModel(
     }
 
     init {
+        if (prefs.firstLaunchAt == 0L) prefs.firstLaunchAt = System.currentTimeMillis()
         if (prefs.isCompanyRegistered && isPlaceholderCompany(prefs.storeName, prefs.storeRif)) {
             prefs.isCompanyRegistered = false
             _isCompanyRegistered.value = false
         }
         refreshCompanyAndLicenseStateFromPrefs()
+        checkDeviceLimit()
         checkAndForceDailyBcvRateUpdate()
 
         viewModelScope.launch {
@@ -1745,6 +1812,7 @@ class PosViewModel(
             while (true) {
                 try {
                     delay(15 * 60 * 1000L)
+                    checkDeviceLimit()
                     performPartialBackup()
                 } catch (e: Throwable) {
                     android.util.Log.d("PosViewModel", "Worker backup interval notice: ${e.message}")
@@ -2454,14 +2522,18 @@ class PosViewModel(
     ): Boolean {
         if (_cart.value.isEmpty()) return false
 
+        if (isTrialExpired()) {
+            onError?.invoke("El período de prueba de 15 días terminó. Registra una clave de licencia para seguir facturando.")
+            return false
+        }
+
+        if (_isDeviceLimitBlocked.value) {
+            onError?.invoke("Este equipo supera el máximo de dispositivos de la licencia. Libera uno desde el panel de licencias o amplía el plan.")
+            return false
+        }
+
         if (!canProcessMoreInvoicesToday()) {
-            val maxAllowed = getMaxDailyInvoicesAllowed()
-            val msg = if (!_isLicensed.value) {
-                "Límite diario alcanzado: La versión sin licencia permite un máximo de $maxAllowed facturas al día. El administrador debe registrar una clave de licencia para facturación ilimitada."
-            } else {
-                "Límite diario alcanzado: Has alcanzado el límite configurado de $maxAllowed facturas por día para esta licencia."
-            }
-            onError?.invoke(msg)
+            onError?.invoke(movementLimitMessage())
             return false
         }
 
@@ -2849,6 +2921,7 @@ class PosViewModel(
 
     // --- INVENTORY IMPORT & EXPORT (CSV & JSON) ---
     fun exportProductsToCsv(): String {
+        if (isTrialExpired()) return ""
         val list = allProducts.value
         val sb = StringBuilder()
         sb.append("Codigo,Nombre,Categoria,PrecioUSD,PrecioMayorUSD,Stock,CostoUSD,FacturaCompra,ExentoIVA,TieneComision,PorcentajeComision,MontoComisionUSD,EsReceta\n")
@@ -2878,6 +2951,7 @@ class PosViewModel(
     }
 
     fun exportProductsToJson(): String {
+        if (isTrialExpired()) return ""
         val list = allProducts.value
         val jsonArray = org.json.JSONArray()
         list.forEach { p ->
@@ -3291,10 +3365,23 @@ class PosViewModel(
         recipientName: String,
         reasonOrObservation: String,
         displayCurrency: String,
-        onSuccess: (DeliveryNote, List<DeliveryNoteItem>) -> Unit
+        onSuccess: (DeliveryNote, List<DeliveryNoteItem>) -> Unit,
+        onLimitReached: ((String) -> Unit)? = null
     ): Boolean {
         val currentCart = _deliveryNoteCart.value
         if (currentCart.isEmpty()) return false
+        if (isTrialExpired()) {
+            onLimitReached?.invoke("El período de prueba de 15 días terminó. Registra una clave de licencia para seguir facturando.")
+            return false
+        }
+        if (_isDeviceLimitBlocked.value) {
+            onLimitReached?.invoke("Este equipo supera el máximo de dispositivos de la licencia. Libera uno desde el panel de licencias o amplía el plan.")
+            return false
+        }
+        if (!canProcessMoreInvoicesToday()) {
+            onLimitReached?.invoke(movementLimitMessage())
+            return false
+        }
         val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
         val totalUsd = currentCart.sumOf { it.effectivePrice * it.quantity }
         val totalBs = totalUsd * rate
@@ -3346,9 +3433,22 @@ class PosViewModel(
         recipientName: String,
         reasonOrObservation: String,
         displayCurrency: String = "USD",
-        onSuccess: (DeliveryNote) -> Unit
+        onSuccess: (DeliveryNote) -> Unit,
+        onLimitReached: ((String) -> Unit)? = null
     ): Boolean {
         if (_cart.value.isEmpty()) return false
+        if (isTrialExpired()) {
+            onLimitReached?.invoke("El período de prueba de 15 días terminó. Registra una clave de licencia para seguir facturando.")
+            return false
+        }
+        if (_isDeviceLimitBlocked.value) {
+            onLimitReached?.invoke("Este equipo supera el máximo de dispositivos de la licencia. Libera uno desde el panel de licencias o amplía el plan.")
+            return false
+        }
+        if (!canProcessMoreInvoicesToday()) {
+            onLimitReached?.invoke(movementLimitMessage())
+            return false
+        }
         val currentCart = _cart.value
         val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
         val totalUsd = currentCart.sumOf { it.effectivePrice * it.quantity }
@@ -3483,10 +3583,23 @@ class PosViewModel(
         validityDays: Int = 7,
         discountUsd: Double = 0.0,
         notesOrConditions: String = "",
-        onSuccess: (Quote, List<QuoteItem>) -> Unit
+        onSuccess: (Quote, List<QuoteItem>) -> Unit,
+        onLimitReached: ((String) -> Unit)? = null
     ): Boolean {
         val currentCart = _quoteCart.value
         if (currentCart.isEmpty()) return false
+        if (isTrialExpired()) {
+            onLimitReached?.invoke("El período de prueba de 15 días terminó. Registra una clave de licencia para seguir facturando.")
+            return false
+        }
+        if (_isDeviceLimitBlocked.value) {
+            onLimitReached?.invoke("Este equipo supera el máximo de dispositivos de la licencia. Libera uno desde el panel de licencias o amplía el plan.")
+            return false
+        }
+        if (!canProcessMoreInvoicesToday()) {
+            onLimitReached?.invoke(movementLimitMessage())
+            return false
+        }
 
         val taxableItems = currentCart.filter { !it.product.isTaxExempt }
         val exemptItems = currentCart.filter { it.product.isTaxExempt }
@@ -4761,6 +4874,10 @@ class PosViewModel(
         customPassphrase: String? = null,
         onResult: (Boolean, String) -> Unit
     ) {
+        if (isTrialExpired()) {
+            onResult(false, "El período de prueba de 15 días terminó. Registra una clave de licencia para exportar.")
+            return
+        }
         viewModelScope.launch {
             val db = AppDatabase.getDatabase(context)
             val manager = SecureEncryptedBackupManager(context, db)

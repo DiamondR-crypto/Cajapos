@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.utils.ExportGate
 import com.example.utils.PdfExportManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +42,19 @@ fun PdfExportActionDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    if (ExportGate.isTrialExpired(context)) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Exportación bloqueada", fontWeight = FontWeight.Bold) },
+            text = { Text(ExportGate.MESSAGE) },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("Entendido")
+                }
+            }
+        )
+        return
+    }
     val scope = rememberCoroutineScope()
 
     var generatedFile by remember { mutableStateOf<File?>(null) }

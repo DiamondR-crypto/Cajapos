@@ -2,6 +2,7 @@ package com.example.utils
 
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import com.example.data.local.PosTerminalRecord
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -57,6 +58,10 @@ object PosTerminalExportUtils {
     }
 
     fun createExportFile(context: Context, content: String, format: String): File? {
+        if (ExportGate.isTrialExpired(context)) {
+            Toast.makeText(context, ExportGate.MESSAGE, Toast.LENGTH_LONG).show()
+            return null
+        }
         return try {
             val isCsv = format.equals("CSV", ignoreCase = true)
             val file = File(context.cacheDir, buildFileName(format))
@@ -71,6 +76,10 @@ object PosTerminalExportUtils {
     }
 
     fun writeExportToUri(context: Context, uri: Uri, content: String, format: String): Boolean {
+        if (ExportGate.isTrialExpired(context)) {
+            Toast.makeText(context, ExportGate.MESSAGE, Toast.LENGTH_LONG).show()
+            return false
+        }
         val isCsv = format.equals("CSV", ignoreCase = true)
         return try {
             context.contentResolver.openOutputStream(uri)?.use { out ->

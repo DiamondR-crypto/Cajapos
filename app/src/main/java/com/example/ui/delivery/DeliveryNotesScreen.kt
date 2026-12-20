@@ -773,6 +773,9 @@ fun DeliveryNotesScreen(
                             "Nota de entrega ${savedNote.noteNumber} emitida (inventario descontado)",
                             Toast.LENGTH_SHORT
                         ).show()
+                    },
+                    onLimitReached = { msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     }
                 )
             }

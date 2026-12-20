@@ -3018,7 +3018,7 @@ fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
 
                 TermSection(
                     title = "3. Límites de Planes y Licencias",
-                    body = "El uso y las capacidades operativas del sistema (inventario de artículos, número de movimientos mensuales que abarca facturas, notas de entrega y presupuestos, y cantidad máxima de dispositivos simultáneos permitidos) están estrictamente limitados según el nivel del plan o licencia elegido y contratado por el usuario."
+                    body = "El uso y las capacidades operativas del sistema (inventario de artículos, número de movimientos diarios que abarca facturas, notas de entrega y presupuestos, y cantidad máxima de dispositivos simultáneos permitidos) están estrictamente limitados según el nivel del plan o licencia elegido y contratado por el usuario."
                 )
 
                 TermSection(

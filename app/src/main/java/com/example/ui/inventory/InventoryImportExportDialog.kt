@@ -73,6 +73,14 @@ fun InventoryImportExportDialog(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri: Uri? ->
         if (uri != null) {
+            if (viewModel.exportProductsBlocked()) {
+                Toast.makeText(
+                    context,
+                    "El período de prueba de 15 días terminó. Registra una clave de licencia para exportar.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@rememberLauncherForActivityResult
+            }
             val saved = InventoryExportUtils.writeExportToUri(context, uri, exportData, "CSV")
             Toast.makeText(
                 context,
@@ -86,6 +94,14 @@ fun InventoryImportExportDialog(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
+            if (viewModel.exportProductsBlocked()) {
+                Toast.makeText(
+                    context,
+                    "El período de prueba de 15 días terminó. Registra una clave de licencia para exportar.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@rememberLauncherForActivityResult
+            }
             val saved = InventoryExportUtils.writeExportToUri(context, uri, exportData, "JSON")
             Toast.makeText(
                 context,

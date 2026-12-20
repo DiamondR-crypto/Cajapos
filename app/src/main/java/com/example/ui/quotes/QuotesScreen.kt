@@ -727,6 +727,9 @@ fun QuotesScreen(
                         customerDoc = ""
                         completedQuotePair = Pair(savedQuote, savedItems)
                         Toast.makeText(context, "Presupuesto ${savedQuote.quoteNumber} generado", Toast.LENGTH_SHORT).show()
+                    },
+                    onLimitReached = { msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     }
                 )
             }

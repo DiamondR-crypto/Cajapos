@@ -164,6 +164,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getLong("lastBcvAutoUpdateTimestamp", 0L)
         set(value) = prefs.edit().putLong("lastBcvAutoUpdateTimestamp", value).apply()
 
+    var firstLaunchAt: Long
+        get() = prefs.getLong("firstLaunchAt", 0L)
+        set(value) = prefs.edit().putLong("firstLaunchAt", value).apply()
+
     var lastSupabasePullTimestamp: Long
         get() = prefs.getLong("lastSupabasePullTimestamp", 0L)
         set(value) = prefs.edit().putLong("lastSupabasePullTimestamp", value).apply()
@@ -262,6 +266,10 @@ class PreferencesManager(context: Context) {
             return id
         }
         set(value) = prefs.edit().putString("deviceUniqueId", value).apply()
+
+    var isDeviceLimitBlocked: Boolean
+        get() = prefs.getBoolean("isDeviceLimitBlocked", false)
+        set(value) = prefs.edit().putBoolean("isDeviceLimitBlocked", value).apply()
 
     var lastPartialBackupTimestamp: Long
         get() = prefs.getLong("lastPartialBackupTimestamp", 0L)
