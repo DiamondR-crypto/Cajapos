@@ -21,6 +21,9 @@ import com.example.data.local.User
 import com.example.data.remote.RetrofitClient
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 
 class AppRepository(
     private val database: AppDatabase,
@@ -107,6 +110,20 @@ class AppRepository(
     suspend fun updateSaleWithholding(saleId: Int, voucherNumber: String, status: String) =
         database.saleDao().updateWithholding(saleId, voucherNumber, status)
     suspend fun getPendingFiscalSales(): List<Sale> = database.saleDao().getPendingFiscalSales()
+
+    private val fiscalNumberMutex = Mutex()
+
+    suspend fun assignFiscalNumber(saleId: Int): String = fiscalNumberMutex.withLock {
+        database.withTransaction {
+            val sale = database.saleDao().getSaleById(saleId) ?: return@withTransaction ""
+            if (sale.fiscalDocNumber.isNotBlank()) return@withTransaction sale.fiscalDocNumber
+            val intento = prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1
+            prefs.fiscalNextNumber = intento + 1
+            val numero = String.format(Locale.US, "%08d", intento)
+            database.saleDao().updateSale(sale.copy(fiscalDocNumber = numero, fiscalStatus = "PENDIENTE"))
+            numero
+        }
+    }
 
     suspend fun processSale(sale: Sale, items: List<SaleItem>) {
         processSaleAndGetId(sale, items)

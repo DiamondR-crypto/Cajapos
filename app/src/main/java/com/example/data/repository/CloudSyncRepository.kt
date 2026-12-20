@@ -1118,7 +1118,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 (backup.licenseKey.isNotBlank() ||
                     backup.isFullTimeLicense ||
                     backup.licenseStatus.contains("ACTIVE", ignoreCase = true) ||
-                    backup.licenseStatus.contains("Olivtech", ignoreCase = true))
+                    (BuildConfig.MASTER_USER.isNotBlank() && backup.licenseStatus.contains(BuildConfig.MASTER_USER, ignoreCase = true)))
 
             if (backupHasLicense && !backupExpired) {
                 if (!prefs.isLicensed || backup.licenseActivatedAt >= prefs.licenseActivatedAt) {

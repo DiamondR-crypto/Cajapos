@@ -12,9 +12,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+class ImprentaSinConexion(mensaje: String) : Exception(mensaje)
+class ImprentaRechazada(mensaje: String) : Exception(mensaje)
+class ImprentaSinConfirmar(mensaje: String) : Exception(mensaje)
+
+fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val nested = (resp["resultado"] as? Map<*, *>)?.get("numeroDocumento") as? String
+    val raw = nested
+        ?: (resp["NumeroDocumento"] as? String)
+        ?: (resp["numeroDocumento"] as? String)
+        ?: (resp["documento"] as? String)
+    return raw?.trim().orEmpty()
+}
 
 class ImprentaDigitalRepository(
     private val prefs: PreferencesManager
@@ -99,9 +117,10 @@ class ImprentaDigitalRepository(
             val fechaStr = dateFormat.format(now)
             val horaStr = timeFormat.format(now)
 
-            val numeroAsignado = prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1
-            prefs.fiscalNextNumber = numeroAsignado + 1
-            val numeroDoc = String.format(Locale.US, "%08d", numeroAsignado)
+            val numeroDoc = sale.fiscalDocNumber.trim()
+            if (numeroDoc.isBlank()) {
+                return@withContext Result.failure(ImprentaRechazada("La venta no tiene número fiscal asignado."))
+            }
 
             val finalEmail = customerEmail.trim().ifBlank {
                 sale.customerEmail.trim().ifBlank {
@@ -269,11 +288,73 @@ class ImprentaDigitalRepository(
                 Result.success(body)
             } else {
                 val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
-                Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital: $errorBody")
-                Result.failure(Exception(errorBody))
+                Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
+                if (response.code() in 400..499) {
+                    Result.failure(ImprentaRechazada(errorBody))
+                } else {
+                    Result.failure(ImprentaSinConfirmar(errorBody))
+                }
             }
+        } catch (e: UnknownHostException) {
+            Log.e(TAG, "Sin conexión con Imprenta Digital", e)
+            Result.failure(ImprentaSinConexion(e.message ?: "Sin conexión con la Imprenta Digital."))
+        } catch (e: ConnectException) {
+            Log.e(TAG, "No se pudo conectar a Imprenta Digital", e)
+            Result.failure(ImprentaSinConexion(e.message ?: "No se pudo conectar con la Imprenta Digital."))
+        } catch (e: SocketTimeoutException) {
+            Log.e(TAG, "Tiempo de espera agotado en Imprenta Digital", e)
+            Result.failure(ImprentaSinConfirmar(e.message ?: "Tiempo de espera agotado."))
+        } catch (e: IOException) {
+            Log.e(TAG, "Error de E/S en Imprenta Digital", e)
+            Result.failure(ImprentaSinConfirmar(e.message ?: "Error de comunicación con la Imprenta Digital."))
         } catch (e: Exception) {
             Log.e(TAG, "Excepción emitiendo factura fiscal en Imprenta Digital", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun consultarEstadoDocumento(numeroDocumento: String): Result<String> = withContext(Dispatchers.IO) {
+        if (!prefs.isImprentaDigitalEnabled) {
+            return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+        val cleanNumber = numeroDocumento.trim()
+        if (cleanNumber.isBlank()) {
+            return@withContext Result.failure(ImprentaRechazada("La venta no tiene número fiscal asignado."))
+        }
+        var token = prefs.imprentaDigitalToken.trim()
+        if (token.isBlank()) {
+            val authResult = authenticate()
+            if (authResult.isFailure) {
+                return@withContext Result.failure(authResult.exceptionOrNull() ?: Exception("No se pudo autenticar en Imprenta Digital API"))
+            }
+            token = prefs.imprentaDigitalToken.trim()
+        }
+        try {
+            val service = getService()
+            val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+            val body = mapOf<String, Any>(
+                "serie" to "",
+                "tipoDocumento" to "01",
+                "numeroDocumento" to cleanNumber
+            )
+            val response = service.consultarEstado(authHeader, body)
+            when {
+                response.isSuccessful -> {
+                    val resultado = response.body()?.get("resultado")
+                    if (resultado is Map<*, *>) {
+                        Result.success("EXISTE")
+                    } else {
+                        Result.success("NO_EXISTE")
+                    }
+                }
+                response.code() == 400 || response.code() == 404 -> Result.success("NO_EXISTE")
+                else -> {
+                    val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
+                    Result.failure(Exception(errorBody))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error consultando estado del documento fiscal $cleanNumber", e)
             Result.failure(e)
         }
     }

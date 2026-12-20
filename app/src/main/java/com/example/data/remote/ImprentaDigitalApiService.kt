@@ -35,7 +35,7 @@ interface ImprentaDigitalApiService {
     @POST("EstadoDocumento")
     suspend fun consultarEstado(
         @Header("Authorization") authHeader: String,
-        @Body payload: Map<String, Any>
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
     ): Response<Map<String, Any>>
 
     @POST("Anular")

@@ -489,6 +489,7 @@ fun LicenseDialog(
                 }
 
                 if (!isLicensed) {
+                    var isActivating by remember { mutableStateOf(false) }
                     Button(
                         onClick = {
                             val cleanKey = keyInput.trim()
@@ -498,7 +499,7 @@ fun LicenseDialog(
                             }
                             val isMaster = viewModel.isMasterKey(cleanKey)
                             val adminName = currentUser?.username ?: "admin"
-                            
+                            isActivating = true
                             viewModel.activateLicense(
                                 key = cleanKey,
                                 adminUser = adminName,
@@ -507,21 +508,21 @@ fun LicenseDialog(
                                 unlimitedInvoices = isMaster || (isMasterAccount && unlimitedInvoices),
                                 invoiceLimit = if (isMaster) 999999 else if (isMasterAccount) (invLimitText.toIntOrNull() ?: 30) else customDailyInvoiceLimit,
                                 onResultMsg = { msg ->
+                                    isActivating = false
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    if (msg.contains("⚠️")) {
-                                        errorMessage = msg
-                                    } else {
-                                        errorMessage = ""
+                                    if (msg.isNotBlank()) {
+                                        errorMessage = if (msg.contains("activada", ignoreCase = true)) "" else msg
                                     }
                                 }
                             )
                         },
+                        enabled = !isActivating,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Filled.CheckCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Activar Licencia")
+                        Text(if (isActivating) "Verificando..." else "Activar Licencia")
                     }
                 } else {
                     // License is Active: Option to re-enter or update key

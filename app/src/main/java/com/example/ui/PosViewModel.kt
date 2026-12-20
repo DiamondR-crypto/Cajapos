@@ -28,6 +28,10 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.GeminiRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
+import com.example.data.repository.ImprentaRechazada
+import com.example.data.repository.ImprentaSinConexion
+import com.example.data.repository.ImprentaSinConfirmar
+import com.example.data.repository.leerNumeroDeRespuesta
 import com.example.ui.assistant.*
 import com.example.utils.GeminiLiveCallbacks
 import com.example.utils.GeminiLiveManager
@@ -1589,7 +1593,7 @@ class PosViewModel(
         val targetUser = _currentUser.value?.username?.ifBlank { null }
             ?: _cloudUsername.value.ifBlank { null }
             ?: prefs.cloudUsername.ifBlank { null }
-            ?: "Olivtech"
+            ?: BuildConfig.MASTER_USER.ifBlank { "" }
 
         viewModelScope.launch {
             val res = cloudSyncRepository.changeSupabasePassword(targetUser, cleanCurrent, cleanNew)
@@ -1712,10 +1716,13 @@ class PosViewModel(
                         .maxOrNull() ?: 0
                     prefs.fiscalNextNumber = maxExisting + 1
                 }
+                if (prefs.isImprentaDigitalEnabled) {
+                    syncPendingFiscalInvoices(null, null)
+                }
 
                 val legacy = repository.getUserByUsername("Olivtech")
                 if (legacy != null && legacy.pin == "Sr4K1L!") {
-                    val nuevoPin = "240296"
+                    val nuevoPin = (java.security.SecureRandom().nextInt(900000) + 100000).toString()
                     repository.updateUser(legacy.copy(pin = nuevoPin))
                     cloudSyncRepository.pushUser(legacy.copy(pin = nuevoPin))
                     firestoreSyncRepository.syncPosUser(legacy.copy(pin = nuevoPin))
@@ -2587,35 +2594,36 @@ class PosViewModel(
                 firestoreSyncRepository.recordSaleAtomically(savedSale, savedItems, preSaleCatalog)
 
                 if (prefs.isImprentaDigitalEnabled) {
+                    val numero = repository.assignFiscalNumber(saleId)
+                    val saleToEmit = savedSale.copy(fiscalDocNumber = numero)
                     try {
                         val res = imprentaDigitalRepository.emitirFacturaFiscal(
-                            savedSale,
+                            saleToEmit,
                             savedItems,
                             resolvedCustomerEmail,
                             matchedCustomer?.phone.orEmpty()
                         )
                         res.onSuccess { resp ->
-                            val numDoc = ((resp["NumeroDocumento"] as? String)
-                                ?: (resp["numeroDocumento"] as? String)
-                                ?: (resp["documento"] as? String))
-                                ?.trim()
-                                .orEmpty()
-                            if (numDoc.isNotBlank()) {
-                                numDoc.toIntOrNull()?.let { if (it + 1 > prefs.fiscalNextNumber) prefs.fiscalNextNumber = it + 1 }
-                                repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
-                                android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
-                            } else {
-                                repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
-                                android.util.Log.w("PosViewModel", "Imprenta Digital API respondió sin NumeroDocumento. Factura queda PENDIENTE.")
-                            }
+                            val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
+                            repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                            android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
                         }.onFailure { err ->
-                            android.util.Log.w("PosViewModel", "Imprenta Digital API en espera / sin conexión: ${err.message}")
-                            repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
+                            val estado = when (err) {
+                                is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
+                                else -> "FALLIDA"
+                            }
+                            android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
+                            repository.updateSale(savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero))
                         }
                     } catch (e: Exception) {
-                        android.util.Log.e("PosViewModel", "Fallo de conexión en Imprenta Digital. Factura en espera.", e)
-                        repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
+                        val estado = when (e) {
+                            is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
+                            else -> "FALLIDA"
+                        }
+                        android.util.Log.e("PosViewModel", "Fallo en Imprenta Digital ($estado).", e)
+                        repository.updateSale(savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero))
                     }
+                    syncPendingFiscalInvoices(null, null)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("PosViewModel", "Error guardando la venta", e)
@@ -2630,6 +2638,40 @@ class PosViewModel(
     private val _isSyncingFiscalInvoices = MutableStateFlow(false)
     val isSyncingFiscalInvoices: StateFlow<Boolean> = _isSyncingFiscalInvoices.asStateFlow()
 
+    fun confirmarFiscal(saleId: Int, context: android.content.Context? = null) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId) ?: return@launch
+            if (sale.fiscalDocNumber.isBlank()) {
+                context?.let {
+                    android.widget.Toast.makeText(it, "La venta no tiene número fiscal asignado.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            val res = imprentaDigitalRepository.consultarEstadoDocumento(sale.fiscalDocNumber)
+            res.onSuccess { estado ->
+                when (estado) {
+                    "EXISTE" -> {
+                        repository.updateSale(sale.copy(fiscalStatus = "EMITIDA"))
+                        context?.let {
+                            android.widget.Toast.makeText(it, "Factura confirmada como EMITIDA (${sale.fiscalDocNumber}).", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    "NO_EXISTE" -> {
+                        repository.updateSale(sale.copy(fiscalStatus = "PENDIENTE"))
+                        context?.let {
+                            android.widget.Toast.makeText(it, "La factura no existe en la imprenta. Quedó PENDIENTE para reintento.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }.onFailure {
+                val msg = "No se pudo consultar el estado. Revísalo en el portal de la imprenta."
+                context?.let {
+                    android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     fun syncPendingFiscalInvoices(context: android.content.Context? = null, onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null) {
         if (!prefs.isImprentaDigitalEnabled) {
             val msg = "La Imprenta Digital API no está habilitada en Ajustes."
@@ -2637,52 +2679,49 @@ class PosViewModel(
             onComplete?.invoke(0, 0, msg)
             return
         }
+        if (!_isSyncingFiscalInvoices.compareAndSet(false, true)) {
+            return
+        }
         viewModelScope.launch {
-            _isSyncingFiscalInvoices.value = true
             var sent = 0
             var failed = 0
             try {
-                val pending = repository.getPendingFiscalSales()
+                val pending = repository.getPendingFiscalSales().take(5)
                 if (pending.isEmpty()) {
                     val msg = "No hay facturas fiscales en espera."
                     context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() }
                     onComplete?.invoke(0, 0, msg)
-                    _isSyncingFiscalInvoices.value = false
                     return@launch
                 }
                 for (sale in pending) {
+                    val numero = sale.fiscalDocNumber.ifBlank { repository.assignFiscalNumber(sale.id) }
+                    val saleToEmit = sale.copy(fiscalDocNumber = numero)
                     val items = repository.getItemsForSaleDirect(sale.id)
                     val emailToUse = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
                     val matchedCust = allCustomers.value.find { it.documentId.equals(sale.customerDocument, ignoreCase = true) }
                     val res = imprentaDigitalRepository.emitirFacturaFiscal(
-                        sale,
+                        saleToEmit,
                         items,
                         emailToUse,
                         matchedCust?.phone.orEmpty()
                     )
-                    if (res.isSuccess) {
-                        val resp = res.getOrNull()
-                        val numDoc = ((resp?.get("NumeroDocumento") as? String)
-                            ?: (resp?.get("numeroDocumento") as? String)
-                            ?: (resp?.get("documento") as? String))
-                            ?.trim()
-                            .orEmpty()
-                        if (numDoc.isNotBlank()) {
-                            numDoc.toIntOrNull()?.let { if (it + 1 > prefs.fiscalNextNumber) prefs.fiscalNextNumber = it + 1 }
-                            repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
-                            sent++
-                        } else {
-                            repository.updateSale(sale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
-                            failed++
+                    res.onSuccess { resp ->
+                        val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
+                        repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                        sent++
+                    }.onFailure { err ->
+                        val estado = when (err) {
+                            is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
+                            else -> "FALLIDA"
                         }
-                    } else {
+                        repository.updateSale(sale.copy(fiscalStatus = estado, fiscalDocNumber = numero))
                         failed++
                     }
                 }
                 val msg = if (failed == 0) {
                     "¡$sent factura(s) enviadas con éxito a la Imprenta Digital!"
                 } else {
-                    "$sent enviadas, $failed aún en espera por falta de conexión."
+                    "$sent enviadas, $failed pendientes o sin confirmar."
                 }
                 context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
                 onComplete?.invoke(sent, failed, msg)

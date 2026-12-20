@@ -2,6 +2,7 @@ package com.example.utils
 
 import android.content.Context
 import android.net.Uri
+import com.example.BuildConfig
 import com.example.data.local.*
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -561,7 +562,7 @@ class SecureEncryptedBackupManager(
                     (backupPackage.licenseKey.isNotBlank() ||
                         backupPackage.isFullTimeLicense ||
                         backupPackage.licenseStatus.contains("ACTIVE", ignoreCase = true) ||
-                        backupPackage.licenseStatus.contains("Olivtech", ignoreCase = true))
+                        (BuildConfig.MASTER_USER.isNotBlank() && backupPackage.licenseStatus.contains(BuildConfig.MASTER_USER, ignoreCase = true)))
 
                 if (backupHasLicense && !backupExpired) {
                     val shouldApplyLicense = !prefs.isLicensed ||

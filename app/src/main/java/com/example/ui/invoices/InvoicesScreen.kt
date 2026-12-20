@@ -62,7 +62,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     val creditSales by viewModel.allCreditSales.collectAsStateWithLifecycle()
     val purchaseInvoices by viewModel.allPurchaseInvoices.collectAsStateWithLifecycle()
     val isImprentaEnabled = viewModel.prefs.isImprentaDigitalEnabled
-    val pendingFiscalCount = remember(sales) { sales.count { it.fiscalStatus == "PENDIENTE" } }
+    val pendingFiscalCount = remember(sales) { sales.count { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" } }
     val isSyncingFiscalInvoices by viewModel.isSyncingFiscalInvoices.collectAsStateWithLifecycle()
 
     var dateFilter by remember { mutableStateOf(DateFilterUtils.allTime()) }
@@ -459,6 +459,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                             shape = RoundedCornerShape(4.dp),
                                                             color = when (sale.fiscalStatus) {
                                                                 "EMITIDA" -> Color(0xFF059669).copy(alpha = 0.15f)
+                                                                "FALLIDA" -> Color(0xFFDC2626).copy(alpha = 0.15f)
                                                                 "PENDIENTE" -> Color(0xFFF59E0B).copy(alpha = 0.18f)
                                                                 else -> MaterialTheme.colorScheme.surfaceVariant
                                                             }
@@ -468,17 +469,31 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                                 verticalAlignment = Alignment.CenterVertically,
                                                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                             ) {
+                                                                val fiscalTint = when (sale.fiscalStatus) {
+                                                                    "EMITIDA" -> Color(0xFF047857)
+                                                                    "FALLIDA" -> Color(0xFFB91C1C)
+                                                                    else -> Color(0xFFB45309)
+                                                                }
+                                                                val fiscalLabel = when (sale.fiscalStatus) {
+                                                                    "EMITIDA" -> "Fiscal OK"
+                                                                    "FALLIDA" -> "Sin confirmar"
+                                                                    else -> "En espera"
+                                                                }
                                                                 Icon(
-                                                                    if (sale.fiscalStatus == "EMITIDA") Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                                                                    when (sale.fiscalStatus) {
+                                                                        "EMITIDA" -> Icons.Filled.CheckCircle
+                                                                        "FALLIDA" -> Icons.Filled.ErrorOutline
+                                                                        else -> Icons.Filled.CloudOff
+                                                                    },
                                                                     contentDescription = null,
-                                                                    tint = if (sale.fiscalStatus == "EMITIDA") Color(0xFF047857) else Color(0xFFB45309),
+                                                                    tint = fiscalTint,
                                                                     modifier = Modifier.size(10.dp)
                                                                 )
                                                                 Text(
-                                                                    text = if (sale.fiscalStatus == "EMITIDA") "Fiscal OK" else "En Espera",
+                                                                    text = fiscalLabel,
                                                                     fontSize = 9.5.sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = if (sale.fiscalStatus == "EMITIDA") Color(0xFF047857) else Color(0xFFB45309)
+                                                                    color = fiscalTint
                                                                 )
                                                             }
                                                         }
@@ -539,6 +554,32 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFF047857)
                                             )
+                                        }
+                                        if (isImprentaEnabled && (sale.fiscalStatus == "PENDIENTE" || sale.fiscalStatus == "FALLIDA")) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (sale.fiscalStatus == "PENDIENTE") {
+                                                    TextButton(
+                                                        onClick = { viewModel.syncPendingFiscalInvoices(context) },
+                                                        enabled = !isSyncingFiscalInvoices,
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                        modifier = Modifier.testTag("retry_fiscal_button_${sale.id}")
+                                                    ) {
+                                                        Text("Reintentar", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                }
+                                                if (sale.fiscalStatus == "FALLIDA") {
+                                                    TextButton(
+                                                        onClick = { viewModel.confirmarFiscal(sale.id, context) },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                        modifier = Modifier.testTag("confirm_fiscal_button_${sale.id}")
+                                                    ) {
+                                                        Text("Consultar estado", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB91C1C))
+                                                    }
+                                                }
+                                            }
                                         }
 
                                         FlowRow(

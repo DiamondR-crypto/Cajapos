@@ -14,6 +14,10 @@ import com.example.data.local.Supplier
 import com.example.data.repository.AppRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.ImprentaDigitalRepository
+import com.example.data.repository.ImprentaRechazada
+import com.example.data.repository.ImprentaSinConexion
+import com.example.data.repository.ImprentaSinConfirmar
+import com.example.data.repository.leerNumeroDeRespuesta
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -145,11 +149,24 @@ class SevenFixesVerificationTest {
             capturedBody.set(req)
             val count = callCount.incrementAndGet()
             val (code, respJson) = when (count) {
-                1 -> 200 to """{"NumeroDocumento":"00000001"}"""
+                1 -> 200 to """{"resultado":{"numeroDocumento":"54","numeroControl":"00-00000052"},"codigo":"200"}"""
                 2 -> 200 to """{"NumeroDocumento":"00000002"}"""
                 3 -> 500 to """{"error":"Imprenta caída"}"""
-                4 -> 200 to """{}"""
-                else -> 200 to """{"NumeroDocumento":"00000005"}"""
+                4 -> 400 to """{"error":"Documento inválido"}"""
+                else -> 200 to """{"resultado":{"numeroDocumento":"00000005"}}"""
+            }
+            val bytes = respJson.toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(code, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        val estadoCount = AtomicInteger(0)
+        server.createContext("/EstadoDocumento") { exchange ->
+            val n = estadoCount.incrementAndGet()
+            val (code, respJson) = when (n) {
+                1 -> 200 to """{"resultado":{"numeroDocumento":"00000003","estado":"EMITIDO"}}"""
+                2 -> 404 to """{"error":"No encontrado"}"""
+                else -> 200 to """{"codigo":"200"}"""
             }
             val bytes = respJson.toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -163,7 +180,7 @@ class SevenFixesVerificationTest {
             prefs.fiscalNextNumber = 1
 
             val repo = ImprentaDigitalRepository(prefs)
-            val sale = Sale(
+            val baseSale = Sale(
                 id = 99, // Must NOT be used for NumeroDocumento!
                 customerName = "Empresa Demo",
                 customerDocument = "j-12345678-9",
@@ -185,12 +202,30 @@ class SevenFixesVerificationTest {
                 SaleItem(saleId = 99, productId = 2, productName = "Exento", quantity = 1.0, priceUsd = 5.00, isTaxExempt = true)
             )
 
-            // 1st emission (empty phone, with IGTF)
-            val r1 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com", customerPhone = "")
+            // Blank fiscalDocNumber must fail with ImprentaRechazada without touching fiscalNextNumber
+            val rBlank = repo.emitirFacturaFiscal(baseSale, items, customerEmail = "test@demo.com")
+            assertTrue(rBlank.exceptionOrNull() is ImprentaRechazada)
+            assertEquals(1, prefs.fiscalNextNumber)
+
+            // Assign sequential numbers to two real sales in DB
+            val id1 = repository.insertSale(baseSale.copy(id = 0, timestamp = 1700000010000L)).toInt()
+            val id2 = repository.insertSale(baseSale.copy(id = 0, timestamp = 1700000020000L)).toInt()
+            val numAssigned1 = repository.assignFiscalNumber(id1)
+            val numAssigned2 = repository.assignFiscalNumber(id2)
+            assertEquals("00000001", numAssigned1)
+            assertEquals("00000002", numAssigned2)
+            // Calling assignFiscalNumber again reuses the same number
+            assertEquals("00000001", repository.assignFiscalNumber(id1))
+            assertEquals(3, prefs.fiscalNextNumber)
+
+            val sale1 = baseSale.copy(id = id1, fiscalDocNumber = numAssigned1)
+            val sale2 = baseSale.copy(id = id2, fiscalDocNumber = numAssigned2)
+
+            // 1st emission (empty phone, nested resultado.numeroDocumento = "54", with IGTF)
+            val r1 = repo.emitirFacturaFiscal(sale1, items, customerEmail = "test@demo.com", customerPhone = "")
             assertTrue("r1 failed: ${r1.exceptionOrNull()}", r1.isSuccess)
-            val num1 = r1.getOrNull()?.get("NumeroDocumento") as String
-            assertEquals("00000001", num1)
-            assertEquals(2, prefs.fiscalNextNumber)
+            assertEquals("54", leerNumeroDeRespuesta(r1.getOrNull()))
+            assertEquals(3, prefs.fiscalNextNumber)
 
             val doc1 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
             val header1 = doc1.getJSONObject("Encabezado")
@@ -231,30 +266,26 @@ class SevenFixesVerificationTest {
             }
             assertTrue(foundIgtf)
 
-            // 2nd emission (with phone)
-            val r2 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com", customerPhone = "04141234567")
+            // 2nd emission (with phone, legacy top-level NumeroDocumento fallback)
+            val r2 = repo.emitirFacturaFiscal(sale2, items, customerEmail = "test@demo.com", customerPhone = "04141234567")
             assertTrue(r2.isSuccess)
-            val num2 = r2.getOrNull()?.get("NumeroDocumento") as String
-            assertEquals("00000002", num2)
-            assertEquals(3, prefs.fiscalNextNumber)
+            assertEquals("00000002", leerNumeroDeRespuesta(r2.getOrNull()))
 
             val doc2 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
             assertEquals("00000002", doc2.getJSONObject("Encabezado").getJSONObject("IdentificacionDocumento").getString("NumeroDocumento"))
             assertEquals("04141234567", doc2.getJSONObject("Encabezado").getJSONObject("Comprador").getJSONArray("Telefono").getString(0))
 
-            // 3rd emission (server down) -> failure, correlativo was reserved so fiscalNextNumber advances to 4
-            val r3 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com")
-            assertTrue(r3.isFailure)
-            assertEquals(4, prefs.fiscalNextNumber)
+            // 3rd emission (HTTP 500) -> ImprentaSinConfirmar
+            val r3 = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000003"), items, customerEmail = "test@demo.com")
+            assertTrue(r3.exceptionOrNull() is ImprentaSinConfirmar)
 
-            // 4th emission (HTTP 200 without NumeroDocumento) -> correlativo advances to 5 so next send won't reuse 4
-            val r4 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com")
-            assertTrue(r4.isSuccess)
-            assertTrue((r4.getOrNull()?.get("NumeroDocumento") as? String).isNullOrBlank())
-            assertEquals(5, prefs.fiscalNextNumber)
+            // 4th emission (HTTP 400) -> ImprentaRechazada
+            val r4 = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000004"), items, customerEmail = "test@demo.com")
+            assertTrue(r4.exceptionOrNull() is ImprentaRechazada)
 
-            // 5th emission (sale with discount and IGTF) -> uses 00000005, items match MontoTotalConIVA, payments match TotalAPagar
-            val discountedSale = sale.copy(
+            // 5th emission (sale with discount and IGTF) -> items match MontoTotalConIVA, payments match TotalAPagar
+            val discountedSale = baseSale.copy(
+                fiscalDocNumber = "00000005",
                 baseTaxableUsd = 16.0,
                 baseExemptUsd = 4.0,
                 ivaUsd = 2.56,
@@ -267,8 +298,7 @@ class SevenFixesVerificationTest {
             )
             val r5 = repo.emitirFacturaFiscal(discountedSale, items, customerEmail = "test@demo.com")
             assertTrue(r5.isSuccess)
-            assertEquals("00000005", r5.getOrNull()?.get("NumeroDocumento") as String)
-            assertEquals(6, prefs.fiscalNextNumber)
+            assertEquals("00000005", leerNumeroDeRespuesta(r5.getOrNull()))
 
             val doc5 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
             val header5 = doc5.getJSONObject("Encabezado")
@@ -290,6 +320,20 @@ class SevenFixesVerificationTest {
             assertEquals(22.56, montoTotalConIva5, 0.01)
             assertEquals(22.56, totalAPagar5, 0.01)
             assertEquals(totalAPagar5, sumFormasPago5, 0.01)
+
+            // Check consultarEstadoDocumento: 200+resultado -> EXISTE, 404 -> NO_EXISTE, 200 sin resultado -> NO_EXISTE
+            assertEquals("EXISTE", repo.consultarEstadoDocumento("00000003").getOrNull())
+            assertEquals("NO_EXISTE", repo.consultarEstadoDocumento("00000003").getOrNull())
+            assertEquals("NO_EXISTE", repo.consultarEstadoDocumento("00000003").getOrNull())
+
+            // Offline (connection refused) -> ImprentaSinConexion
+            prefs.imprentaDigitalBaseUrl = "http://127.0.0.1:1"
+            val rOffline = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000006"), items, customerEmail = "test@demo.com")
+            assertTrue("Expected ImprentaSinConexion, got ${rOffline.exceptionOrNull()}", rOffline.exceptionOrNull() is ImprentaSinConexion)
+
+            // Verify getPendingFiscalSales returns PENDIENTE ordered by timestamp ASC
+            val pending = repository.getPendingFiscalSales()
+            assertEquals(listOf("00000001", "00000002"), pending.map { it.fiscalDocNumber })
         } finally {
             server.stop(0)
         }
