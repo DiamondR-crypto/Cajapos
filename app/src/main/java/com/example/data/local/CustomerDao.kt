@@ -15,5 +15,11 @@ interface CustomerDao {
     suspend fun getCustomerByDocument(documentId: String): Customer?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertCustomer(customer: Customer)
+    suspend fun insertCustomer(customer: Customer): Long
+
+    @Query("SELECT * FROM customers WHERE upper(trim(documentId)) = upper(trim(:documentId)) OR (trim(:documentId) = '' AND trim(documentId) = '' AND lower(trim(name)) = lower(trim(:name))) LIMIT 1")
+    suspend fun findExisting(documentId: String, name: String): Customer?
+
+    @Query("DELETE FROM customers WHERE id NOT IN (SELECT MIN(id) FROM customers GROUP BY CASE WHEN trim(documentId) = '' THEN 'N:' || lower(trim(name)) ELSE 'D:' || upper(trim(documentId)) END)")
+    suspend fun dedupeCustomers(): Int
 }

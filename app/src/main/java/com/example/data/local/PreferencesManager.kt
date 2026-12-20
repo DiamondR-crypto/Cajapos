@@ -54,6 +54,32 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("backupMode", "") ?: ""
         set(value) = prefs.edit().putString("backupMode", value).apply()
 
+    var backupModeByAccount: String
+        get() = prefs.getString("backupModeByAccount", "") ?: ""
+        set(value) = prefs.edit().putString("backupModeByAccount", value).apply()
+
+    fun backupModeFor(email: String): String {
+        if (email.isBlank()) return ""
+        val pairs = backupModeByAccount.split(";")
+        for (pair in pairs) {
+            val parts = pair.split("=")
+            if (parts.size == 2 && parts[0].trim().equals(email.trim(), ignoreCase = true)) {
+                return parts[1].trim()
+            }
+        }
+        return ""
+    }
+
+    fun setBackupModeFor(email: String, mode: String) {
+        if (email.isBlank()) return
+        val cleanEmail = email.trim()
+        val cleanMode = mode.trim()
+        val pairs = backupModeByAccount.split(";").toMutableList()
+        val filtered = pairs.filter { it.isNotBlank() && !it.startsWith("$cleanEmail=", ignoreCase = true) }.toMutableList()
+        filtered.add("$cleanEmail=$cleanMode")
+        backupModeByAccount = filtered.joinToString(";")
+    }
+
     var googleAccount: String
         get() = prefs.getString("googleAccount", "") ?: ""
         set(value) = prefs.edit().putString("googleAccount", value).apply()

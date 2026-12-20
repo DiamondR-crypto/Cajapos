@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+data class GoogleSession(val email: String, val idToken: String)
+
 class GoogleSignInHelper(private val context: Context) {
     private val TAG = "GoogleSignInHelper"
     private val credentialManager = CredentialManager.create(context)
@@ -28,7 +30,7 @@ class GoogleSignInHelper(private val context: Context) {
             ""
         }
 
-    suspend fun signInWithGoogle(): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun signInWithGoogle(): Result<GoogleSession> = withContext(Dispatchers.IO) {
         try {
             val signInOption = GetSignInWithGoogleOption.Builder(webClientId)
                 .build()
@@ -52,7 +54,7 @@ class GoogleSignInHelper(private val context: Context) {
                 val user = authResult.user
                 if (user != null && !user.email.isNullOrBlank()) {
                     Log.i(TAG, "Google Sign-In successful for: ${user.email}")
-                    Result.success(user.email!!)
+                    Result.success(GoogleSession(user.email!!, idToken))
                 } else {
                     Result.failure(Exception("No se pudo obtener el correo de la cuenta de Google."))
                 }
@@ -65,7 +67,7 @@ class GoogleSignInHelper(private val context: Context) {
         }
     }
 
-    suspend fun attemptAutoSignIn(): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun attemptAutoSignIn(): Result<GoogleSession> = withContext(Dispatchers.IO) {
         try {
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
@@ -89,7 +91,7 @@ class GoogleSignInHelper(private val context: Context) {
                 val authResult = FirebaseAuth.getInstance().signInWithCredential(firebaseCred).await()
                 val user = authResult.user
                 if (user != null && !user.email.isNullOrBlank()) {
-                    return@withContext Result.success(user.email!!)
+                    return@withContext Result.success(GoogleSession(user.email!!, idToken))
                 }
             }
             Result.failure(Exception("No se encontró cuenta autorizada para auto-inicio."))

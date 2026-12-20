@@ -8,6 +8,10 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -107,7 +111,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         return reachable
     }
 
-    private fun isCloudSyncEnabled(): Boolean = localRepository.prefs.isCloudConnected && isConfigured()
+    private fun isCloudSyncEnabled(): Boolean = localRepository.prefs.isCloudConnected && isConfigured() && supabaseUserId() != null
 
     fun stopSync() {
         pollerJob?.cancel()
@@ -155,6 +159,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 ) {
                     install(Postgrest)
                     install(Realtime)
+                    install(Auth)
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "No se pudo inicializar Supabase: ${t.message}")
@@ -165,6 +170,27 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
+    suspend fun signInWithSupabaseGoogle(idToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            supabase?.auth?.signInWith(IDToken) {
+                this.idToken = idToken
+                provider = Google
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error en Supabase Google Auth: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    fun supabaseUserId(): String? = supabase?.auth?.currentUserOrNull()?.id
+
+    suspend fun signOutSupabase() = withContext(Dispatchers.IO) {
+        try {
+            supabase?.auth?.signOut()
+        } catch (_: Exception) {}
+    }
+
     /**
      * Resolves the active user ID for the cloud backup and sync.
      */
@@ -172,6 +198,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (!explicitUserId.isNullExcludingBlank()) {
             return explicitUserId!!.trim()
         }
+        supabaseUserId()?.let { return it }
         val prefs = localRepository.prefs
         return when {
             prefs.cloudUsername.isNotBlank() -> prefs.cloudUsername.trim()
@@ -346,6 +373,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         val prefs = localRepository.prefs
         if (!isCloudSyncEnabled()) return
         val userId = getEffectiveUserId(explicitUserId)
+        if (userId.isBlank()) return
 
         scope.launch {
             try {
@@ -511,6 +539,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (!isHostReachable()) return false
         val client = supabase ?: return false
         val userId = getEffectiveUserId(explicitUserId)
+        if (userId.isBlank()) return false
 
         val candidateTables = listOf("user_sync", "user_data", "inventories", "company_backups", "app_sync", "account_sync")
 
@@ -1124,13 +1153,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 }
             }
 
-            for (customer in backup.customers) {
-                localRepository.insertCustomer(customer.copy(id = 0))
-            }
-
-            for (supplier in backup.suppliers) {
-                localRepository.insertSupplier(supplier.copy(id = 0))
-            }
+            backup.customers.forEach { localRepository.upsertCustomer(it.copy(id = 0)) }
+            backup.suppliers.forEach { localRepository.upsertSupplier(it.copy(id = 0)) }
 
             for (user in backup.users) {
                 val existingUser = localRepository.getUserByUsername(user.username)

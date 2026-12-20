@@ -75,6 +75,35 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainApp(viewModel: PosViewModel) {
+    val pendingEmail by viewModel.pendingBackendChoiceEmail.collectAsStateWithLifecycle()
+    if (pendingEmail != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Elegir Nube de Respaldo", fontWeight = FontWeight.Bold) },
+            text = { Text("Seleccione el proveedor de sincronización en la nube para la cuenta $pendingEmail:") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.applyBackendChoice(pendingEmail!!, "GOOGLE_CLOUD")
+                        viewModel.clearPendingBackendChoice()
+                    }
+                ) {
+                    Text("Firebase (Google)")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.applyBackendChoice(pendingEmail!!, "SUPABASE")
+                        viewModel.clearPendingBackendChoice()
+                    }
+                ) {
+                    Text("Supabase")
+                }
+            }
+        )
+    }
+
     val isWelcomeSetupCompleted by viewModel.isWelcomeSetupCompleted.collectAsStateWithLifecycle()
     if (!isWelcomeSetupCompleted) {
         WelcomeSetupScreen(viewModel)

@@ -68,6 +68,29 @@ class AppRepository(
     suspend fun getCustomerByDocument(doc: String) = database.customerDao().getCustomerByDocument(doc)
     suspend fun insertCustomer(customer: Customer) = database.customerDao().insertCustomer(customer)
 
+    suspend fun upsertCustomer(customer: Customer): Customer {
+        val existing = database.customerDao().findExisting(customer.documentId, customer.name)
+        return if (existing == null) {
+            customer.copy(id = database.customerDao().insertCustomer(customer.copy(id = 0)).toInt())
+        } else {
+            customer.copy(id = existing.id).also { database.customerDao().insertCustomer(it) }
+        }
+    }
+
+    suspend fun upsertSupplier(supplier: Supplier): Supplier {
+        val existing = database.supplierDao().findExisting(supplier.documentId, supplier.name)
+        return if (existing == null) {
+            supplier.copy(id = database.supplierDao().insertSupplierAndGetId(supplier.copy(id = 0)).toInt())
+        } else {
+            supplier.copy(id = existing.id).also { database.supplierDao().insertSupplier(it) }
+        }
+    }
+
+    suspend fun dedupeCustomersAndSuppliers() {
+        database.customerDao().dedupeCustomers()
+        database.supplierDao().dedupeSuppliers()
+    }
+
     // Sales
     val allSales: Flow<List<Sale>> = database.saleDao().getAllSales()
     val allSaleItems: Flow<List<SaleItem>> = database.saleDao().getAllSaleItems()

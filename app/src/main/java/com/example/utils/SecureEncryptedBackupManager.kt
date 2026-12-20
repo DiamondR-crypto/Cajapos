@@ -373,8 +373,7 @@ class SecureEncryptedBackupManager(
 
             // Customers
             for (c in backupPackage.customers) {
-                val existing = if (c.documentId.isNotBlank()) database.customerDao().getCustomerByDocument(c.documentId) else null
-                if (existing == null) {
+                if (database.customerDao().findExisting(c.documentId, c.name) == null) {
                     database.customerDao().insertCustomer(c.copy(id = 0))
                 }
             }

@@ -705,7 +705,7 @@ class FirestoreSyncRepository(
                             }
                             val mapped = fsCust.toLocalCustomer(existingId = existing?.id ?: 0)
                             if (existing == null || existing != mapped) {
-                                localRepository.insertCustomer(mapped)
+                                localRepository.upsertCustomer(mapped)
                                 if (existing == null) localCustomers.add(mapped)
                             }
                         }

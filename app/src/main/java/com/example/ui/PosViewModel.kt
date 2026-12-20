@@ -164,8 +164,8 @@ class PosViewModel(
             if (email.isNotBlank()) {
                 setBackupModeGoogle(email)
             } else {
-                prefs.backupMode = "GOOGLE_CLOUD"
-                _backupMode.value = "GOOGLE_CLOUD"
+                prefs.backupMode = "OFFLINE_LOCAL"
+                _backupMode.value = "OFFLINE_LOCAL"
             }
         } else if (mode == "OFFLINE") {
             prefs.backupMode = "OFFLINE_LOCAL"
@@ -233,27 +233,58 @@ class PosViewModel(
     val isUploadingFirebaseBackup: StateFlow<Boolean> = firestoreSyncRepository.isUploadingEncryptedBackup
     val isRestoringFirebaseBackup: StateFlow<Boolean> = firestoreSyncRepository.isRestoringEncryptedBackup
 
+    private val _pendingBackendChoiceEmail = MutableStateFlow<String?>(null)
+    val pendingBackendChoiceEmail: StateFlow<String?> = _pendingBackendChoiceEmail.asStateFlow()
+
+    fun clearPendingBackendChoice() {
+        _pendingBackendChoiceEmail.value = null
+    }
+
+    fun applyBackendChoice(email: String, mode: String) {
+        prefs.setBackupModeFor(email, mode)
+        prefs.backupMode = mode
+        _backupMode.value = mode
+        prefs.googleAccount = email
+        _googleAccount.value = email
+
+        if (mode == "SUPABASE") {
+            prefs.isCloudConnected = true
+            cloudSyncRepository.startSync()
+            firestoreSyncRepository.stopSync()
+        } else if (mode == "GOOGLE_CLOUD") {
+            firestoreSyncRepository.startSync()
+            cloudSyncRepository.stopSync()
+            prefs.isCloudConnected = false
+        }
+    }
+
     fun signInWithGoogle(context: Context, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             _isGoogleAuthLoading.value = true
             try {
                 val helper = com.example.utils.GoogleSignInHelper(context)
                 val res = helper.signInWithGoogle()
-                res.onSuccess { email ->
-                    _googleAuthUserEmail.value = email
-                    prefs.googleAccount = email
-                    prefs.backupMode = "GOOGLE_CLOUD"
-                    _backupMode.value = "GOOGLE_CLOUD"
-                    _googleAccount.value = email
-                    firestoreSyncRepository.startSync()
+                res.onSuccess { session ->
+                    _googleAuthUserEmail.value = session.email
+                    prefs.googleAccount = session.email
+                    _googleAccount.value = session.email
+                    cloudSyncRepository.signInWithSupabaseGoogle(session.idToken)
+
+                    val existingMode = prefs.backupModeFor(session.email)
+                    if (existingMode.isNotBlank()) {
+                        applyBackendChoice(session.email, existingMode)
+                    } else {
+                        _pendingBackendChoiceEmail.value = session.email
+                    }
+
                     viewModelScope.launch {
-                        val restored = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(email)
+                        val restored = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(session.email)
                         if (restored != null) {
                             refreshCompanyAndLicenseStateFromPrefs()
                         }
                     }
                     _isGoogleAuthLoading.value = false
-                    onResult(true, "¡Sesión iniciada con Google ($email)! Base de datos sincronizada en tiempo real con la nube.")
+                    onResult(true, "¡Sesión iniciada con Google (${session.email})!")
                 }.onFailure { err ->
                     _isGoogleAuthLoading.value = false
                     onResult(false, err.localizedMessage ?: "Error al iniciar sesión con Google.")
@@ -269,6 +300,8 @@ class PosViewModel(
         viewModelScope.launch {
             val helper = com.example.utils.GoogleSignInHelper(context)
             helper.signOut()
+            cloudSyncRepository.signOutSupabase()
+            cloudSyncRepository.stopSync()
             firestoreSyncRepository.stopSync()
             _googleAuthUserEmail.value = null
             prefs.googleAccount = ""
@@ -1627,6 +1660,12 @@ class PosViewModel(
                     firestoreSyncRepository.startSync()
                 }
 
+                try {
+                    repository.dedupeCustomersAndSuppliers()
+                } catch (e: Throwable) {
+                    android.util.Log.e("PosViewModel", "Error deduplicating customers/suppliers: ${e.message}")
+                }
+
                 // Check for remote account backup if logged in with Google Cloud
                 if (prefs.googleAccount.isNotBlank() && prefs.backupMode == "GOOGLE_CLOUD") {
                     val restored = cloudSyncRepository.checkAndRestoreRemoteAccountBackup(prefs.googleAccount)
@@ -2211,9 +2250,9 @@ class PosViewModel(
                 ivaRetentionPercentage = ivaRetentionPercentage,
                 islrRetentionPercentage = islrRetentionPercentage
             )
-            repository.insertCustomer(customer)
+            val saved = repository.upsertCustomer(customer)
             cloudSyncRepository.syncInstantBackend()
-            firestoreSyncRepository.syncCustomer(customer)
+            firestoreSyncRepository.syncCustomer(saved)
         }
     }
 
