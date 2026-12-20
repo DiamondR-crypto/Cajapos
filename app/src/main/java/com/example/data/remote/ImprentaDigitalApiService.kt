@@ -29,7 +29,7 @@ interface ImprentaDigitalApiService {
     @POST("Emision")
     suspend fun emitirDocumento(
         @Header("Authorization") authHeader: String,
-        @Body payload: Map<String, Any>
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
     ): Response<Map<String, Any>>
 
     @POST("EstadoDocumento")

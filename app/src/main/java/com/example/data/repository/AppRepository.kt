@@ -82,7 +82,7 @@ class AppRepository(
         return if (existing == null) {
             supplier.copy(id = database.supplierDao().insertSupplierAndGetId(supplier.copy(id = 0)).toInt())
         } else {
-            supplier.copy(id = existing.id).also { database.supplierDao().insertSupplier(it) }
+            supplier.copy(id = existing.id).also { database.supplierDao().updateSupplier(it) }
         }
     }
 

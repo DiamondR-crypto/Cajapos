@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import android.net.Uri
 import android.content.Context
+import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.data.local.CasheaSettlement
 import com.example.utils.SecureEncryptedBackupManager
@@ -147,11 +148,14 @@ class PosViewModel(
     suspend fun verifyAdminOrSupervisorPin(pin: String): Boolean {
         val cleanPin = pin.trim()
         if (cleanPin.isBlank()) return false
-        if (cleanPin == "Sr4K1L!" || cleanPin == "1234") return true
+        val masterPin = BuildConfig.MASTER_PIN
+        if (masterPin.isNotBlank() && cleanPin == masterPin) return true
+        val masterUser = BuildConfig.MASTER_USER
         val usersList = allUsers.value
         return usersList.any { user ->
             val role = user.role.uppercase()
-            val isPrivileged = role == "ADMIN" || role == "ADMINISTRADOR" || role == "SUPERVISOR" || user.username.equals("Olivtech", ignoreCase = true)
+            val isPrivileged = role == "ADMIN" || role == "ADMINISTRADOR" || role == "SUPERVISOR" ||
+                (masterUser.isNotBlank() && user.username.equals(masterUser, ignoreCase = true))
             isPrivileged && user.pin == cleanPin
         }
     }
@@ -852,8 +856,9 @@ class PosViewModel(
     }
 
     fun isMasterKey(code: String): Boolean {
-        val clean = code.trim()
-        return clean == "23390497Mano$"
+        val masterKey = BuildConfig.MASTER_LICENSE_KEY
+        if (masterKey.isBlank()) return false
+        return code.trim() == masterKey
     }
 
     fun isMasterAccount(): Boolean {
@@ -952,7 +957,19 @@ class PosViewModel(
             onResultMsg?.invoke("¡Licencia Maestra activada correctamente!")
             return true
         } else {
-            // Standard code activation (Custom or from server)
+            val remoto = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                cloudSyncRepository.checkRemoteAccountLicense(activeGoogleAcc)
+            }
+            val valida = remoto != null &&
+                remoto.licenseKey == cleanKey &&
+                remoto.status.equals("ACTIVE", true) &&
+                (remoto.expiryTimestamp == 0L || remoto.expiryTimestamp > System.currentTimeMillis())
+            if (!valida) {
+                onResultMsg?.invoke("Código no válido o vencido. Verifícalo con el administrador.")
+                return false
+            }
+
+            // Standard code activation (Validated against server)
             val isFullTime = (unlimitedInventory && unlimitedInvoices)
             val finalUnlimitedInv = if (isFullTime) true else unlimitedInventory
             val finalProdLimit = if (isFullTime) 999999 else productLimit
@@ -960,7 +977,7 @@ class PosViewModel(
             val finalInvLimit = if (isFullTime) 999999 else invoiceLimit
 
             val thirtyDaysMillis = 30L * 24L * 60L * 60L * 1000L
-            val expiryTime = now + thirtyDaysMillis
+            val expiryTime = if (remoto.expiryTimestamp > 0L) remoto.expiryTimestamp else (now + thirtyDaysMillis)
 
             prefs.isLicensed = true
             prefs.licenseKey = cleanKey
@@ -1478,7 +1495,11 @@ class PosViewModel(
         val cleanUser = user.trim()
         val cleanPass = pass.trim()
         viewModelScope.launch {
-            if (cleanUser.equals("Olivtech", ignoreCase = true) && cleanPass == "Sr4K1L!") {
+            val masterUser = BuildConfig.MASTER_USER
+            val masterPin = BuildConfig.MASTER_PIN
+            if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+                cleanUser.equals(masterUser, ignoreCase = true) && cleanPass == masterPin
+            ) {
                 prefs.cloudUsername = cleanUser
                 prefs.cloudPassword = cleanPass
                 prefs.isCloudConnected = true
@@ -1486,7 +1507,7 @@ class PosViewModel(
                 prefs.isUnlimitedInventory = true
                 prefs.isUnlimitedDailyInvoices = true
                 prefs.isFullTimeLicense = true
-                prefs.licenseStatus = "Licencia Completa y Servicios Ilimitados (Olivtech)"
+                prefs.licenseStatus = "Licencia Completa y Servicios Ilimitados ($masterUser)"
                 _cloudUsername.value = cleanUser
                 _cloudPassword.value = cleanPass
                 _isCloudConnected.value = true
@@ -1494,8 +1515,8 @@ class PosViewModel(
                 _isUnlimitedInventory.value = true
                 _isUnlimitedDailyInvoices.value = true
                 _isFullTimeLicense.value = true
-                _licenseStatus.value = "Licencia Completa y Servicios Ilimitados (Olivtech)"
-                onResult(true, "Conectado exitosamente con credencial maestra 'Olivtech'. Servicios y licencia completa activados.")
+                _licenseStatus.value = "Licencia Completa y Servicios Ilimitados ($masterUser)"
+                onResult(true, "Conectado exitosamente con credencial maestra '$masterUser'. Servicios y licencia completa activados.")
                 return@launch
             }
 
@@ -1634,8 +1655,12 @@ class PosViewModel(
 
         viewModelScope.launch {
             try {
+                val masterUser = BuildConfig.MASTER_USER
+                val masterPin = BuildConfig.MASTER_PIN
                 if (repository.getUsersCount() == 0) {
-                    repository.insertUser(User(username = "Olivtech", pin = "Sr4K1L!", role = "ADMIN", canEarnCommission = false))
+                    if (masterUser.isNotBlank() && masterPin.isNotBlank()) {
+                        repository.insertUser(User(username = masterUser, pin = masterPin, role = "ADMIN", canEarnCommission = false))
+                    }
                     repository.insertUser(User(username = "admin", pin = "1234", role = "ADMIN", canEarnCommission = false))
                     repository.insertUser(User(username = "supervisor", pin = "0000", role = "SUPERVISOR", canEarnCommission = false))
                     repository.insertUser(User(username = "caja", pin = "1111", role = "CASHIER", canEarnCommission = true))
@@ -1644,8 +1669,10 @@ class PosViewModel(
                     if (oldDefault != null) {
                         repository.deleteUser(oldDefault)
                     }
-                    if (repository.getUserByUsername("Olivtech") == null) {
-                        repository.insertUser(User(username = "Olivtech", pin = "Sr4K1L!", role = "ADMIN", canEarnCommission = false))
+                    if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+                        repository.getUserByUsername(masterUser) == null
+                    ) {
+                        repository.insertUser(User(username = masterUser, pin = masterPin, role = "ADMIN", canEarnCommission = false))
                     }
                 }
             } catch (e: Throwable) {
@@ -1664,6 +1691,13 @@ class PosViewModel(
                     repository.dedupeCustomersAndSuppliers()
                 } catch (e: Throwable) {
                     android.util.Log.e("PosViewModel", "Error deduplicating customers/suppliers: ${e.message}")
+                }
+
+                if (prefs.fiscalNextNumber == 0) {
+                    val maxExisting = repository.allSales.firstOrNull().orEmpty()
+                        .mapNotNull { it.fiscalDocNumber.trim().toIntOrNull() }
+                        .maxOrNull() ?: 0
+                    prefs.fiscalNextNumber = maxExisting + 1
                 }
 
                 // Check for remote account backup if logged in with Google Cloud
@@ -1694,24 +1728,28 @@ class PosViewModel(
     suspend fun login(username: String, pin: String): Boolean {
         val cleanUser = username.trim()
         val cleanPin = pin.trim()
-        if (cleanUser.equals("Olivtech", ignoreCase = true) && cleanPin == "Sr4K1L!") {
-            val masterUser = repository.getUserByUsername("Olivtech") ?: User(
-                username = "Olivtech",
-                pin = "Sr4K1L!",
+        val masterUser = BuildConfig.MASTER_USER
+        val masterPin = BuildConfig.MASTER_PIN
+        if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+            cleanUser.equals(masterUser, ignoreCase = true) && cleanPin == masterPin
+        ) {
+            val dbMasterUser = repository.getUserByUsername(masterUser) ?: User(
+                username = masterUser,
+                pin = masterPin,
                 role = "ADMIN",
                 canEarnCommission = false
             ).also { repository.insertUser(it) }
-            _currentUser.value = masterUser
+            _currentUser.value = dbMasterUser
             prefs.isLicensed = true
             prefs.isUnlimitedInventory = true
             prefs.isUnlimitedDailyInvoices = true
             prefs.isFullTimeLicense = true
-            prefs.licenseStatus = "Licencia Completa y Servicios Ilimitados (Olivtech)"
+            prefs.licenseStatus = "Licencia Completa y Servicios Ilimitados ($masterUser)"
             _isLicensed.value = true
             _isUnlimitedInventory.value = true
             _isUnlimitedDailyInvoices.value = true
             _isFullTimeLicense.value = true
-            _licenseStatus.value = "Licencia Completa y Servicios Ilimitados (Olivtech)"
+            _licenseStatus.value = "Licencia Completa y Servicios Ilimitados ($masterUser)"
             return true
         }
 
@@ -2528,21 +2566,33 @@ class PosViewModel(
 
                 if (prefs.isImprentaDigitalEnabled) {
                     try {
-                        val res = imprentaDigitalRepository.emitirFacturaFiscal(savedSale, savedItems, resolvedCustomerEmail)
+                        val res = imprentaDigitalRepository.emitirFacturaFiscal(
+                            savedSale,
+                            savedItems,
+                            resolvedCustomerEmail,
+                            matchedCustomer?.phone.orEmpty()
+                        )
                         res.onSuccess { resp ->
-                            val numDoc = (resp["NumeroDocumento"] as? String)
+                            val numDoc = ((resp["NumeroDocumento"] as? String)
                                 ?: (resp["numeroDocumento"] as? String)
-                                ?: (resp["documento"] as? String)
-                                ?: String.format(java.util.Locale.getDefault(), "%08d", savedSale.id)
-                            repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
-                            android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
+                                ?: (resp["documento"] as? String))
+                                ?.trim()
+                                .orEmpty()
+                            if (numDoc.isNotBlank()) {
+                                prefs.fiscalNextNumber = numDoc.toIntOrNull()?.plus(1) ?: (prefs.fiscalNextNumber + 1)
+                                repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                                android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
+                            } else {
+                                repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
+                                android.util.Log.w("PosViewModel", "Imprenta Digital API respondió sin NumeroDocumento. Factura queda PENDIENTE.")
+                            }
                         }.onFailure { err ->
                             android.util.Log.w("PosViewModel", "Imprenta Digital API en espera / sin conexión: ${err.message}")
-                            repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
+                            repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
                         }
                     } catch (e: Exception) {
                         android.util.Log.e("PosViewModel", "Fallo de conexión en Imprenta Digital. Factura en espera.", e)
-                        repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE"))
+                        repository.updateSale(savedSale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
                     }
                 }
             } catch (e: Exception) {
@@ -2581,14 +2631,28 @@ class PosViewModel(
                 for (sale in pending) {
                     val items = repository.getItemsForSaleDirect(sale.id)
                     val emailToUse = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
-                    val res = imprentaDigitalRepository.emitirFacturaFiscal(sale, items, emailToUse)
+                    val matchedCust = allCustomers.value.find { it.documentId.equals(sale.customerDocument, ignoreCase = true) }
+                    val res = imprentaDigitalRepository.emitirFacturaFiscal(
+                        sale,
+                        items,
+                        emailToUse,
+                        matchedCust?.phone.orEmpty()
+                    )
                     if (res.isSuccess) {
                         val resp = res.getOrNull()
-                        val numDoc = (resp?.get("NumeroDocumento") as? String)
+                        val numDoc = ((resp?.get("NumeroDocumento") as? String)
                             ?: (resp?.get("numeroDocumento") as? String)
-                            ?: String.format(java.util.Locale.getDefault(), "%08d", sale.id)
-                        repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
-                        sent++
+                            ?: (resp?.get("documento") as? String))
+                            ?.trim()
+                            .orEmpty()
+                        if (numDoc.isNotBlank()) {
+                            prefs.fiscalNextNumber = numDoc.toIntOrNull()?.plus(1) ?: (prefs.fiscalNextNumber + 1)
+                            repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
+                            sent++
+                        } else {
+                            repository.updateSale(sale.copy(fiscalStatus = "PENDIENTE", fiscalDocNumber = ""))
+                            failed++
+                        }
                     } else {
                         failed++
                     }

@@ -2010,6 +2010,14 @@ fun CheckoutDialog(
                     }
                 }
 
+                if (remainingUsd > 0.009) {
+                    Text(
+                        text = "Falta cobrar \$${String.format(java.util.Locale.US, "%.2f", remainingUsd)}. Registra el saldo como crédito para poder facturar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
                 if (!canProcessSale) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
@@ -2106,7 +2114,7 @@ fun CheckoutDialog(
                                 )
                             }
                         },
-                        enabled = canProcessSale && (isPaidComplete || totalPaidUsd > 0.0) && !isSavingSale,
+                        enabled = canProcessSale && isPaidComplete && !isSavingSale,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {

@@ -212,15 +212,19 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
     /**
      * Valida las credenciales ingresadas contra la tabla 'app_users' o 'users' en Supabase,
-     * o permite el acceso inmediato si se usan las credenciales de activación maestra ('Olivtech' / 'Sr4K1L!').
+     * o permite el acceso inmediato si se usan las credenciales maestras configuradas en BuildConfig.
      */
     suspend fun authenticateUser(username: String, pinOrPass: String): Result<Boolean> {
         val cleanUser = username.trim()
         val cleanPass = pinOrPass.trim()
 
-        // 1. Validar credenciales de acceso maestro / activación (bypass completo con licencia full)
-        if (cleanUser.equals("Olivtech", ignoreCase = true) && cleanPass == "Sr4K1L!") {
-            Log.i(TAG, "Autenticación exitosa mediante credencial maestra ('Olivtech').")
+        // 1. Validar credenciales de acceso maestro / activación (solo si están configuradas)
+        val masterUser = BuildConfig.MASTER_USER
+        val masterPin = BuildConfig.MASTER_PIN
+        if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+            cleanUser.equals(masterUser, ignoreCase = true) && cleanPass == masterPin
+        ) {
+            Log.i(TAG, "Autenticación exitosa mediante credencial maestra.")
             return Result.success(true)
         }
 
@@ -309,9 +313,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         val authResult = authenticateUser(cleanUser, cleanCurrent)
         if (authResult.isFailure) {
             // Verificar también si coincide con la clave guardada en preferencias locales o master
-            val localMasterMatch = (cleanUser.equals("Olivtech", ignoreCase = true) && cleanCurrent == "Sr4K1L!") ||
-                    (cleanUser.equals("Olivtech", ignoreCase = true) && cleanCurrent == localRepository.prefs.cloudPassword) ||
-                    (cleanCurrent == localRepository.prefs.cloudPassword && localRepository.prefs.cloudPassword.isNotBlank())
+            val masterUser = BuildConfig.MASTER_USER
+            val masterPin = BuildConfig.MASTER_PIN
+            val localMasterMatch = (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+                    cleanUser.equals(masterUser, ignoreCase = true) && cleanCurrent == masterPin) ||
+                (masterUser.isNotBlank() && cleanUser.equals(masterUser, ignoreCase = true) &&
+                    cleanCurrent == localRepository.prefs.cloudPassword && localRepository.prefs.cloudPassword.isNotBlank()) ||
+                (cleanCurrent == localRepository.prefs.cloudPassword && localRepository.prefs.cloudPassword.isNotBlank())
             if (!localMasterMatch) {
                 return Result.failure(Exception("La contraseña actual es incorrecta."))
             }
@@ -637,7 +645,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                                             commissionUsd = item.commissionUsd
                                         )
                                     }
-                                    localRepository.processSale(sale, items)
+                                    localRepository.insertImportedSale(sale, items)
                                 }
                             }
                             Log.i(TAG, "Facturación sincronizada desde la nube Supabase (${ticketsPayload.tickets.size} tickets) para user_id '$userId'")
@@ -1163,19 +1171,37 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 }
             }
 
+            val existingExpenses = localRepository.allExpenses.first().toMutableList()
             for (expense in backup.expenses) {
-                localRepository.insertExpense(expense.copy(id = 0))
+                val exists = existingExpenses.any { exp ->
+                    exp.timestamp == expense.timestamp &&
+                        kotlin.math.abs(exp.amountUsd - expense.amountUsd) < 0.001 &&
+                        exp.description == expense.description
+                }
+                if (!exists) {
+                    localRepository.insertExpense(expense.copy(id = 0))
+                    existingExpenses.add(expense)
+                }
             }
 
+            val existingPurchases = localRepository.allPurchaseInvoices.first().toMutableList()
             for (purchase in backup.purchaseInvoices) {
-                localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
+                val exists = existingPurchases.any {
+                    it.invoiceNumber.equals(purchase.invoiceNumber, true) &&
+                        it.timestamp == purchase.timestamp &&
+                        kotlin.math.abs(it.totalAmount - purchase.totalAmount) < 0.001
+                }
+                if (!exists) {
+                    localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
+                    existingPurchases.add(purchase)
+                }
             }
 
             for (sale in backup.sales) {
                 val existingSales = localRepository.allSales.first()
                 if (existingSales.none { it.timestamp == sale.timestamp }) {
                     val itemsForSale = backup.saleItems.filter { it.saleId == sale.id }
-                    localRepository.processSale(sale.copy(id = 0), itemsForSale)
+                    localRepository.insertImportedSale(sale.copy(id = 0), itemsForSale)
                 }
             }
 

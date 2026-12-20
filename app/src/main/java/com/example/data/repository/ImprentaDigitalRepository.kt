@@ -73,7 +73,8 @@ class ImprentaDigitalRepository(
     suspend fun emitirFacturaFiscal(
         sale: Sale,
         items: List<SaleItem>,
-        customerEmail: String = ""
+        customerEmail: String = "",
+        customerPhone: String = ""
     ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
@@ -93,12 +94,12 @@ class ImprentaDigitalRepository(
             val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
 
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val timeFormat = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
+            val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
             val now = Date(sale.timestamp)
             val fechaStr = dateFormat.format(now)
             val horaStr = timeFormat.format(now)
 
-            val numeroDoc = String.format(Locale.getDefault(), "%08d", sale.id.coerceAtLeast(1))
+            val numeroDoc = String.format(Locale.US, "%08d", prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1)
 
             val finalEmail = customerEmail.trim().ifBlank {
                 sale.customerEmail.trim().ifBlank {
@@ -115,8 +116,10 @@ class ImprentaDigitalRepository(
                 val isExempt = item.isTaxExempt
                 val taxCode = if (isExempt) "E" else "G"
                 val tasaIva = if (isExempt) "0" else "16"
-                val valorIva = if (isExempt) 0.0 else (item.priceUsd * item.quantity * 0.16)
-                val totalItem = (item.priceUsd * item.quantity) + valorIva
+                val baseUnitaria = if (isExempt) item.priceUsd else item.priceUsd / 1.16
+                val baseLinea = baseUnitaria * item.quantity
+                val valorIva = if (isExempt) 0.0 else baseLinea * 0.16
+                val totalItem = baseLinea + valorIva
 
                 mapOf(
                     "NumeroLinea" to lineNum,
@@ -126,11 +129,11 @@ class ImprentaDigitalRepository(
                     "Descripcion" to item.productName.take(200),
                     "Cantidad" to item.quantity.toString(),
                     "UnidadMedida" to "UNT",
-                    "PrecioUnitario" to String.format(Locale.US, "%.4f", item.priceUsd),
+                    "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitaria),
                     "DescuentoMonto" to "0.00",
                     "RecargoMonto" to "0.00",
-                    "PrecioItem" to String.format(Locale.US, "%.2f", item.priceUsd * item.quantity),
-                    "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", item.priceUsd * item.quantity),
+                    "PrecioItem" to String.format(Locale.US, "%.2f", baseLinea),
+                    "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", baseLinea),
                     "CodigoImpuesto" to taxCode,
                     "TasaIVA" to tasaIva,
                     "ValorIVA" to String.format(Locale.US, "%.2f", valorIva),
@@ -181,6 +184,13 @@ class ImprentaDigitalRepository(
                 ))
             }
 
+            val rawDoc = sale.customerDocument.trim()
+            val firstChar = rawDoc.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+            val tipoIdentificacion = if (firstChar in listOf("V", "E", "J", "G", "P")) firstChar else "V"
+            val numeroIdentificacion = rawDoc.filter { it.isDigit() }.ifBlank { "12345678" }
+            val cleanPhone = customerPhone.trim()
+            val totalFiscalBs = (sale.baseTaxableUsd + sale.baseExemptUsd + sale.ivaUsd) * sale.rateBcv
+
             val payload = mapOf(
                 "DocumentoElectronico" to mapOf(
                     "Encabezado" to mapOf(
@@ -203,13 +213,13 @@ class ImprentaDigitalRepository(
                             "NumCajero" to sale.cashRegisterNumber.ifBlank { "01" }
                         ),
                         "Comprador" to mapOf(
-                            "TipoIdentificacion" to sale.customerDocument.take(1).ifBlank { "V" },
-                            "NumeroIdentificacion" to sale.customerDocument.drop(1).ifBlank { "12345678" },
+                            "TipoIdentificacion" to tipoIdentificacion,
+                            "NumeroIdentificacion" to numeroIdentificacion,
                             "RazonSocial" to sale.customerName.ifBlank { "Cliente Consumidor Final" },
                             "Direccion" to "Dirección del Cliente",
                             "Pais" to "VE",
                             "Notificar" to "Si",
-                            "Telefono" to listOf("04140000000"),
+                            "Telefono" to if (cleanPhone.isNotBlank()) listOf(cleanPhone) else emptyList<String>(),
                             "Correo" to listOf(finalEmail)
                         ),
                         "Totales" to mapOf(
@@ -220,8 +230,8 @@ class ImprentaDigitalRepository(
                             "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
                             "Subtotal" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
                             "TotalIVA" to String.format(Locale.US, "%.2f", sale.ivaUsd * sale.rateBcv),
-                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", sale.totalBs),
-                            "TotalAPagar" to String.format(Locale.US, "%.2f", sale.totalBs),
+                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
+                            "TotalAPagar" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "MontoEnLetras" to "Total en bolívares según factura fiscal",
                             "ImpuestosSubtotal" to listOf(
                                 mapOf(
@@ -237,7 +247,8 @@ class ImprentaDigitalRepository(
                     "DetallesItems" to itemsList,
                     "InfoAdicional" to listOf(
                         mapOf("Campo" to "Caja", "Valor" to sale.cashRegisterNumber),
-                        mapOf("Campo" to "TasaBCV", "Valor" to sale.rateBcv.toString())
+                        mapOf("Campo" to "TasaBCV", "Valor" to sale.rateBcv.toString()),
+                        mapOf("Campo" to "IGTF", "Valor" to String.format(Locale.US, "%.2f", sale.igtfBs))
                     )
                 )
             )

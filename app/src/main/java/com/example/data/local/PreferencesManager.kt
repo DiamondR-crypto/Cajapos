@@ -228,6 +228,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt("nextFiscalInvoiceNumber", 1)
         set(value) = prefs.edit().putInt("nextFiscalInvoiceNumber", value).apply()
 
+    var fiscalNextNumber: Int
+        get() = prefs.getInt("fiscalNextNumber", 0)
+        set(value) = prefs.edit().putInt("fiscalNextNumber", value).apply()
+
     // --- IMPRENTA DIGITAL API (PRIMARY FISCAL INVOICING OPTION) ---
 
     var isImprentaDigitalEnabled: Boolean

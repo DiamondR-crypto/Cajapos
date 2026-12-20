@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -20,6 +22,21 @@ android {
     versionName = "1.0.1 BETA"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val masterEnvProps = Properties()
+    listOf(rootProject.file(".env.example"), rootProject.file(".env")).forEach { envFile ->
+      if (envFile.exists()) {
+        envFile.inputStream().use { masterEnvProps.load(it) }
+      }
+    }
+    fun masterEnvString(name: String): String {
+      val raw = (System.getenv(name) ?: masterEnvProps.getProperty(name) ?: "").trim().removeSurrounding("\"")
+      val escaped = raw.replace("\\", "\\\\").replace("\"", "\\\"")
+      return "\"$escaped\""
+    }
+    buildConfigField("String", "MASTER_USER", masterEnvString("MASTER_USER"))
+    buildConfigField("String", "MASTER_PIN", masterEnvString("MASTER_PIN"))
+    buildConfigField("String", "MASTER_LICENSE_KEY", masterEnvString("MASTER_LICENSE_KEY"))
   }
 
   signingConfigs {
@@ -67,6 +84,9 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  ignoreList.add("MASTER_USER")
+  ignoreList.add("MASTER_PIN")
+  ignoreList.add("MASTER_LICENSE_KEY")
 }
 
 // Some unused dependencies are commented out below instead of being removed.
