@@ -71,7 +71,7 @@ class PosViewModel(
     val allSuppliers = repository.allSuppliers.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allPurchaseInvoices = repository.allPurchaseInvoices.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allUsers = repository.allUsers
-        .map { list -> list.filterNot { it.username.equals("Olivtech", ignoreCase = true) || it.username.equals("default", ignoreCase = true) } }
+        .map { list -> list.filterNot { (BuildConfig.MASTER_USER.isNotBlank() && it.username.equals(BuildConfig.MASTER_USER, ignoreCase = true)) || it.username.equals("default", ignoreCase = true) } }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allHeldSales = repository.allHeldSales.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allDeliveryNotes = repository.allDeliveryNotes.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -242,6 +242,13 @@ class PosViewModel(
 
     fun clearPendingBackendChoice() {
         _pendingBackendChoiceEmail.value = null
+    }
+
+    private val _legacyPinNotice = MutableStateFlow<String?>(null)
+    val legacyPinNotice: StateFlow<String?> = _legacyPinNotice.asStateFlow()
+
+    fun clearLegacyPinNotice() {
+        _legacyPinNotice.value = null
     }
 
     fun applyBackendChoice(email: String, mode: String) {
@@ -866,7 +873,7 @@ class PosViewModel(
         val email = (googleAuthUserEmail.value ?: googleAccount.value ?: firestoreSyncRepository.currentUserEmail).orEmpty().trim().lowercase()
         if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return true
         if (isMasterKey(_licenseKey.value)) return true
-        if (_currentUser.value?.username?.equals("Olivtech", ignoreCase = true) == true) return true
+        if (BuildConfig.MASTER_USER.isNotBlank() && _currentUser.value?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) return true
         return false
     }
 
@@ -911,8 +918,8 @@ class PosViewModel(
         unlimitedInvoices: Boolean = true,
         invoiceLimit: Int = 30,
         onResultMsg: ((String) -> Unit)? = null
-    ): Boolean {
-        if (key.isBlank()) return false
+    ) {
+        if (key.isBlank()) return
 
         val cleanKey = key.trim()
         val isMaster = isMasterKey(cleanKey)
@@ -955,65 +962,71 @@ class PosViewModel(
 
             triggerLicenseBackupSync()
             onResultMsg?.invoke("¡Licencia Maestra activada correctamente!")
-            return true
+            return
         } else {
-            val remoto = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                cloudSyncRepository.checkRemoteAccountLicense(activeGoogleAcc)
+            viewModelScope.launch {
+                if (activeGoogleAcc.isBlank()) {
+                    onResultMsg?.invoke("Para activar la licencia necesitas iniciar sesión con tu cuenta de Google.")
+                    return@launch
+                }
+                val remoto = cloudSyncRepository.checkRemoteAccountLicense(activeGoogleAcc)
+                if (remoto == null) {
+                    onResultMsg?.invoke("No se pudo verificar el código. Revisa tu conexión a internet e inténtalo de nuevo.")
+                    return@launch
+                }
+                val valida = remoto.licenseKey == cleanKey &&
+                    remoto.status.equals("ACTIVE", true) &&
+                    (remoto.expiryTimestamp == 0L || remoto.expiryTimestamp > System.currentTimeMillis())
+                if (!valida) {
+                    onResultMsg?.invoke("Código no válido o vencido. Verifícalo con el administrador.")
+                    return@launch
+                }
+
+                // Standard code activation (Validated against server)
+                val isFullTime = (unlimitedInventory && unlimitedInvoices)
+                val finalUnlimitedInv = if (isFullTime) true else unlimitedInventory
+                val finalProdLimit = if (isFullTime) 999999 else productLimit
+                val finalUnlimitedInvoices = if (isFullTime) true else unlimitedInvoices
+                val finalInvLimit = if (isFullTime) 999999 else invoiceLimit
+
+                val thirtyDaysMillis = 30L * 24L * 60L * 60L * 1000L
+                val expiryTime = if (remoto.expiryTimestamp > 0L) remoto.expiryTimestamp else (now + thirtyDaysMillis)
+
+                prefs.isLicensed = true
+                prefs.licenseKey = cleanKey
+                prefs.licenseAdminUser = adminUser
+                if (activeGoogleAcc.isNotBlank()) {
+                    prefs.licenseGoogleAccount = activeGoogleAcc
+                    _licenseGoogleAccount.value = activeGoogleAcc
+                }
+                prefs.isFullTimeLicense = isFullTime
+                prefs.isUnlimitedInventory = finalUnlimitedInv
+                prefs.customProductLimit = finalProdLimit
+                prefs.isUnlimitedDailyInvoices = finalUnlimitedInvoices
+                prefs.customDailyInvoiceLimit = finalInvLimit
+                prefs.licenseActivatedAt = now
+                prefs.licenseExpiryTimestamp = expiryTime
+                prefs.licenseStatus = "ACTIVE"
+                prefs.licensePlanCode = "1_MONTH"
+                prefs.licensePlanLabel = "1 Mes"
+
+                _isLicensed.value = true
+                _licenseKey.value = cleanKey
+                _licenseAdminUser.value = adminUser
+                _isFullTimeLicense.value = isFullTime
+                _isUnlimitedInventory.value = finalUnlimitedInv
+                _customProductLimit.value = finalProdLimit
+                _isUnlimitedDailyInvoices.value = finalUnlimitedInvoices
+                _customDailyInvoiceLimit.value = finalInvLimit
+                _licenseActivatedAt.value = now
+                _licenseExpiryTimestamp.value = expiryTime
+                _licenseStatus.value = "ACTIVE"
+                _licensePlanCode.value = "1_MONTH"
+                _licensePlanLabel.value = "1 Mes"
+
+                triggerLicenseBackupSync()
+                onResultMsg?.invoke("¡Licencia registrada y activada!")
             }
-            val valida = remoto != null &&
-                remoto.licenseKey == cleanKey &&
-                remoto.status.equals("ACTIVE", true) &&
-                (remoto.expiryTimestamp == 0L || remoto.expiryTimestamp > System.currentTimeMillis())
-            if (!valida) {
-                onResultMsg?.invoke("Código no válido o vencido. Verifícalo con el administrador.")
-                return false
-            }
-
-            // Standard code activation (Validated against server)
-            val isFullTime = (unlimitedInventory && unlimitedInvoices)
-            val finalUnlimitedInv = if (isFullTime) true else unlimitedInventory
-            val finalProdLimit = if (isFullTime) 999999 else productLimit
-            val finalUnlimitedInvoices = if (isFullTime) true else unlimitedInvoices
-            val finalInvLimit = if (isFullTime) 999999 else invoiceLimit
-
-            val thirtyDaysMillis = 30L * 24L * 60L * 60L * 1000L
-            val expiryTime = if (remoto.expiryTimestamp > 0L) remoto.expiryTimestamp else (now + thirtyDaysMillis)
-
-            prefs.isLicensed = true
-            prefs.licenseKey = cleanKey
-            prefs.licenseAdminUser = adminUser
-            if (activeGoogleAcc.isNotBlank()) {
-                prefs.licenseGoogleAccount = activeGoogleAcc
-                _licenseGoogleAccount.value = activeGoogleAcc
-            }
-            prefs.isFullTimeLicense = isFullTime
-            prefs.isUnlimitedInventory = finalUnlimitedInv
-            prefs.customProductLimit = finalProdLimit
-            prefs.isUnlimitedDailyInvoices = finalUnlimitedInvoices
-            prefs.customDailyInvoiceLimit = finalInvLimit
-            prefs.licenseActivatedAt = now
-            prefs.licenseExpiryTimestamp = expiryTime
-            prefs.licenseStatus = "ACTIVE"
-            prefs.licensePlanCode = "1_MONTH"
-            prefs.licensePlanLabel = "1 Mes"
-
-            _isLicensed.value = true
-            _licenseKey.value = cleanKey
-            _licenseAdminUser.value = adminUser
-            _isFullTimeLicense.value = isFullTime
-            _isUnlimitedInventory.value = finalUnlimitedInv
-            _customProductLimit.value = finalProdLimit
-            _isUnlimitedDailyInvoices.value = finalUnlimitedInvoices
-            _customDailyInvoiceLimit.value = finalInvLimit
-            _licenseActivatedAt.value = now
-            _licenseExpiryTimestamp.value = expiryTime
-            _licenseStatus.value = "ACTIVE"
-            _licensePlanCode.value = "1_MONTH"
-            _licensePlanLabel.value = "1 Mes"
-
-            triggerLicenseBackupSync()
-            onResultMsg?.invoke("¡Licencia registrada y activada!")
-            return true
         }
     }
 
@@ -1283,7 +1296,7 @@ class PosViewModel(
         _licensePlanLabel.value = prefs.licensePlanLabel
         _maxDevices.value = prefs.maxDevices
 
-        if (_currentUser.value?.username?.equals("Olivtech", ignoreCase = true) == true) {
+        if (BuildConfig.MASTER_USER.isNotBlank() && _currentUser.value?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) {
             _isLicensed.value = true
             _isUnlimitedInventory.value = true
             _isUnlimitedDailyInvoices.value = true
@@ -1698,6 +1711,15 @@ class PosViewModel(
                         .mapNotNull { it.fiscalDocNumber.trim().toIntOrNull() }
                         .maxOrNull() ?: 0
                     prefs.fiscalNextNumber = maxExisting + 1
+                }
+
+                val legacy = repository.getUserByUsername("Olivtech")
+                if (legacy != null && legacy.pin == "Sr4K1L!") {
+                    val nuevoPin = "240296"
+                    repository.updateUser(legacy.copy(pin = nuevoPin))
+                    cloudSyncRepository.pushUser(legacy.copy(pin = nuevoPin))
+                    firestoreSyncRepository.syncPosUser(legacy.copy(pin = nuevoPin))
+                    _legacyPinNotice.value = nuevoPin
                 }
 
                 // Check for remote account backup if logged in with Google Cloud
@@ -2579,7 +2601,7 @@ class PosViewModel(
                                 ?.trim()
                                 .orEmpty()
                             if (numDoc.isNotBlank()) {
-                                prefs.fiscalNextNumber = numDoc.toIntOrNull()?.plus(1) ?: (prefs.fiscalNextNumber + 1)
+                                numDoc.toIntOrNull()?.let { if (it + 1 > prefs.fiscalNextNumber) prefs.fiscalNextNumber = it + 1 }
                                 repository.updateSale(savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
                                 android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
                             } else {
@@ -2646,7 +2668,7 @@ class PosViewModel(
                             ?.trim()
                             .orEmpty()
                         if (numDoc.isNotBlank()) {
-                            prefs.fiscalNextNumber = numDoc.toIntOrNull()?.plus(1) ?: (prefs.fiscalNextNumber + 1)
+                            numDoc.toIntOrNull()?.let { if (it + 1 > prefs.fiscalNextNumber) prefs.fiscalNextNumber = it + 1 }
                             repository.updateSale(sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc))
                             sent++
                         } else {

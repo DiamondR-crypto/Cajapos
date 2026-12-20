@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.ui.PosViewModel
 import com.example.ui.components.ChangePasswordDialog
@@ -166,7 +167,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
 
-    val isAdmin = currentUser == null || currentUser?.role == "ADMIN" || currentUser?.username.equals("Olivtech", ignoreCase = true)
+    val isAdmin = currentUser == null || currentUser?.role == "ADMIN" || (BuildConfig.MASTER_USER.isNotBlank() && currentUser?.username.equals(BuildConfig.MASTER_USER, ignoreCase = true))
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
     var showEncryptedImportDialog by remember { mutableStateOf(false) }
     var encryptedPassphrase by remember { mutableStateOf("") }

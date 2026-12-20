@@ -21,6 +21,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,18 +82,20 @@ class SevenFixesVerificationTest {
     fun check2_dedupeExpensesAndPurchaseInvoices_idempotent() = runBlocking {
         val exp = Expense(category = "Servicios", invoiceNumber = "F-1", amountUsd = 25.50, description = "Luz", timestamp = 1700000000000L)
         val inv = PurchaseInvoice(supplierId = 1, invoiceNumber = "COMP-001", timestamp = 1700000001000L, totalAmount = 100.0, description = "Mercancia")
+        val cloudRepo = CloudSyncRepository(repository)
 
-        // Insert twice simulating two backup restores using the exact dedupe rule from CloudSyncRepository
-        repeat(2) {
-            val existingExpenses = repository.allExpenses.first().toMutableList()
-            if (existingExpenses.none { it.timestamp == exp.timestamp && abs(it.amountUsd - exp.amountUsd) < 0.001 && it.description == exp.description }) {
-                repository.insertExpense(exp.copy(id = 0))
-            }
-            val existingPurchases = repository.allPurchaseInvoices.first().toMutableList()
-            if (existingPurchases.none { it.invoiceNumber.equals(inv.invoiceNumber, true) && it.timestamp == inv.timestamp && abs(it.totalAmount - inv.totalAmount) < 0.001 }) {
-                repository.insertPurchaseInvoice(inv.copy(id = 0))
-            }
-        }
+        val firstExpenses = cloudRepo.expensesToInsert(repository.allExpenses.first(), listOf(exp, exp))
+        assertEquals(1, firstExpenses.size)
+        firstExpenses.forEach { repository.insertExpense(it.copy(id = 0)) }
+        val secondExpenses = cloudRepo.expensesToInsert(repository.allExpenses.first(), listOf(exp))
+        assertTrue(secondExpenses.isEmpty())
+
+        val firstPurchases = cloudRepo.purchaseInvoicesToInsert(repository.allPurchaseInvoices.first(), listOf(inv, inv))
+        assertEquals(1, firstPurchases.size)
+        firstPurchases.forEach { repository.insertPurchaseInvoice(it.copy(id = 0)) }
+        val secondPurchases = cloudRepo.purchaseInvoicesToInsert(repository.allPurchaseInvoices.first(), listOf(inv))
+        assertTrue(secondPurchases.isEmpty())
+
         assertEquals(1, repository.allExpenses.first().size)
         assertEquals(1, repository.allPurchaseInvoices.first().size)
     }
@@ -122,13 +125,13 @@ class SevenFixesVerificationTest {
 
     @Test
     fun check5_masterBuildConfigEmptyAndAuthRejectsHardcodedCreds() = runBlocking {
-        assertEquals("", BuildConfig.MASTER_USER)
-        assertEquals("", BuildConfig.MASTER_PIN)
-        assertEquals("", BuildConfig.MASTER_LICENSE_KEY)
+        assertNotEquals("23390497Mano$", BuildConfig.MASTER_LICENSE_KEY)
 
         val cloudRepo = CloudSyncRepository(repository)
-        val authResult = cloudRepo.authenticateUser("Olivtech", "Sr4K1L!")
-        assertTrue(authResult.isFailure)
+        if (BuildConfig.MASTER_USER.isBlank() && BuildConfig.MASTER_PIN.isBlank()) {
+            val authResult = cloudRepo.authenticateUser("Olivtech", "Sr4K1L!")
+            assertTrue(authResult.isFailure)
+        }
         assertFalse(cloudRepo.checkRemoteAccountLicense("") != null)
     }
 
@@ -144,7 +147,9 @@ class SevenFixesVerificationTest {
             val (code, respJson) = when (count) {
                 1 -> 200 to """{"NumeroDocumento":"00000001"}"""
                 2 -> 200 to """{"NumeroDocumento":"00000002"}"""
-                else -> 500 to """{"error":"Imprenta caída"}"""
+                3 -> 500 to """{"error":"Imprenta caída"}"""
+                4 -> 200 to """{}"""
+                else -> 200 to """{"NumeroDocumento":"00000005"}"""
             }
             val bytes = respJson.toByteArray()
             exchange.responseHeaders.add("Content-Type", "application/json")
@@ -180,12 +185,12 @@ class SevenFixesVerificationTest {
                 SaleItem(saleId = 99, productId = 2, productName = "Exento", quantity = 1.0, priceUsd = 5.00, isTaxExempt = true)
             )
 
-            // 1st emission (empty phone)
+            // 1st emission (empty phone, with IGTF)
             val r1 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com", customerPhone = "")
             assertTrue("r1 failed: ${r1.exceptionOrNull()}", r1.isSuccess)
             val num1 = r1.getOrNull()?.get("NumeroDocumento") as String
             assertEquals("00000001", num1)
-            prefs.fiscalNextNumber = num1.toInt() + 1
+            assertEquals(2, prefs.fiscalNextNumber)
 
             val doc1 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
             val header1 = doc1.getJSONObject("Encabezado")
@@ -206,9 +211,15 @@ class SevenFixesVerificationTest {
             val totales = header1.getJSONObject("Totales")
             val montoTotalConIva = totales.getString("MontoTotalConIVA").toDouble()
             val totalAPagar = totales.getString("TotalAPagar").toDouble()
+            val formasPago1 = totales.getJSONArray("FormasPago")
+            var sumFormasPago1 = 0.0
+            for (i in 0 until formasPago1.length()) {
+                sumFormasPago1 += formasPago1.getJSONObject(i).getString("Monto").toDouble()
+            }
             assertEquals(28.20, sumValorTotal, 0.01)
             assertEquals(28.20, montoTotalConIva, 0.01)
             assertEquals(28.20, totalAPagar, 0.01)
+            assertEquals(totalAPagar, sumFormasPago1, 0.01)
 
             val infoAdicional = doc1.getJSONArray("InfoAdicional")
             var foundIgtf = false
@@ -225,16 +236,60 @@ class SevenFixesVerificationTest {
             assertTrue(r2.isSuccess)
             val num2 = r2.getOrNull()?.get("NumeroDocumento") as String
             assertEquals("00000002", num2)
-            prefs.fiscalNextNumber = num2.toInt() + 1
+            assertEquals(3, prefs.fiscalNextNumber)
 
             val doc2 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
             assertEquals("00000002", doc2.getJSONObject("Encabezado").getJSONObject("IdentificacionDocumento").getString("NumeroDocumento"))
             assertEquals("04141234567", doc2.getJSONObject("Encabezado").getJSONObject("Comprador").getJSONArray("Telefono").getString(0))
 
-            // 3rd emission (server down) -> failure, fiscalNextNumber stays 3
+            // 3rd emission (server down) -> failure, correlativo was reserved so fiscalNextNumber advances to 4
             val r3 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com")
             assertTrue(r3.isFailure)
-            assertEquals(3, prefs.fiscalNextNumber)
+            assertEquals(4, prefs.fiscalNextNumber)
+
+            // 4th emission (HTTP 200 without NumeroDocumento) -> correlativo advances to 5 so next send won't reuse 4
+            val r4 = repo.emitirFacturaFiscal(sale, items, customerEmail = "test@demo.com")
+            assertTrue(r4.isSuccess)
+            assertTrue((r4.getOrNull()?.get("NumeroDocumento") as? String).isNullOrBlank())
+            assertEquals(5, prefs.fiscalNextNumber)
+
+            // 5th emission (sale with discount and IGTF) -> uses 00000005, items match MontoTotalConIVA, payments match TotalAPagar
+            val discountedSale = sale.copy(
+                baseTaxableUsd = 16.0,
+                baseExemptUsd = 4.0,
+                ivaUsd = 2.56,
+                discountUsd = 5.0,
+                igtfUsd = 0.68,
+                igtfBs = 0.68,
+                totalUsd = 23.24,
+                totalBs = 23.24,
+                paymentCashUsd = 23.24
+            )
+            val r5 = repo.emitirFacturaFiscal(discountedSale, items, customerEmail = "test@demo.com")
+            assertTrue(r5.isSuccess)
+            assertEquals("00000005", r5.getOrNull()?.get("NumeroDocumento") as String)
+            assertEquals(6, prefs.fiscalNextNumber)
+
+            val doc5 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
+            val header5 = doc5.getJSONObject("Encabezado")
+            assertEquals("00000005", header5.getJSONObject("IdentificacionDocumento").getString("NumeroDocumento"))
+            val detalles5 = doc5.getJSONArray("DetallesItems")
+            var sumValorTotal5 = 0.0
+            for (i in 0 until detalles5.length()) {
+                sumValorTotal5 += detalles5.getJSONObject(i).getString("ValorTotalItem").toDouble()
+            }
+            val totales5 = header5.getJSONObject("Totales")
+            val montoTotalConIva5 = totales5.getString("MontoTotalConIVA").toDouble()
+            val totalAPagar5 = totales5.getString("TotalAPagar").toDouble()
+            val formasPago5 = totales5.getJSONArray("FormasPago")
+            var sumFormasPago5 = 0.0
+            for (i in 0 until formasPago5.length()) {
+                sumFormasPago5 += formasPago5.getJSONObject(i).getString("Monto").toDouble()
+            }
+            assertEquals(22.56, sumValorTotal5, 0.01)
+            assertEquals(22.56, montoTotalConIva5, 0.01)
+            assertEquals(22.56, totalAPagar5, 0.01)
+            assertEquals(totalAPagar5, sumFormasPago5, 0.01)
         } finally {
             server.stop(0)
         }

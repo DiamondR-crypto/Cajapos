@@ -104,6 +104,22 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
+    val legacyPinNotice by viewModel.legacyPinNotice.collectAsStateWithLifecycle()
+    if (legacyPinNotice != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("PIN de administrador actualizado", fontWeight = FontWeight.Bold) },
+            text = { Text("Por seguridad se cambió el PIN del usuario Olivtech. El nuevo PIN es $legacyPinNotice. Cámbialo en Ajustes, Usuarios.") },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.clearLegacyPinNotice() }
+                ) {
+                    Text("Entendido")
+                }
+            }
+        )
+    }
+
     val isWelcomeSetupCompleted by viewModel.isWelcomeSetupCompleted.collectAsStateWithLifecycle()
     if (!isWelcomeSetupCompleted) {
         WelcomeSetupScreen(viewModel)

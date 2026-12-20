@@ -39,7 +39,7 @@ fun ChangePasswordDialog(
     val activeUser = currentUser?.username?.ifBlank { null }
         ?: cloudUsername.ifBlank { null }
         ?: viewModel.prefs.cloudUsername.ifBlank { null }
-        ?: "Olivtech"
+        ?: currentUser?.username.orEmpty()
 
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }

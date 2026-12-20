@@ -99,7 +99,9 @@ class ImprentaDigitalRepository(
             val fechaStr = dateFormat.format(now)
             val horaStr = timeFormat.format(now)
 
-            val numeroDoc = String.format(Locale.US, "%08d", prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1)
+            val numeroAsignado = prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1
+            prefs.fiscalNextNumber = numeroAsignado + 1
+            val numeroDoc = String.format(Locale.US, "%08d", numeroAsignado)
 
             val finalEmail = customerEmail.trim().ifBlank {
                 sale.customerEmail.trim().ifBlank {
@@ -111,6 +113,10 @@ class ImprentaDigitalRepository(
                 }
             }
 
+            val baseTotal = items.sumOf { if (it.isTaxExempt) it.priceUsd * it.quantity else (it.priceUsd / 1.16) * it.quantity }
+            val descuento = sale.discountUsd.coerceIn(0.0, baseTotal)
+            val factorDescuento = if (baseTotal > 0.0001) ((baseTotal - descuento) / baseTotal).coerceIn(0.0, 1.0) else 1.0
+
             val itemsList = items.mapIndexed { idx, item ->
                 val lineNum = (idx + 1).toString()
                 val isExempt = item.isTaxExempt
@@ -118,8 +124,10 @@ class ImprentaDigitalRepository(
                 val tasaIva = if (isExempt) "0" else "16"
                 val baseUnitaria = if (isExempt) item.priceUsd else item.priceUsd / 1.16
                 val baseLinea = baseUnitaria * item.quantity
-                val valorIva = if (isExempt) 0.0 else baseLinea * 0.16
-                val totalItem = baseLinea + valorIva
+                val baseNeta = baseLinea * factorDescuento
+                val descuentoLinea = baseLinea - baseNeta
+                val valorIva = if (isExempt) 0.0 else baseNeta * 0.16
+                val totalItem = baseNeta + valorIva
 
                 mapOf(
                     "NumeroLinea" to lineNum,
@@ -130,7 +138,7 @@ class ImprentaDigitalRepository(
                     "Cantidad" to item.quantity.toString(),
                     "UnidadMedida" to "UNT",
                     "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitaria),
-                    "DescuentoMonto" to "0.00",
+                    "DescuentoMonto" to String.format(Locale.US, "%.2f", descuentoLinea),
                     "RecargoMonto" to "0.00",
                     "PrecioItem" to String.format(Locale.US, "%.2f", baseLinea),
                     "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", baseLinea),
@@ -142,13 +150,15 @@ class ImprentaDigitalRepository(
                 )
             }
 
+            val totalFiscalBs = (sale.baseTaxableUsd + sale.baseExemptUsd + sale.ivaUsd) * sale.rateBcv
+
             val formasPago = mutableListOf<Map<String, Any>>()
             if (sale.paymentCashUsd > 0.001) {
                 formasPago.add(mapOf(
                     "Descripcion" to "Efectivo Divisa",
                     "Fecha" to fechaStr,
                     "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCashUsd * sale.rateBcv),
+                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv - sale.igtfBs)),
                     "Moneda" to "VES",
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
@@ -178,7 +188,7 @@ class ImprentaDigitalRepository(
                     "Descripcion" to "Inmediato",
                     "Fecha" to fechaStr,
                     "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.totalBs),
+                    "Monto" to String.format(Locale.US, "%.2f", totalFiscalBs),
                     "Moneda" to "VES",
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
@@ -189,7 +199,6 @@ class ImprentaDigitalRepository(
             val tipoIdentificacion = if (firstChar in listOf("V", "E", "J", "G", "P")) firstChar else "V"
             val numeroIdentificacion = rawDoc.filter { it.isDigit() }.ifBlank { "12345678" }
             val cleanPhone = customerPhone.trim()
-            val totalFiscalBs = (sale.baseTaxableUsd + sale.baseExemptUsd + sale.ivaUsd) * sale.rateBcv
 
             val payload = mapOf(
                 "DocumentoElectronico" to mapOf(

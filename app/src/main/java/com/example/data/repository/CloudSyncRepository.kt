@@ -1171,30 +1171,14 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 }
             }
 
-            val existingExpenses = localRepository.allExpenses.first().toMutableList()
-            for (expense in backup.expenses) {
-                val exists = existingExpenses.any { exp ->
-                    exp.timestamp == expense.timestamp &&
-                        kotlin.math.abs(exp.amountUsd - expense.amountUsd) < 0.001 &&
-                        exp.description == expense.description
-                }
-                if (!exists) {
-                    localRepository.insertExpense(expense.copy(id = 0))
-                    existingExpenses.add(expense)
-                }
+            val existingExpenses = localRepository.allExpenses.first()
+            for (expense in expensesToInsert(existingExpenses, backup.expenses)) {
+                localRepository.insertExpense(expense.copy(id = 0))
             }
 
-            val existingPurchases = localRepository.allPurchaseInvoices.first().toMutableList()
-            for (purchase in backup.purchaseInvoices) {
-                val exists = existingPurchases.any {
-                    it.invoiceNumber.equals(purchase.invoiceNumber, true) &&
-                        it.timestamp == purchase.timestamp &&
-                        kotlin.math.abs(it.totalAmount - purchase.totalAmount) < 0.001
-                }
-                if (!exists) {
-                    localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
-                    existingPurchases.add(purchase)
-                }
+            val existingPurchases = localRepository.allPurchaseInvoices.first()
+            for (purchase in purchaseInvoicesToInsert(existingPurchases, backup.purchaseInvoices)) {
+                localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
             }
 
             for (sale in backup.sales) {
@@ -1309,5 +1293,45 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 Log.w(TAG, "Error guardando respaldo completo de cuenta en la nube: ${e.message}")
             }
         }
+    }
+
+    internal fun expensesToInsert(
+        existing: List<Expense>,
+        incoming: List<Expense>
+    ): List<Expense> {
+        val seen = existing.toMutableList()
+        val result = mutableListOf<Expense>()
+        for (exp in incoming) {
+            val dup = seen.any {
+                it.timestamp == exp.timestamp &&
+                    kotlin.math.abs(it.amountUsd - exp.amountUsd) < 0.001 &&
+                    it.description == exp.description
+            }
+            if (!dup) {
+                seen.add(exp)
+                result.add(exp)
+            }
+        }
+        return result
+    }
+
+    internal fun purchaseInvoicesToInsert(
+        existing: List<PurchaseInvoice>,
+        incoming: List<PurchaseInvoice>
+    ): List<PurchaseInvoice> {
+        val seen = existing.toMutableList()
+        val result = mutableListOf<PurchaseInvoice>()
+        for (inv in incoming) {
+            val dup = seen.any {
+                it.invoiceNumber.equals(inv.invoiceNumber, true) &&
+                    it.timestamp == inv.timestamp &&
+                    kotlin.math.abs(it.totalAmount - inv.totalAmount) < 0.001
+            }
+            if (!dup) {
+                seen.add(inv)
+                result.add(inv)
+            }
+        }
+        return result
     }
 }

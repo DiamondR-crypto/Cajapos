@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Base64
 import android.util.Log
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.*
 import com.example.data.remote.*
@@ -396,7 +397,7 @@ class FirestoreSyncRepository(
             }
             if (userRef.collection("pos_users").limit(1).get().await().isEmpty) {
                 for (u in localRepository.allUsers.first()) {
-                    if (!u.username.equals("Olivtech", true) && !u.username.equals("default", true)) {
+                    if (!(BuildConfig.MASTER_USER.isNotBlank() && u.username.equals(BuildConfig.MASTER_USER, true)) && !u.username.equals("default", true)) {
                         syncPosUser(u, scheduleBackup = false)
                     }
                 }
@@ -945,7 +946,7 @@ class FirestoreSyncRepository(
                         for (change in snapshot.documentChanges) {
                             if (change.document.metadata.hasPendingWrites()) continue
                             val fsUser = change.document.toObject(FsPosUser::class.java)
-                            if (fsUser.username.equals("Olivtech", true) || fsUser.username.equals("default", true)) {
+                            if ((BuildConfig.MASTER_USER.isNotBlank() && fsUser.username.equals(BuildConfig.MASTER_USER, true)) || fsUser.username.equals("default", true)) {
                                 continue
                             }
                             val existing = localRepository.getUserByUsername(fsUser.username)
@@ -1742,7 +1743,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncPosUser(user: User, scheduleBackup: Boolean = true): Result<Unit> {
-        if (user.username.equals("Olivtech", true) || user.username.equals("default", true)) {
+        if ((BuildConfig.MASTER_USER.isNotBlank() && user.username.equals(BuildConfig.MASTER_USER, true)) || user.username.equals("default", true)) {
             return Result.success(Unit)
         }
         val uid = currentUserId ?: return Result.success(Unit)
@@ -1766,7 +1767,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncPosUserDelete(user: User): Result<Unit> {
-        if (user.username.equals("Olivtech", true) || user.username.equals("default", true)) {
+        if ((BuildConfig.MASTER_USER.isNotBlank() && user.username.equals(BuildConfig.MASTER_USER, true)) || user.username.equals("default", true)) {
             return Result.success(Unit)
         }
         val uid = currentUserId ?: return Result.success(Unit)
@@ -2111,7 +2112,7 @@ class FirestoreSyncRepository(
             prefs.licensePlanLabel = planLabel
             prefs.licenseStatus = if (effExpiry == 0L) "ACTIVE ($planLabel)" else "ACTIVE ($planLabel)"
         } else {
-            val hasOfflineMasterKey = prefs.isLicensed && prefs.licenseKey.equals("23390497Mano$", ignoreCase = true)
+            val hasOfflineMasterKey = prefs.isLicensed && (BuildConfig.MASTER_LICENSE_KEY.isNotBlank() && prefs.licenseKey.equals(BuildConfig.MASTER_LICENSE_KEY, ignoreCase = true))
             if (!(hasOfflineMasterKey && isUntouchedInitialLimited)) {
                 prefs.isLicensed = false
                 prefs.isFullTimeLicense = false
