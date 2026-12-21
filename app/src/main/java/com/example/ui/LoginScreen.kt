@@ -461,6 +461,70 @@ private fun UserSelectionStep(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        var emailNegocio by remember { mutableStateOf("") }
+        var claveNegocio by remember { mutableStateOf("") }
+        var claveVisible by remember { mutableStateOf(false) }
+        var emailLoading by remember { mutableStateOf(false) }
+
+        Text(
+            text = "Entrar con el correo y la contraseña de tu negocio",
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleSmall
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = emailNegocio,
+            onValueChange = { emailNegocio = it },
+            label = { Text("Correo del negocio") },
+            placeholder = { Text("correo@tunegocio.com") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = claveNegocio,
+            onValueChange = { claveNegocio = it },
+            label = { Text("Contraseña del negocio") },
+            singleLine = true,
+            visualTransformation = if (claveVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                TextButton(onClick = { claveVisible = !claveVisible }) {
+                    Text(if (claveVisible) "Ocultar" else "Ver")
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+            onClick = {
+                emailLoading = true
+                viewModel.signInWithEmailPassword(emailNegocio, claveNegocio) { _, msg ->
+                    emailLoading = false
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+            },
+            enabled = !emailLoading && emailNegocio.isNotBlank() && claveNegocio.isNotBlank(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("email_sign_in_button"),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            if (emailLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("Entrando...", fontWeight = FontWeight.Bold)
+            } else {
+                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Entrar con correo y contraseña", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
         val googleAuthEmail by viewModel.googleAuthUserEmail.collectAsStateWithLifecycle()
         val isGoogleSignedIn by viewModel.isGoogleSignedIn.collectAsStateWithLifecycle()
