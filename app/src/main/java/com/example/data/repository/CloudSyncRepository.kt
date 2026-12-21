@@ -301,10 +301,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (email.isBlank()) return
 
         registerNetworkReconnectCallback()
+        saleArrivedCallback = onRemoteSaleOrItemArrived
+        startSafetyPull()
         scope.launch {
-            if (!isHostReachable()) return@launch
-            flushPendingWrites(ignoreBackoff = true)
-            realtimeHelper.pullAllFromSupabaseOnce(client, email)
+            if (isHostReachable()) {
+                flushPendingWrites(ignoreBackoff = true)
+                realtimeHelper.pullAllFromSupabaseOnce(client, email)
+            }
             realtimeHelper.startRealtimeSubscriptions(client, email, scope, onRemoteSaleOrItemArrived)
         }
     }
@@ -312,8 +315,60 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     fun stopSync() {
         flushRetryJob?.cancel()
         flushRetryJob = null
+        stopSafetyPull()
         scope.launch {
             realtimeHelper.stopRealtimeSubscriptions(supabase)
+        }
+    }
+
+    private var safetyPullJob: Job? = null
+    private var saleArrivedCallback: (suspend () -> Unit) = {}
+
+    /**
+     * Red de seguridad: cada 45 s trae solo las ventas. Si un evento de Realtime no llega
+     * (socket caido, telefono dormido, token vencido) la caja se pone al dia igual.
+     */
+    fun startSafetyPull() {
+        if (safetyPullJob?.isActive == true) return
+        safetyPullJob = scope.launch {
+            while (true) {
+                delay(45_000L)
+                if (!hasActiveSupabaseSession()) continue
+                val client = supabase ?: continue
+                val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+                if (email.isBlank()) continue
+                try {
+                    realtimeHelper.pullSalesOnly(client, email)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    fun stopSafetyPull() {
+        safetyPullJob?.cancel()
+        safetyPullJob = null
+    }
+
+    /**
+     * Al volver a primer plano: trae todo lo que cambio mientras la app estaba en segundo
+     * plano y rehace las suscripciones de Realtime.
+     */
+    fun onAppForeground() {
+        if (!isConfigured() || !hasActiveSupabaseSession()) return
+        val client = supabase ?: return
+        val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+        if (email.isBlank()) return
+        startSafetyPull()
+        scope.launch {
+            try {
+                if (isHostReachable(forceCheck = true)) {
+                    flushPendingWrites(ignoreBackoff = true)
+                    realtimeHelper.pullAllFromSupabaseOnce(client, email)
+                }
+                realtimeHelper.startRealtimeSubscriptions(client, email, scope, saleArrivedCallback)
+            } catch (_: Exception) {
+            }
         }
     }
 
