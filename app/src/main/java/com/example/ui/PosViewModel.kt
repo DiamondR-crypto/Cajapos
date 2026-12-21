@@ -300,6 +300,10 @@ class PosViewModel(
         }
     }
 
+    fun onAppForeground() {
+        cloudSyncRepository.onAppForeground()
+    }
+
     fun syncSupabaseNow(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
             if (!cloudSyncRepository.isConfigured() || !cloudSyncRepository.hasActiveSupabaseSession()) {
