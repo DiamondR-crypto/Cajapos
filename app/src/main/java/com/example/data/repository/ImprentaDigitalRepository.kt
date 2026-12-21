@@ -97,12 +97,24 @@ fun leerUrlConsulta(resp: Map<*, *>?): String {
     return raw?.trim().orEmpty()
 }
 
-/** La API espera camelCase (documentoElectronico, encabezado, ...). El payload se arma en PascalCase. */
-private fun aCamelCase(valor: Any?): Any? = when (valor) {
+/**
+ * La API usa camelCase solo en los nodos externos (documentoElectronico, encabezado,
+ * identificacionDocumento, comprador, totales, formasPago, detallesItems, infoAdicional);
+ * los campos internos van en PascalCase tal como aparecen en la documentacion oficial.
+ * Antes se bajaba a minusculas TODAS las claves, lo que rompia Forma/Monto/TipoDocumento/etc.
+ */
+private val NODOS_EXTERNOS = setOf(
+    "DocumentoElectronico", "Encabezado", "IdentificacionDocumento", "Vendedor", "Comprador",
+    "Totales", "FormasPago", "DetallesItems", "InfoAdicional", "TotalesOtraMoneda"
+)
+
+private fun nodosExternosEnCamelCase(valor: Any?): Any? = when (valor) {
     is Map<*, *> -> valor.entries.associate { (k, v) ->
-        (k as? String).orEmpty().replaceFirstChar { it.lowercaseChar() } to aCamelCase(v)
+        val clave = k as? String
+        val nueva = if (clave != null && NODOS_EXTERNOS.contains(clave)) clave.replaceFirstChar { it.lowercaseChar() } else clave
+        nueva to nodosExternosEnCamelCase(v)
     }
-    is List<*> -> valor.map { aCamelCase(it) }
+    is List<*> -> valor.map { nodosExternosEnCamelCase(it) }
     else -> valor
 }
 
@@ -252,7 +264,7 @@ class ImprentaDigitalRepository(
                     "IndicadorBienoServicio" to "1",
                     "Descripcion" to item.productName.take(200),
                     "Cantidad" to item.quantity.toString(),
-                    "UnidadMedida" to "UNT",
+                    "UnidadMedida" to "UND",
                     "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitariaBs),
                     "DescuentoMonto" to String.format(Locale.US, "%.2f", descuentoLineaBs),
                     "RecargoMonto" to "0.00",
@@ -358,14 +370,22 @@ class ImprentaDigitalRepository(
                             "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "TotalAPagar" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "MontoEnLetras" to "Total en bolívares según factura fiscal",
-                            "ImpuestosSubtotal" to listOf(
-                                mapOf(
+                            "ImpuestosSubtotal" to buildList {
+                                add(mapOf(
                                     "CodigoTotalImp" to "G",
                                     "AlicuotaImp" to "16.00",
                                     "BaseImponibleImp" to String.format(Locale.US, "%.2f", baseGravadaBs),
                                     "ValorTotalImp" to String.format(Locale.US, "%.2f", ivaTotalBs)
-                                )
-                            ),
+                                ))
+                                if (baseExentaBs > 0.004) {
+                                    add(mapOf(
+                                        "CodigoTotalImp" to "E",
+                                        "AlicuotaImp" to "00.00",
+                                        "BaseImponibleImp" to String.format(Locale.US, "%.2f", baseExentaBs),
+                                        "ValorTotalImp" to "0.00"
+                                    ))
+                                }
+                            },
                             "FormasPago" to formasPago
                         )
                     ),
@@ -379,8 +399,8 @@ class ImprentaDigitalRepository(
             )
 
             @Suppress("UNCHECKED_CAST")
-            val payloadCamel = aCamelCase(payload) as Map<String, Any>
-            val response = service.emitirDocumento(authHeader, payloadCamel)
+            val payloadFinal = nodosExternosEnCamelCase(payload) as Map<String, Any>
+            val response = service.emitirDocumento(authHeader, payloadFinal)
             if (response.isSuccessful) {
                 val body = response.body() ?: emptyMap()
                 val codigo = codigoDeRespuesta(body)
