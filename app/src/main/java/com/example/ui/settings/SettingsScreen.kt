@@ -2093,7 +2093,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     value = inputImprentaUrl,
                     onValueChange = { inputImprentaUrl = it },
                     label = { Text("URL Base API (Base URL)") },
-                    placeholder = { Text("https://api.imprentadigital.com") },
+                    placeholder = { Text("https://mi-imprenta.com/api") },
                     leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
