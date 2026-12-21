@@ -813,7 +813,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 deviceModel = model,
                 exportedAtMs = now
             )
-            client.postgrest["pos_backups"].upsert(dto, onConflict = "ownerEmail,source")
+            client.postgrest["pos_backups"].upsert(dto)
             prefs.lastSupabaseBackupTimestamp = now
             Result.success("Respaldo cifrado guardado en Supabase ($prodCount prod., $salesCount ventas).")
         } catch (e: Exception) {
