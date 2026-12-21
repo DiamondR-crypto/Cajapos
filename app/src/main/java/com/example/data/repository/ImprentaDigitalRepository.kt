@@ -34,6 +34,43 @@ fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
     return raw?.trim().orEmpty()
 }
 
+fun leerControlDeRespuesta(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val resultado = resp["resultado"] as? Map<*, *>
+    val raw = (resultado?.get("numeroControl") as? String)
+        ?: (resultado?.get("NumeroControl") as? String)
+        ?: (resp["numeroControl"] as? String)
+        ?: (resp["NumeroControl"] as? String)
+    return raw?.trim().orEmpty()
+}
+
+fun leerRangoAsignado(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val resultado = resp["resultado"] as? Map<*, *>
+    val raw = (resultado?.get("rangoAsignado") as? String)
+        ?: (resultado?.get("RangoAsignado") as? String)
+        ?: (resp["rangoAsignado"] as? String)
+    return raw?.trim().orEmpty()
+}
+
+fun leerUrlConsulta(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val resultado = resp["resultado"] as? Map<*, *>
+    val raw = (resultado?.get("urlConsulta") as? String)
+        ?: (resultado?.get("UrlConsulta") as? String)
+        ?: (resp["urlConsulta"] as? String)
+    return raw?.trim().orEmpty()
+}
+
+/** La API espera camelCase (documentoElectronico, encabezado, ...). El payload se arma en PascalCase. */
+private fun aCamelCase(valor: Any?): Any? = when (valor) {
+    is Map<*, *> -> valor.entries.associate { (k, v) ->
+        (k as? String).orEmpty().replaceFirstChar { it.lowercaseChar() } to aCamelCase(v)
+    }
+    is List<*> -> valor.map { aCamelCase(it) }
+    else -> valor
+}
+
 class ImprentaDigitalRepository(
     private val prefs: PreferencesManager
 ) {
@@ -46,7 +83,7 @@ class ImprentaDigitalRepository(
         .build()
 
     private fun getService(): ImprentaDigitalApiService {
-        val baseUrl = prefs.imprentaDigitalBaseUrl.ifBlank { "https://api.imprentadigital.com" }
+        val baseUrl = prefs.imprentaDigitalBaseUrl.ifBlank { "https://demoemisionv2.thefactoryhka.com.ve/api" }
         val cleanUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
         return Retrofit.Builder()
             .baseUrl(cleanUrl)
@@ -111,11 +148,12 @@ class ImprentaDigitalRepository(
             val service = getService()
             val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
 
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-            val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.US)
+            val timeFormat = SimpleDateFormat("hh:mm:ss a", Locale.US)
             val now = Date(sale.timestamp)
             val fechaStr = dateFormat.format(now)
-            val horaStr = timeFormat.format(now)
+            // La imprenta exige la hora en 12 horas y en minusculas: "05:45:00 am"
+            val horaStr = timeFormat.format(now).lowercase(Locale.US)
 
             val numeroDoc = sale.fiscalDocNumber.trim()
             if (numeroDoc.isBlank()) {
@@ -281,7 +319,9 @@ class ImprentaDigitalRepository(
                 )
             )
 
-            val response = service.emitirDocumento(authHeader, payload)
+            @Suppress("UNCHECKED_CAST")
+            val payloadCamel = aCamelCase(payload) as Map<String, Any>
+            val response = service.emitirDocumento(authHeader, payloadCamel)
             if (response.isSuccessful) {
                 val body = response.body() ?: emptyMap()
                 Log.i(TAG, "Documento fiscal emitido exitosamente en Imprenta Digital: $body")
