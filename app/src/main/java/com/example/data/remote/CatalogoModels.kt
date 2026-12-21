@@ -9,7 +9,7 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.random.Random
 
-const val CATALOGO_BASE_URL = "https://diamondr-crypto.github.io/cajapos-licencias/catalogo/index.html"
+const val CATALOGO_BASE_URL = "https://tienda.smart286.store/index.html"
 const val CATALOGO_BUCKET = "catalogo"
 const val CATALOGO_FIRESTORE_MAX_ENTRIES = 400
 const val CATALOGO_MAX_PHOTO_PX = 1024
