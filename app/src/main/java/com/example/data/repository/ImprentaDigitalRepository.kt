@@ -361,7 +361,7 @@ class ImprentaDigitalRepository(
                     "Forma" to "02",
                     "Monto" to String.format(Locale.US, "%.2f", sale.paymentMobileBs),
                     "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                    "TipoCambio" to "0.0000"
                 ))
             }
             if (sale.paymentCardBs > 0.001) {
@@ -371,7 +371,7 @@ class ImprentaDigitalRepository(
                     "Forma" to "03",
                     "Monto" to String.format(Locale.US, "%.2f", sale.paymentCardBs),
                     "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                    "TipoCambio" to "0.0000"
                 ))
             }
             if (formasPago.isEmpty()) {
