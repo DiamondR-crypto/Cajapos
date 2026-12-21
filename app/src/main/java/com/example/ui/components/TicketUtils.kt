@@ -1224,7 +1224,9 @@ object TicketUtils {
         } else {
             String.format(Locale.US, "%08d", sale.id)
         }
-        val controlNumber = if (sale.fiscalDocNumber.isNotBlank()) {
+        val controlNumber = if (sale.fiscalControlNumber.isNotBlank()) {
+            sale.fiscalControlNumber
+        } else if (sale.fiscalDocNumber.isNotBlank()) {
             if (sale.fiscalDocNumber.contains("-")) sale.fiscalDocNumber else "00-${sale.fiscalDocNumber.padStart(8, '0')}"
         } else {
             "No Fiscal"
@@ -1240,7 +1242,7 @@ object TicketUtils {
             docTitle = "FACTURA",
             docNumber = docNumber,
             controlNumber = controlNumber,
-            controlIsRed = !sale.fiscalDocNumber.isNotBlank(),
+            controlIsRed = sale.fiscalControlNumber.isBlank() && sale.fiscalDocNumber.isBlank(),
             issueTimestamp = sale.timestamp,
             dueTimestamp = dueTimestamp,
             operationCode = sale.cashRegisterNumber.ifBlank { prefs.cashRegisterNumber.ifBlank { "01" } },
