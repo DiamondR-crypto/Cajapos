@@ -118,6 +118,75 @@ private fun nodosExternosEnCamelCase(valor: Any?): Any? = when (valor) {
     else -> valor
 }
 
+private fun numeroALetras(valor: Long): String {
+    if (valor == 0L) return "cero"
+    val unidades = arrayOf(
+        "", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve",
+        "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete",
+        "dieciocho", "diecinueve", "veinte", "veintiun", "veintidos", "veintitres",
+        "veinticuatro", "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve"
+    )
+    val decenas = arrayOf("", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa")
+    val centenas = arrayOf(
+        "", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos",
+        "seiscientos", "setecientos", "ochocientos", "novecientos"
+    )
+
+    fun menorMil(x: Int): String {
+        if (x == 0) return ""
+        if (x == 100) return "cien"
+        val sb = StringBuilder()
+        val c = x / 100
+        val resto = x % 100
+        if (c > 0) sb.append(centenas[c])
+        if (resto > 0) {
+            if (sb.isNotEmpty()) sb.append(" ")
+            if (resto < 30) {
+                sb.append(unidades[resto])
+            } else {
+                sb.append(decenas[resto / 10])
+                if (resto % 10 > 0) sb.append(" y ").append(unidades[resto % 10])
+            }
+        }
+        return sb.toString()
+    }
+
+    fun menorMillon(x: Int): String {
+        if (x == 0) return ""
+        val miles = x / 1000
+        val resto = x % 1000
+        val sb = StringBuilder()
+        if (miles > 0) sb.append(if (miles == 1) "mil" else "${menorMil(miles)} mil")
+        if (resto > 0) {
+            if (sb.isNotEmpty()) sb.append(" ")
+            sb.append(menorMil(resto))
+        }
+        return sb.toString()
+    }
+
+    return when {
+        valor < 1000L -> menorMil(valor.toInt())
+        valor < 1_000_000L -> menorMillon(valor.toInt())
+        else -> {
+            val millones = (valor / 1_000_000L).toInt()
+            val resto = (valor % 1_000_000L).toInt()
+            val sb = StringBuilder()
+            sb.append(if (millones == 1) "un millon" else "${menorMillon(millones)} millones")
+            if (resto > 0) sb.append(" ").append(menorMillon(resto))
+            sb.toString()
+        }
+    }
+}
+
+/** Monto en letras como lo pide la imprenta: "veintinueve mil ... bolivares con noventa y seis centimos". */
+fun montoEnLetras(monto: Double, moneda: String): String {
+    val entero = monto.toLong()
+    val centimos = Math.round((monto - entero) * 100).toInt().coerceIn(0, 99)
+    val letras = numeroALetras(entero)
+    val cent = if (centimos == 0) "cero centimos" else "${numeroALetras(centimos.toLong())} centimos"
+    return "$letras $moneda con $cent"
+}
+
 class ImprentaDigitalRepository(
     private val prefs: PreferencesManager
 ) {
@@ -179,7 +248,8 @@ class ImprentaDigitalRepository(
         sale: Sale,
         items: List<SaleItem>,
         customerEmail: String = "",
-        customerPhone: String = ""
+        customerPhone: String = "",
+        customerAddress: String = ""
     ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
@@ -215,15 +285,8 @@ class ImprentaDigitalRepository(
                 return@withContext Result.failure(ImprentaRechazada("La venta no tiene número fiscal asignado."))
             }
 
-            val finalEmail = customerEmail.trim().ifBlank {
-                sale.customerEmail.trim().ifBlank {
-                    prefs.companyGoogleAccount.ifBlank {
-                        prefs.googleAccount.ifBlank {
-                            prefs.licenseGoogleAccount.ifBlank { "facturacion@cajapos.com" }
-                        }
-                    }
-                }
-            }
+            // Nunca se inventa un correo: si el cliente no tiene, la API recibe la lista vacia.
+            val finalEmail = customerEmail.trim().ifBlank { sale.customerEmail.trim() }
 
             val baseTotal = items.sumOf { if (it.isTaxExempt) it.priceUsd * it.quantity else (it.priceUsd / 1.16) * it.quantity }
             val descuento = sale.discountUsd.coerceIn(0.0, baseTotal)
@@ -298,7 +361,7 @@ class ImprentaDigitalRepository(
                     "Forma" to "02",
                     "Monto" to String.format(Locale.US, "%.2f", sale.paymentMobileBs),
                     "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
             }
             if (sale.paymentCardBs > 0.001) {
@@ -308,7 +371,7 @@ class ImprentaDigitalRepository(
                     "Forma" to "03",
                     "Monto" to String.format(Locale.US, "%.2f", sale.paymentCardBs),
                     "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
             }
             if (formasPago.isEmpty()) {
@@ -353,11 +416,11 @@ class ImprentaDigitalRepository(
                             "TipoIdentificacion" to tipoIdentificacion,
                             "NumeroIdentificacion" to numeroIdentificacion,
                             "RazonSocial" to sale.customerName.ifBlank { "Cliente Consumidor Final" },
-                            "Direccion" to "Dirección del Cliente",
+                            "Direccion" to customerAddress.trim().ifBlank { "Dirección del Cliente" },
                             "Pais" to "VE",
                             "Notificar" to "Si",
                             "Telefono" to if (cleanPhone.isNotBlank()) listOf(cleanPhone) else emptyList<String>(),
-                            "Correo" to listOf(finalEmail)
+                            "Correo" to if (finalEmail.isBlank()) emptyList<String>() else listOf(finalEmail)
                         ),
                         "Totales" to mapOf(
                             "NroItems" to items.size.toString(),
@@ -369,7 +432,7 @@ class ImprentaDigitalRepository(
                             "TotalIVA" to String.format(Locale.US, "%.2f", ivaTotalBs),
                             "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "TotalAPagar" to String.format(Locale.US, "%.2f", totalFiscalBs),
-                            "MontoEnLetras" to "Total en bolívares según factura fiscal",
+                            "MontoEnLetras" to montoEnLetras(totalFiscalBs, "bolivares"),
                             "ImpuestosSubtotal" to buildList {
                                 add(mapOf(
                                     "CodigoTotalImp" to "G",
@@ -400,7 +463,17 @@ class ImprentaDigitalRepository(
 
             @Suppress("UNCHECKED_CAST")
             val payloadFinal = nodosExternosEnCamelCase(payload) as Map<String, Any>
-            val response = service.emitirDocumento(authHeader, payloadFinal)
+            var intento = service.emitirDocumento(authHeader, payloadFinal)
+            if (intento.code() == 401 || intento.code() == 403) {
+                // Token vencido: se pide uno nuevo y se reintenta una sola vez.
+                prefs.imprentaDigitalToken = ""
+                if (authenticate().isSuccess) {
+                    val nuevoToken = prefs.imprentaDigitalToken.trim()
+                    val nuevoHeader = if (nuevoToken.startsWith("Bearer ", true)) nuevoToken else "Bearer $nuevoToken"
+                    intento = service.emitirDocumento(nuevoHeader, payloadFinal)
+                }
+            }
+            val response = intento
             if (response.isSuccessful) {
                 val body = response.body() ?: emptyMap()
                 val codigo = codigoDeRespuesta(body)
@@ -415,10 +488,19 @@ class ImprentaDigitalRepository(
             } else {
                 val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
                 Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
-                if (response.code() in 400..499) {
-                    Result.failure(ImprentaRechazada(errorBody))
-                } else {
-                    Result.failure(ImprentaSinConfirmar(errorBody))
+                when (response.code()) {
+                    401, 403 -> Result.failure(
+                        ImprentaRechazadaFiscal("La imprenta rechazo las credenciales (HTTP ${response.code()}): $errorBody")
+                    )
+                    429 -> Result.failure(
+                        ImprentaSinConfirmar("La imprenta esta limitando las peticiones (HTTP 429). Se reintentara: $errorBody")
+                    )
+                    in 500..599 -> Result.failure(
+                        ImprentaSinConfirmar("Error del servidor de la imprenta (HTTP ${response.code()}). Se reintentara: $errorBody")
+                    )
+                    else -> Result.failure(
+                        ImprentaRechazadaFiscal("La imprenta rechazo el documento (HTTP ${response.code()}): $errorBody")
+                    )
                 }
             }
         } catch (e: UnknownHostException) {
