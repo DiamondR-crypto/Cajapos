@@ -210,6 +210,7 @@ class SecureEncryptedBackupManager(
 
             // Respaldo nuevo: SIEMPRE con la contraseña del dueño. Sin ella no se sube nada.
             val effectivePassphrase = customPassphrase?.takeIf { it.isNotBlank() }
+                ?: prefs?.backupPassphrase?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException(
                     "Define la contraseña de respaldo de tu cuenta antes de respaldar. " +
                         "Sin esa contraseña el respaldo no se puede abrir."
