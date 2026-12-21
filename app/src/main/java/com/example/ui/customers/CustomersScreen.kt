@@ -283,6 +283,7 @@ fun AddCustomerDialog(
     var address by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
+    val imprentaFallbackEmail by viewModel.imprentaFallbackEmail.collectAsStateWithLifecycle()
 
     // SENIAT Classification
     var clientType by remember { mutableStateOf("PERSONA_NATURAL") } // PERSONA_NATURAL, PERSONA_JURIDICA, GOBIERNO
@@ -428,9 +429,10 @@ fun AddCustomerDialog(
 
                     OutlinedButton(
                         onClick = {
-                            val defaultEmail = viewModel.getEffectiveAccountEmail()
+                            // El boton N/A usa el correo de respaldo del negocio (Ajustes), no el de la cuenta.
+                            val defaultEmail = imprentaFallbackEmail.ifBlank { viewModel.getEffectiveAccountEmail() }
                             email = defaultEmail
-                            Toast.makeText(context, "Asignado correo de la cuenta: $defaultEmail", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Correo de respaldo asignado: $defaultEmail", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp),
