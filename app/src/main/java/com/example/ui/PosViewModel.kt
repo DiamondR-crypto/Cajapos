@@ -38,6 +38,8 @@ import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
 import com.example.data.repository.leerControlDeRespuesta
+import com.example.data.repository.leerRangoAsignado
+import com.example.data.repository.leerUrlConsulta
 import com.example.data.repository.leerNumeroDeRespuesta
 import com.example.ui.assistant.*
 import com.example.utils.GeminiLiveCallbacks
@@ -2976,12 +2978,16 @@ class PosViewModel(
                             saleToEmit,
                             savedItems,
                             resolvedCustomerEmail,
-                            matchedCustomer?.phone.orEmpty()
+                            matchedCustomer?.phone.orEmpty(),
+                            matchedCustomer?.address.orEmpty()
                         )
                         res.onSuccess { resp ->
                             val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
                             val control = leerControlDeRespuesta(resp)
-                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "")
+                            val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
+                                listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
+                            }.orEmpty()
+                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
@@ -3089,12 +3095,16 @@ class PosViewModel(
                         saleToEmit,
                         items,
                         emailToUse,
-                        matchedCust?.phone.orEmpty()
+                        matchedCust?.phone.orEmpty(),
+                        matchedCust?.address.orEmpty()
                     )
                     res.onSuccess { resp ->
                         val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
                         val control = leerControlDeRespuesta(resp)
-                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "")
+                        val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
+                            listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
+                        }.orEmpty()
+                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
