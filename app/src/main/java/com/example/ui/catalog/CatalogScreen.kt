@@ -70,6 +70,9 @@ fun CatalogScreen(
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
 
+    // Tope de productos publicados que trae la licencia (0 = sin límite).
+    val catalogProductLimit by viewModel.catalogProductLimit.collectAsStateWithLifecycle()
+
     val canEditRateManually = remember(currentUser, isMasterAccount) {
         AssistantGate.isAdminOrMaster(currentUser?.role, isMasterAccount)
     }
@@ -208,8 +211,29 @@ fun CatalogScreen(
         else Toast.makeText(context, "Se requiere permiso de cámara para tomar la foto.", Toast.LENGTH_SHORT).show()
     }
 
+    val remoteByOrigen = remember(remoteProducts) {
+        remoteProducts.filter { !it.origenId.isNullOrBlank() }.associateBy { it.origenId!!.trim() }
+    }
+    val publishedCount = remember(remoteProducts) { remoteProducts.count { it.publicado } }
+    // Publicados que quedarían si se aplica el borrador. El tope cuenta solo los publicados.
+    val nuevosEnBorrador = remember(draft, remoteByOrigen) {
+        draft.count { (oid, marcar) -> marcar && remoteByOrigen[oid]?.publicado != true }
+    }
+    val quitadosEnBorrador = remember(draft, remoteByOrigen) {
+        draft.count { (oid, marcar) -> !marcar && remoteByOrigen[oid]?.publicado == true }
+    }
+    val publicadosConBorrador = publishedCount + nuevosEnBorrador - quitadosEnBorrador
+    val topeCatalogo = catalogProductLimit
+    val topeAlcanzado = topeCatalogo > 0 && publicadosConBorrador >= topeCatalogo
+    val avisoTope = "Tu licencia permite $topeCatalogo productos publicados y ya llevas $publicadosConBorrador. " +
+        "Despublica uno para publicar otro."
+
     fun openSyncPlan() {
         val target = negocio ?: return
+        if (topeCatalogo > 0 && publicadosConBorrador > topeCatalogo) {
+            statusBanner = avisoTope
+            return
+        }
         val vesRate = if (target.moneda.equals("VES", ignoreCase = true) && !convertVesToUsd) bcvRate else null
         val plan = CatalogoLogic.buildSyncPlan(
             products = allProducts,
@@ -273,9 +297,6 @@ fun CatalogScreen(
         return
     }
 
-    val remoteByOrigen = remember(remoteProducts) {
-        remoteProducts.filter { !it.origenId.isNullOrBlank() }.associateBy { it.origenId!!.trim() }
-    }
     val categories = remember(allProducts) {
         listOf("Todas") + allProducts.map { it.category.ifBlank { "Otros" } }.distinct().sorted()
     }
@@ -287,7 +308,6 @@ fun CatalogScreen(
             catOk && qOk
         }
     }
-    val publishedCount = remember(remoteProducts) { remoteProducts.count { it.publicado } }
     val pendingDraftChanges = remember(allProducts, remoteByOrigen, draft, pendingPhotos, activeNegocio, bcvRate) {
         val vesRate = if (activeNegocio.moneda.equals("VES", ignoreCase = true) && !convertVesToUsd) bcvRate else null
         CatalogoLogic.buildSyncPlan(allProducts, remoteProducts, draft, pendingPhotos, vesRate).totalOperations
@@ -423,21 +443,33 @@ fun CatalogScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "$publishedCount de ${allProducts.count { CatalogoLogic.isPublishableProduct(it) }} publicados",
+                                text = "$publishedCount de ${allProducts.count { CatalogoLogic.isPublishableProduct(it) }} publicados" +
+                                    (if (topeCatalogo > 0) " · tope $topeCatalogo" else ""),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(
                                     onClick = {
-                                        val next = draft.toMutableMap()
-                                        filteredProducts.filter { CatalogoLogic.isPublishableProduct(it) }.forEach { p ->
-                                            val oid = FirestoreMappers.canonicalProductDocId(p)
-                                            val remotePub = remoteByOrigen[oid]?.publicado
-                                            if (remotePub != true) next[oid] = true else next.remove(oid)
+                                        val porPublicar = filteredProducts
+                                            .filter { CatalogoLogic.isPublishableProduct(it) }
+                                            .count { p ->
+                                                val oid = FirestoreMappers.canonicalProductDocId(p)
+                                                remoteByOrigen[oid]?.publicado != true && draft[oid] != true
+                                            }
+                                        if (topeCatalogo > 0 && publishedCount + porPublicar > topeCatalogo) {
+                                            statusBanner = "Tu licencia permite $topeCatalogo productos publicados y ya llevas $publishedCount. " +
+                                                "Marca solo los que te faltan o pide más cupo."
+                                        } else {
+                                            val next = draft.toMutableMap()
+                                            filteredProducts.filter { CatalogoLogic.isPublishableProduct(it) }.forEach { p ->
+                                                val oid = FirestoreMappers.canonicalProductDocId(p)
+                                                val remotePub = remoteByOrigen[oid]?.publicado
+                                                if (remotePub != true) next[oid] = true else next.remove(oid)
+                                            }
+                                            repository.saveDraft(next)
+                                            draft = next
                                         }
-                                        repository.saveDraft(next)
-                                        draft = next
                                     },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 ) { Text("Todos") }
@@ -501,8 +533,14 @@ fun CatalogScreen(
                                 hasDraftDiff = hasDraftDiff,
                                 bsPrice = bsPrice,
                                 onToggleDraft = { targetVal ->
-                                    repository.updateDraftEntry(origenId, targetVal, remote?.publicado)
-                                    draft = repository.readDraft()
+                                    val yaPublicado = remote?.publicado == true
+                                    val sumaria = publicadosConBorrador + if (targetVal && !yaPublicado) 1 else 0
+                                    if (targetVal && !yaPublicado && topeCatalogo > 0 && sumaria > topeCatalogo) {
+                                        statusBanner = avisoTope
+                                    } else {
+                                        repository.updateDraftEntry(origenId, targetVal, remote?.publicado)
+                                        draft = repository.readDraft()
+                                    }
                                 },
                                 onPhotoClick = {
                                     productForPhoto = product
