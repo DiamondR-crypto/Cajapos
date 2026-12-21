@@ -367,7 +367,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (!hasActiveSupabaseSession()) {
             Log.w(TAG, "Migracion omitida: no hay sesion de Supabase (ingreso local con usuario y PIN).")
             return@withContext Result.failure(
-                IllegalStateException("Sin sesion de nube: el inventario se esta guardando solo en este telefono. Inicia la sesion de nube desde la pantalla de entrada para sincronizarlo entre cajas.")
+                IllegalStateException("Sin sesion del negocio: el inventario se esta guardando solo en este telefono. Entra con el correo y la contrasena de tu negocio para sincronizarlo entre cajas.")
             )
         }
         val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
