@@ -45,5 +45,7 @@ data class Sale(
     val fiscalStatus: String = "NO_APLICA", // "NO_APLICA", "PENDIENTE", "EMITIDA", "FALLIDA"
     val fiscalDocNumber: String = "",
     @ColumnInfo(defaultValue = "''")
-    val fiscalControlNumber: String = ""
+    val fiscalControlNumber: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val fiscalErrorMessage: String = ""
 )
