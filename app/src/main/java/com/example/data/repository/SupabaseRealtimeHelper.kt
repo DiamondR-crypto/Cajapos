@@ -387,8 +387,9 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
 
         scope.launch {
             stopRealtimeSubscriptions(client)
-            try {
-                for (tableName in REALTIME_TABLES) {
+            var suscritas = 0
+            for (tableName in REALTIME_TABLES) {
+                try {
                     val channel = client.channel("pos_rt_$tableName")
                     val flow = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                         table = tableName
@@ -400,11 +401,12 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     realtimeJobs.add(job)
                     channel.subscribe()
                     activeChannels.add(channel)
+                    suscritas++
+                } catch (e: Exception) {
+                    Log.w(TAG, "No se pudo suscribir a la tabla $tableName: ${e.message}")
                 }
-                Log.i(TAG, "Suscripciones Realtime activadas para ${REALTIME_TABLES.size} tablas ($cleanEmail).")
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo suscribir a Realtime (opera con modo local + outbox): ${e.message}")
             }
+            Log.i(TAG, "Suscripciones Realtime: $suscritas/${REALTIME_TABLES.size} tablas ($cleanEmail).")
         }
     }
 
@@ -599,6 +601,51 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error procesando evento Realtime ($tableName): ${e.message}")
+        }
+    }
+
+    /**
+     * Trae solo ventas y sus renglones. Se usa como red de seguridad cada 45 s y al volver a
+     * primer plano: si un evento de Realtime no llega, la caja se pone al dia igual.
+     */
+    suspend fun pullSalesOnly(client: SupabaseClient, ownerEmail: String): Boolean = pullMutex.withLock {
+        val cleanEmail = ownerEmail.trim().lowercase()
+        if (cleanEmail.isBlank()) return@withLock false
+        return@withLock try {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val remoteSales = client.postgrest["pos_sales"]
+                .select { filter { eq("ownerEmail", cleanEmail) } }
+                .decodeList<SupaSale>()
+            val remoteItems = if (remoteSales.isNotEmpty()) {
+                client.postgrest["pos_sale_items"]
+                    .select { filter { eq("ownerEmail", cleanEmail) } }
+                    .decodeList<SupaSaleItem>()
+            } else emptyList()
+            val itemsBySale = remoteItems.groupBy { it.saleId }
+            val existingSales = localRepository.allSales.first()
+            for (rs in remoteSales) {
+                val mappedId = mappingDao.getLocalId("sale", rs.id)
+                val existing = (if (mappedId != null) existingSales.find { it.id == mappedId } else null)
+                    ?: existingSales.find { SupabasePosMappers.saleCloudId(it) == rs.id }
+                if (existing == null) {
+                    val items = itemsBySale[rs.id].orEmpty().map { si ->
+                        val prodLocalId = mappingDao.getLocalId("product", si.productId) ?: 0
+                        si.toLocalSaleItem(0, prodLocalId)
+                    }
+                    val newId = localRepository.insertImportedSale(rs.toLocalSale(0), items).toInt()
+                    mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = newId, cloudId = rs.id))
+                } else if (localRepository.getItemsForSaleDirect(existing.id).isEmpty()) {
+                    val items = itemsBySale[rs.id].orEmpty().map { si ->
+                        val prodLocalId = mappingDao.getLocalId("product", si.productId) ?: 0
+                        si.toLocalSaleItem(existing.id, prodLocalId)
+                    }
+                    if (items.isNotEmpty()) localRepository.insertSaleItems(items)
+                }
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Pull de ventas fallo: ${e.message}")
+            false
         }
     }
 }
