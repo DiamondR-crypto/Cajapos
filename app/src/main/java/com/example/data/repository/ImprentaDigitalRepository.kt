@@ -331,7 +331,7 @@ class ImprentaDigitalRepository(
                     "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitariaBs),
                     "DescuentoMonto" to String.format(Locale.US, "%.2f", descuentoLineaBs),
                     "RecargoMonto" to "0.00",
-                    "PrecioItem" to String.format(Locale.US, "%.2f", baseLineaBs),
+                    "PrecioItem" to String.format(Locale.US, "%.2f", baseNetaBs),
                     "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", baseLineaBs),
                     "CodigoImpuesto" to taxCode,
                     "TasaIVA" to tasaIva,
@@ -477,7 +477,12 @@ class ImprentaDigitalRepository(
             if (response.isSuccessful) {
                 val body = response.body() ?: emptyMap()
                 val codigo = codigoDeRespuesta(body)
-                if (codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00") {
+                if (codigo == "99") {
+                    // "Su documento ya ha sido enviado previamente": no es rechazo definitivo, se reintenta.
+                    val detalle = mensajeDeValidaciones(body)
+                    Log.w(TAG, "La imprenta ya tenia ese documento (codigo 99): $detalle")
+                    Result.failure(ImprentaSinConfirmar("La imprenta ya tenia ese documento (codigo 99): $detalle"))
+                } else if (codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00") {
                     val detalle = mensajeDeValidaciones(body)
                     Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
                     Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
