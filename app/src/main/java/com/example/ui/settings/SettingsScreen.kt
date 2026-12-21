@@ -186,6 +186,8 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var inputImprentaUrl by remember(imprentaDigitalBaseUrl) { mutableStateOf(imprentaDigitalBaseUrl) }
     var inputImprentaUser by remember(imprentaDigitalUser) { mutableStateOf(imprentaDigitalUser) }
     var inputImprentaPass by remember { mutableStateOf("") }
+    val imprentaFallbackEmail by viewModel.imprentaFallbackEmail.collectAsStateWithLifecycle()
+    var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
@@ -2122,6 +2124,22 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     shape = RoundedCornerShape(12.dp)
                 )
 
+                OutlinedTextField(
+                    value = inputImprentaFallbackEmail,
+                    onValueChange = { inputImprentaFallbackEmail = it },
+                    label = { Text("Correo de respaldo del negocio") },
+                    placeholder = { Text("facturacion@minegocio.com") },
+                    leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Text(
+                    "Se usa cuando el cliente no tiene correo. La imprenta manda la copia del documento a ese correo.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 ResponsivePair(
                     breakpoint = 380.dp,
                     horizontalSpacing = 10.dp,
@@ -2133,7 +2151,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                     Toast.makeText(context, "Ingrese la URL Base y el Usuario API", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                viewModel.setImprentaDigitalConfig(inputImprentaUrl, inputImprentaUser, inputImprentaPass) { success, msg ->
+                                viewModel.setImprentaDigitalConfig(inputImprentaUrl, inputImprentaUser, inputImprentaPass, inputImprentaFallbackEmail) { success, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             },
