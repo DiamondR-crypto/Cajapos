@@ -2639,7 +2639,8 @@ class PosViewModel(
     }
 
     fun getEffectiveAccountEmail(): String {
-        return _googleAuthUserEmail.value?.trim()?.ifBlank { null }
+        return prefs.imprentaFallbackEmail.trim().ifBlank { null }
+            ?: _googleAuthUserEmail.value?.trim()?.ifBlank { null }
             ?: prefs.companyGoogleAccount.trim().ifBlank { null }
             ?: prefs.googleAccount.trim().ifBlank { null }
             ?: prefs.licenseGoogleAccount.trim().ifBlank { null }
