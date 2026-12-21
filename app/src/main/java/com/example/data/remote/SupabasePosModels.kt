@@ -26,7 +26,8 @@ data class SupaCompanyProfile(
     val commissionEnabledRegisters: String = "",
     val isCompanyRegistered: Boolean = false,
     val companyRegisteredAt: Long = 0L,
-    val fiscalNextNumber: Int = 0
+    val fiscalNextNumber: Int = 0,
+    val imprentaFallbackEmail: String = ""
 )
 
 /** Full product row used on reads & initial inserts with stock (e.g. Bloque 3 migration or brand-new product). */
