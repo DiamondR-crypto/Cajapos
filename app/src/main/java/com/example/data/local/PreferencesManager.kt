@@ -364,7 +364,7 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean("isImprentaDigitalEnabled", value).apply()
 
     var imprentaDigitalBaseUrl: String
-        get() = prefs.getString("imprentaDigitalBaseUrl", "https://demoemisionv2.thefactoryhka.com.ve/api") ?: "https://demoemisionv2.thefactoryhka.com.ve/api"
+        get() = prefs.getString("imprentaDigitalBaseUrl", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalBaseUrl", value).apply()
 
     var imprentaDigitalUser: String
