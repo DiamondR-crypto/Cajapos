@@ -726,6 +726,9 @@ class PosViewModel(
     private val _catalogRoles = MutableStateFlow(prefs.catalogRoles)
     val catalogRoles = _catalogRoles.asStateFlow()
 
+    private val _catalogProductLimit = MutableStateFlow(prefs.catalogProductLimit)
+    val catalogProductLimit = _catalogProductLimit.asStateFlow()
+
     // --- ORDERS MODULE STATE (P4, P5, P8) ---
     val allOrders: StateFlow<List<Order>> = repository.allOrders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1475,6 +1478,7 @@ class PosViewModel(
         prefs.catalogEnabled = valid && record.resolvedCatalogEnabled()
         prefs.catalogLabel = record.resolvedCatalogLabel()
         prefs.catalogRoles = record.resolvedCatalogRoles()
+        prefs.catalogProductLimit = record.resolvedCatalogProductLimit()
     }
 
     /**
@@ -1650,6 +1654,7 @@ class PosViewModel(
         _catalogEnabled.value = prefs.catalogEnabled
         _catalogLabel.value = prefs.catalogLabel
         _catalogRoles.value = prefs.catalogRoles
+        _catalogProductLimit.value = prefs.catalogProductLimit
 
         if (BuildConfig.MASTER_USER.isNotBlank() && _currentUser.value?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) {
             _isLicensed.value = true
