@@ -38,7 +38,8 @@ data class UserLicenseRecord(
     val ordersRoles: String? = null,
     val catalogEnabled: Boolean? = null,
     val catalogLabel: String? = null,
-    val catalogRoles: String? = null
+    val catalogRoles: String? = null,
+    val catalogProductLimit: Int? = null
 ) {
     fun resolvedAssistantMode(): String {
         val raw = assistantMode?.trim()?.uppercase()
@@ -67,6 +68,9 @@ data class UserLicenseRecord(
         catalogLabel?.trim()?.takeIf { it.isNotBlank() }?.take(40) ?: "SmartList286"
     fun resolvedCatalogRoles(): String =
         catalogRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+
+    /** Tope de productos publicados en el catálogo. 0 = sin límite. */
+    fun resolvedCatalogProductLimit(): Int = (catalogProductLimit ?: 0).coerceAtLeast(0)
 
     fun isCurrentlyValid(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (active == false) return false
