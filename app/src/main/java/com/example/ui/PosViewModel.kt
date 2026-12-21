@@ -5630,6 +5630,23 @@ class PosViewModel(
         }
     }
 
+    fun backupPassphraseIsSet(): Boolean = prefs.backupPassphrase.isNotBlank()
+
+    fun currentBackupPassphrase(): String? = prefs.backupPassphrase.takeIf { it.isNotBlank() }
+
+    fun saveBackupPassphrase(value: String, onResult: (Boolean, String) -> Unit) {
+        val clean = value.trim()
+        if (clean.length < 8) {
+            onResult(false, "La contraseña de respaldo debe tener al menos 8 caracteres.")
+            return
+        }
+        prefs.backupPassphrase = clean
+        onResult(
+            true,
+            "Contraseña de respaldo guardada en este teléfono. Guárdala aparte: sin ella el respaldo no se puede abrir."
+        )
+    }
+
     fun importEncryptedBackup(
         context: Context,
         uri: Uri,
