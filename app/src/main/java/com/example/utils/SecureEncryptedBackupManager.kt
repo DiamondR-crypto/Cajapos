@@ -208,7 +208,14 @@ class SecureEncryptedBackupManager(
             val salt = ByteArray(SALT_LENGTH_BYTES).apply { random.nextBytes(this) }
             val iv = ByteArray(IV_LENGTH_BYTES).apply { random.nextBytes(this) }
 
-            val effectivePassphrase = customPassphrase?.takeIf { it.isNotBlank() } ?: DEFAULT_SYSTEM_PASSPHRASE
+            // Respaldo nuevo: SIEMPRE con la contraseña del dueño. Sin ella no se sube nada.
+            val effectivePassphrase = customPassphrase?.takeIf { it.isNotBlank() }
+                ?: return Result.failure(
+                    IllegalStateException(
+                        "Define la contraseña de respaldo de tu cuenta antes de respaldar. " +
+                            "Sin esa contraseña el respaldo no se puede abrir."
+                    )
+                )
             val secretKey = deriveAesKey(effectivePassphrase, salt)
 
             val cipher = Cipher.getInstance(CIPHER_ALGO)
