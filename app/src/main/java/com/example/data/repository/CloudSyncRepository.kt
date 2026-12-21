@@ -479,6 +479,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
         flushPendingWrites(ignoreBackoff = true)
         realtimeHelper.pullAllFromSupabaseOnce(client, ownerEmail)
+        saleArrivedCallback = onRemoteSaleOrItemArrived
+        startSafetyPull()
         realtimeHelper.startRealtimeSubscriptions(client, ownerEmail, scope, onRemoteSaleOrItemArrived)
         return@withContext res
     }
