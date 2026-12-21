@@ -33,8 +33,24 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
-            echo "::warning::SUPABASE_URL o SUPABASE_KEY no estÃ¡n definidos en GitHub Secrets; el APK usarÃ¡ los valores de .env.example."
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_KEY:-}" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL y/o SUPABASE_KEY. Sin ellos el APK queda en modo local y no sube nada a la nube."
+            exit 1
+          fi
+          case "$SUPABASE_URL" in
+            https://*) ;;
+            *) echo "::error::SUPABASE_URL debe empezar con https://."; exit 1 ;;
+          esac
+          case "$SUPABASE_URL" in
+            *example*|*demo.supabase.co*)
+              echo "::error::SUPABASE_URL apunta al valor de ejemplo de .env.example. Configura el secreto real."
+              exit 1
+              ;;
+          esac
+          if [ "$SUPABASE_KEY" = "demo-key" ]; then
+            echo "::error::SUPABASE_KEY es el valor de ejemplo de .env.example. Configura el secreto real."
+            exit 1
           fi
           {
             printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
@@ -69,4 +85,3 @@ jobs:
           path: |
                app/build/outputs/apk/debug/*.apk
                app/debug.keystore
-          
