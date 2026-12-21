@@ -28,6 +28,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
@@ -216,6 +217,33 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         } catch (e: Exception) {
             markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Error en Supabase Google Auth: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun signInWithSupabaseEmail(email: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) {
+            return@withContext Result.failure(IllegalStateException("Supabase no está configurado en esta compilación."))
+        }
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Escribe el correo y la contraseña de tu negocio."))
+        }
+        val client = supabase
+            ?: return@withContext Result.failure(IllegalStateException("No se pudo inicializar el cliente de Supabase."))
+        try {
+            client.auth.signInWith(Email) {
+                this.email = cleanEmail
+                this.password = password
+            }
+            if (client.auth.currentSessionOrNull() == null) {
+                return@withContext Result.failure(IllegalStateException("Supabase no devolvió una sesión activa."))
+            }
+            Log.i(TAG, "Sesión de Supabase iniciada con el correo del negocio.")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
+            Log.w(TAG, "Error en Supabase Email Auth: ${e.message}")
             Result.failure(e)
         }
     }
