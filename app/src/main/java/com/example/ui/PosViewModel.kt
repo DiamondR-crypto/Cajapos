@@ -37,6 +37,7 @@ import com.example.data.repository.FirestoreSyncRepository
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
+import com.example.data.repository.leerControlDeRespuesta
 import com.example.data.repository.leerNumeroDeRespuesta
 import com.example.ui.assistant.*
 import com.example.utils.GeminiLiveCallbacks
@@ -2979,7 +2980,8 @@ class PosViewModel(
                         )
                         res.onSuccess { resp ->
                             val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
-                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc)
+                            val control = leerControlDeRespuesta(resp)
+                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control)
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
@@ -3091,7 +3093,8 @@ class PosViewModel(
                     )
                     res.onSuccess { resp ->
                         val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
-                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc)
+                        val control = leerControlDeRespuesta(resp)
+                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control)
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
