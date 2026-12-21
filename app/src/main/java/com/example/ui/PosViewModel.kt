@@ -2643,7 +2643,7 @@ class PosViewModel(
             ?: prefs.companyGoogleAccount.trim().ifBlank { null }
             ?: prefs.googleAccount.trim().ifBlank { null }
             ?: prefs.licenseGoogleAccount.trim().ifBlank { null }
-            ?: "facturacion@cajapos.com"
+            ?: ""
     }
 
     fun addCustomer(
