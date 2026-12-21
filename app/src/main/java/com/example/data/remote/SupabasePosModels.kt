@@ -344,6 +344,8 @@ data class SupaDevice(
 @Serializable
 data class SupaBackup(
     val ownerEmail: String,
+    /** Origen del respaldo: "app" o "web". La clave primaria es (ownerEmail, source). */
+    val source: String = "app",
     val ownerUid: String,
     val encryptedPayload: String = "",
     val formatVersion: Int = 2,
