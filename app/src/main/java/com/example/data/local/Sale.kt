@@ -47,5 +47,11 @@ data class Sale(
     @ColumnInfo(defaultValue = "''")
     val fiscalControlNumber: String = "",
     @ColumnInfo(defaultValue = "''")
-    val fiscalErrorMessage: String = ""
+    val fiscalErrorMessage: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val fiscalAssignedAt: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val fiscalControlRange: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val fiscalConsultUrl: String = ""
 )
