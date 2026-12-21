@@ -92,6 +92,7 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     prefs.companyGoogleAccount = cleanEmail
                     prefs.isCompanyRegistered = true
                 }
+                prefs.imprentaFallbackEmail = p.imprentaFallbackEmail.trim()
                 if (p.bcvRate > 1.0) prefs.lastBcvRate = p.bcvRate.toFloat()
                 prefs.isMinProfitMarginEnabled = p.minProfitMarginEnabled
                 if (p.minProfitMarginPercent > 0.0) prefs.minProfitMarginPercent = p.minProfitMarginPercent.toFloat()
