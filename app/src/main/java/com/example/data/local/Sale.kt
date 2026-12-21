@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.Entity
 import kotlinx.serialization.Serializable
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 import com.squareup.moshi.JsonClass
 
@@ -43,5 +44,6 @@ data class Sale(
     val customerEmail: String = "",
     val fiscalStatus: String = "NO_APLICA", // "NO_APLICA", "PENDIENTE", "EMITIDA", "FALLIDA"
     val fiscalDocNumber: String = "",
+    @ColumnInfo(defaultValue = "''")
     val fiscalControlNumber: String = ""
 )
