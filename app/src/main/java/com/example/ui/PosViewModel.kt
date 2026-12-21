@@ -2981,7 +2981,7 @@ class PosViewModel(
                         res.onSuccess { resp ->
                             val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
                             val control = leerControlDeRespuesta(resp)
-                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control)
+                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "")
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
@@ -2991,7 +2991,7 @@ class PosViewModel(
                                 else -> "FALLIDA"
                             }
                             android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
-                            val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero)
+                            val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         }
@@ -3001,7 +3001,7 @@ class PosViewModel(
                             else -> "FALLIDA"
                         }
                         android.util.Log.e("PosViewModel", "Fallo en Imprenta Digital ($estado).", e)
-                        val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero)
+                        val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = e.message.orEmpty().take(400))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                     }
@@ -3094,7 +3094,7 @@ class PosViewModel(
                     res.onSuccess { resp ->
                         val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
                         val control = leerControlDeRespuesta(resp)
-                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control)
+                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "")
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
@@ -3103,7 +3103,7 @@ class PosViewModel(
                             is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
                             else -> "FALLIDA"
                         }
-                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero)
+                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         failed++
