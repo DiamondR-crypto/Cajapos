@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 35,
+    version = 36,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -334,6 +334,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `fiscalAssignedAt` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `fiscalControlRange` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `fiscalConsultUrl` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -353,7 +361,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_31_32,
                     MIGRATION_32_33,
                     MIGRATION_33_34,
-                    MIGRATION_34_35
+                    MIGRATION_34_35,
+                    MIGRATION_35_36
                 )
                 .fallbackToDestructiveMigration()
                 .build()
