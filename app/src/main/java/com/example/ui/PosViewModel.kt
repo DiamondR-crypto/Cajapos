@@ -1100,12 +1100,28 @@ class PosViewModel(
     private val _imprentaDigitalUser = MutableStateFlow(prefs.imprentaDigitalUser)
     val imprentaDigitalUser = _imprentaDigitalUser.asStateFlow()
 
+    private val _imprentaFallbackEmail = MutableStateFlow(prefs.imprentaFallbackEmail)
+    val imprentaFallbackEmail = _imprentaFallbackEmail.asStateFlow()
+
     fun setImprentaDigitalEnabled(enabled: Boolean) {
         prefs.isImprentaDigitalEnabled = enabled
         _isImprentaDigitalEnabled.value = enabled
+        viewModelScope.launch { cloudSyncRepository.pushImprentaSettings() }
     }
 
-    fun setImprentaDigitalConfig(baseUrl: String, user: String, pass: String, onResult: (Boolean, String) -> Unit) {
+    fun setImprentaDigitalFallbackEmail(email: String) {
+        prefs.imprentaFallbackEmail = email.trim()
+        _imprentaFallbackEmail.value = prefs.imprentaFallbackEmail
+        viewModelScope.launch { cloudSyncRepository.pushImprentaSettings() }
+    }
+
+    fun setImprentaDigitalConfig(
+        baseUrl: String,
+        user: String,
+        pass: String,
+        fallbackEmail: String = "",
+        onResult: (Boolean, String) -> Unit
+    ) {
         val cleanUrl = baseUrl.trim()
         val cleanUser = user.trim()
         val cleanPass = pass.trim()
@@ -1114,8 +1130,12 @@ class PosViewModel(
         if (cleanPass.isNotBlank()) {
             prefs.imprentaDigitalPassword = cleanPass
         }
+        prefs.imprentaFallbackEmail = fallbackEmail.trim()
         _imprentaDigitalBaseUrl.value = prefs.imprentaDigitalBaseUrl
         _imprentaDigitalUser.value = cleanUser
+        _imprentaFallbackEmail.value = prefs.imprentaFallbackEmail
+        // La configuracion queda respaldada con la cuenta para los demas dispositivos.
+        viewModelScope.launch { cloudSyncRepository.pushImprentaSettings() }
 
         viewModelScope.launch {
             val res = imprentaDigitalRepository.authenticate()
@@ -2889,7 +2909,7 @@ class PosViewModel(
         val matchedCustomer = allCustomers.value.find { it.documentId.equals(customerDocument, ignoreCase = true) }
         val resolvedCustomerEmail = customerEmail.trim().ifBlank {
             matchedCustomer?.email.orEmpty().trim().ifBlank {
-                if (prefs.isImprentaDigitalEnabled) getEffectiveAccountEmail() else ""
+                if (prefs.isImprentaDigitalEnabled) prefs.imprentaFallbackEmail.trim() else ""
             }
         }
 
