@@ -2067,6 +2067,23 @@ class PosViewModel(
         }
     }
 
+    fun forceVerifyBcvRateOnEntry(context: android.content.Context) {
+        viewModelScope.launch {
+            val rate = repository.fetchLatestBcvRateOrNull()
+            if (rate != null) {
+                _bcvRate.value = rate
+                prefs.lastBcvRate = rate.toFloat()
+                prefs.lastBcvAutoUpdateTimestamp = System.currentTimeMillis()
+            } else {
+                android.widget.Toast.makeText(
+                    context.applicationContext,
+                    "Error de verificación: no se pudo obtener la tasa BCV más reciente.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     fun changePin(userId: Int, newPin: String) {
         viewModelScope.launch {
             val user = repository.getUserById(userId)

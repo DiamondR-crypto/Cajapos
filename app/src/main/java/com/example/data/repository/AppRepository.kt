@@ -308,4 +308,18 @@ class AppRepository(
             prefs.lastBcvRate.toDouble()
         }
     }
+
+    suspend fun fetchLatestBcvRateOrNull(): Double? {
+        return try {
+            val rate = RetrofitClient.dolarVzlaService.getCurrentRate().current?.usd
+            if (rate != null && rate > 1.0) {
+                prefs.lastBcvRate = rate.toFloat()
+                rate
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 }
