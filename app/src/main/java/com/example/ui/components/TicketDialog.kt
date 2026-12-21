@@ -351,7 +351,11 @@ fun TicketDialog(
 
                                 OutlinedButton(
                                     onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(context, viewModel.prefs, sale, items)
+                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                                            context, viewModel.prefs, sale, items,
+                                            customerPhone = customerPhone ?: "",
+                                            customerAddress = customerAddress
+                                        )
                                         val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
                                         if (file != null) {
                                             TicketUtils.shareFile(context, file, "image/png")
@@ -368,7 +372,11 @@ fun TicketDialog(
 
                                 Button(
                                     onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(context, viewModel.prefs, sale, items)
+                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                                            context, viewModel.prefs, sale, items,
+                                            customerPhone = customerPhone ?: "",
+                                            customerAddress = customerAddress
+                                        )
                                         val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
                                         if (file != null) {
                                             TicketUtils.shareWhatsAppFile(
@@ -408,7 +416,11 @@ fun TicketDialog(
 
                                 OutlinedButton(
                                     onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(context, viewModel.prefs, sale, items)
+                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                                            context, viewModel.prefs, sale, items,
+                                            customerPhone = customerPhone ?: "",
+                                            customerAddress = customerAddress
+                                        )
                                         val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
                                         if (file != null) {
                                             TicketUtils.shareFile(context, file, "image/png")
@@ -424,7 +436,11 @@ fun TicketDialog(
 
                                 Button(
                                     onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(context, viewModel.prefs, sale, items)
+                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                                            context, viewModel.prefs, sale, items,
+                                            customerPhone = customerPhone ?: "",
+                                            customerAddress = customerAddress
+                                        )
                                         val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
                                         if (file != null) {
                                             TicketUtils.shareWhatsAppFile(

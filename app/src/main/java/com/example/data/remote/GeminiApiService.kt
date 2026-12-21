@@ -8,10 +8,17 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @JsonClass(generateAdapter = true)
+data class GenerationConfig(
+    val maxOutputTokens: Int? = null,
+    val temperature: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class GenerateContentRequest(
     val contents: List<Content>,
     val systemInstruction: Content? = null,
-    val tools: List<Tool>? = null
+    val tools: List<Tool>? = null,
+    val generationConfig: GenerationConfig? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -36,7 +43,8 @@ data class Part(
 
 @JsonClass(generateAdapter = true)
 data class Tool(
-    val functionDeclarations: List<FunctionDeclaration>
+    val functionDeclarations: List<FunctionDeclaration>? = null,
+    val googleSearch: Map<String, Any>? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -75,13 +83,30 @@ data class FunctionResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class GroundingWeb(
+    val uri: String? = null,
+    val title: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GroundingChunk(
+    val web: GroundingWeb? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GroundingMetadata(
+    val groundingChunks: List<GroundingChunk>? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class GenerateContentResponse(
     val candidates: List<Candidate>? = null
 )
 
 @JsonClass(generateAdapter = true)
 data class Candidate(
-    val content: Content? = null
+    val content: Content? = null,
+    val groundingMetadata: GroundingMetadata? = null
 )
 
 interface GeminiApiService {

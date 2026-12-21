@@ -700,6 +700,13 @@ function makeAccountLicense(email, ts = pastDate(), overrides = {}) {
     fullTime: false,
     notes: "",
     updatedByEmail: email.toLowerCase(),
+    assistantMode: "OFF",
+    assistantWebSearch: false,
+    assistantDailyTurns: 0,
+    assistantDailyLiveMinutes: 0,
+    assistantTurnsPerMinute: 6,
+    assistantRoles: "ADMIN,SUPERVISOR",
+    assistantWhenExhausted: "LOCAL",
     createdAt: ts,
     updatedAt: ts,
     ...overrides,
@@ -868,3 +875,110 @@ test("Account licenses: email verification, self-registration limits, admin time
   );
 });
 
+test("Account licenses: create and update with all 7 assistant fields succeeds for admin", async () => {
+  const adminUid = "admin_leornard";
+  const adminEmail = "leornardcano@gmail.com";
+  const targetEmail = "tienda.asistente@gmail.com";
+  const docId = "lic_tienda_asistente_0001";
+
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: adminEmail,
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(docId).set(
+      makeAccountLicense(targetEmail, pastDate(), {
+        active: true,
+        status: "ACTIVE",
+        planCode: "1_MONTH",
+        planLabel: "1 Mes",
+        durationMonths: 1,
+        activatedAtMs: Date.now(),
+        expiryTimestampMs: Date.now() + 30 * 86400000,
+        unlimitedInventory: true,
+        customProductLimit: 999999,
+        unlimitedDailyInvoices: true,
+        customDailyInvoiceLimit: 999999,
+        maxDevices: 3,
+        fullTime: true,
+        updatedByEmail: adminEmail,
+        assistantMode: "TEXT",
+        assistantWebSearch: true,
+        assistantDailyTurns: 50,
+        assistantDailyLiveMinutes: 15,
+        assistantTurnsPerMinute: 8,
+        assistantRoles: "ADMIN,SUPERVISOR,CASHIER",
+        assistantWhenExhausted: "LOCAL",
+      })
+    )
+  );
+
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(docId).update({
+      assistantMode: "LIVE",
+      assistantWebSearch: false,
+      assistantDailyTurns: 100,
+      assistantDailyLiveMinutes: 30,
+      assistantTurnsPerMinute: 10,
+      assistantRoles: "ADMIN,SUPERVISOR",
+      assistantWhenExhausted: "BLOCK",
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(50),
+    })
+  );
+});
+
+test("Account licenses: rejects invalid enum values for assistantMode and assistantWhenExhausted", async () => {
+  const adminUid = "admin_leornard";
+  const adminEmail = "leornardcano@gmail.com";
+  const targetEmail = "tienda.invalida@gmail.com";
+  const docId = "lic_tienda_invalida_0002";
+
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: adminEmail,
+    email_verified: true,
+  }).firestore();
+
+  await assertFails(
+    adminDb.collection("account_licenses").doc(docId).set(
+      makeAccountLicense(targetEmail, pastDate(), {
+        updatedByEmail: adminEmail,
+        assistantMode: "TURBO",
+      })
+    )
+  );
+
+  await assertFails(
+    adminDb.collection("account_licenses").doc(docId).set(
+      makeAccountLicense(targetEmail, pastDate(), {
+        updatedByEmail: adminEmail,
+        assistantWhenExhausted: "DELETE",
+      })
+    )
+  );
+
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(docId).set(
+      makeAccountLicense(targetEmail, pastDate(), {
+        updatedByEmail: adminEmail,
+        assistantMode: "LOCAL",
+        assistantWhenExhausted: "LOCAL",
+      })
+    )
+  );
+
+  await assertFails(
+    adminDb.collection("account_licenses").doc(docId).update({
+      assistantMode: "ULTRA",
+      updatedAt: pastDate(50),
+    })
+  );
+
+  await assertFails(
+    adminDb.collection("account_licenses").doc(docId).update({
+      assistantWhenExhausted: "IGNORE",
+      updatedAt: pastDate(40),
+    })
+  );
+});

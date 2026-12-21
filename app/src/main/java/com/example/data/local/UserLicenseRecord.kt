@@ -16,5 +16,28 @@ data class UserLicenseRecord(
     val storeName: String = "",
     val storeRif: String = "",
     val deviceModel: String = "",
-    val lastCheckedAt: Long = System.currentTimeMillis()
-)
+    val lastCheckedAt: Long = System.currentTimeMillis(),
+    val assistantMode: String? = null,
+    val assistantWebSearch: Boolean? = null,
+    val assistantDailyTurns: Int? = null,
+    val assistantDailyLiveMinutes: Int? = null,
+    val assistantTurnsPerMinute: Int? = null,
+    val assistantRoles: String? = null,
+    val assistantWhenExhausted: String? = null
+) {
+    fun resolvedAssistantMode(): String {
+        val raw = assistantMode?.trim()?.uppercase()
+        if (raw in listOf("OFF", "LOCAL", "TEXT", "LIVE")) return raw!!
+        return if (status.equals("ACTIVE", ignoreCase = true)) "LIVE" else "OFF"
+    }
+
+    fun resolvedAssistantWebSearch(): Boolean = assistantWebSearch ?: false
+    fun resolvedAssistantDailyTurns(): Int = (assistantDailyTurns ?: 0).coerceAtLeast(0)
+    fun resolvedAssistantDailyLiveMinutes(): Int = (assistantDailyLiveMinutes ?: 0).coerceAtLeast(0)
+    fun resolvedAssistantTurnsPerMinute(): Int = (assistantTurnsPerMinute ?: 6).coerceAtLeast(0)
+    fun resolvedAssistantRoles(): String = assistantRoles?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
+    fun resolvedAssistantWhenExhausted(): String {
+        val raw = assistantWhenExhausted?.trim()?.uppercase()
+        return if (raw == "BLOCK") "BLOCK" else "LOCAL"
+    }
+}

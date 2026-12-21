@@ -54,7 +54,11 @@ fun LoginScreen(viewModel: PosViewModel) {
     val context = LocalContext.current
     val users by viewModel.allUsers.collectAsStateWithLifecycle()
     val visibleUsers = remember(users) {
+        val masterName = com.example.BuildConfig.MASTER_USER.trim()
         users.filter { user ->
+            val isMasterOrLegacy = (masterName.isNotBlank() && user.username.equals(masterName, ignoreCase = true)) ||
+                user.username.equals("Olivtech", ignoreCase = true)
+            if (isMasterOrLegacy) return@filter false
             val isAdm = user.role.equals("ADMIN", ignoreCase = true) || user.role.equals("ADMINISTRADOR", ignoreCase = true)
             isAdm || user.isDeviceAuthorized
         }

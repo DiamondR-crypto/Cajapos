@@ -356,6 +356,7 @@
         "avatarUrl": { "type": "string" },
         "earnCommission": { "type": "boolean" },
         "allowedModules": { "type": "string" },
+        "assistantLevel": { "type": "string", "enum": ["NONE", "LOCAL", "TEXT", "LIVE"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -423,6 +424,13 @@
         "fullTime": { "type": "boolean" },
         "notes": { "type": "string" },
         "updatedByEmail": { "type": "string" },
+        "assistantMode": { "type": "string", "enum": ["OFF", "LOCAL", "TEXT", "LIVE"] },
+        "assistantWebSearch": { "type": "boolean" },
+        "assistantDailyTurns": { "type": "integer" },
+        "assistantDailyLiveMinutes": { "type": "integer" },
+        "assistantTurnsPerMinute": { "type": "integer" },
+        "assistantRoles": { "type": "string" },
+        "assistantWhenExhausted": { "type": "string", "enum": ["LOCAL", "BLOCK"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -431,7 +439,11 @@
         "durationMonths", "activatedAtMs", "expiryTimestampMs",
         "unlimitedInventory", "customProductLimit",
         "unlimitedDailyInvoices", "customDailyInvoiceLimit",
-        "fullTime", "notes", "updatedByEmail", "createdAt", "updatedAt"
+        "fullTime", "notes", "updatedByEmail",
+        "assistantMode", "assistantWebSearch", "assistantDailyTurns",
+        "assistantDailyLiveMinutes", "assistantTurnsPerMinute",
+        "assistantRoles", "assistantWhenExhausted",
+        "createdAt", "updatedAt"
       ]
     }
   },

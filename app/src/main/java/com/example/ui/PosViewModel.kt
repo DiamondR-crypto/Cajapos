@@ -44,6 +44,19 @@ import com.example.utils.PosTicketOcrParser
 import com.example.utils.PosTicketOcrScanner
 import com.example.utils.PurchaseInvoiceOcrParser
 import com.example.utils.PurchaseInvoiceOcrScanner
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.example.assistant.AssistantExhaustedPolicy
+import com.example.assistant.AssistantGate
+import com.example.assistant.AssistantGrant
+import com.example.assistant.AssistantLevel
+import com.example.assistant.AssistantLicenseSpec
+import com.example.assistant.AssistantModeController
+import com.example.assistant.AssistantModeState
+import com.example.assistant.AssistantPath
+import com.example.assistant.AssistantQuotaDecision
+import com.example.assistant.AssistantUsageTracker
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -466,6 +479,118 @@ class PosViewModel(
 
     private val _licensePlanLabel = MutableStateFlow(prefs.licensePlanLabel)
     val licensePlanLabel = _licensePlanLabel.asStateFlow()
+
+    // --- ASSISTANT LICENSE MIRRORS & ACCESS CONTROL (Blocks 1.4, 3, 4) ---
+    private val _assistantMode = MutableStateFlow(prefs.assistantMode)
+    val assistantMode = _assistantMode.asStateFlow()
+
+    private val _assistantWebSearch = MutableStateFlow(prefs.assistantWebSearch)
+    val assistantWebSearch = _assistantWebSearch.asStateFlow()
+
+    private val _assistantDailyTurns = MutableStateFlow(prefs.assistantDailyTurns)
+    val assistantDailyTurns = _assistantDailyTurns.asStateFlow()
+
+    private val _assistantDailyLiveMinutes = MutableStateFlow(prefs.assistantDailyLiveMinutes)
+    val assistantDailyLiveMinutes = _assistantDailyLiveMinutes.asStateFlow()
+
+    private val _assistantTurnsPerMinute = MutableStateFlow(prefs.assistantTurnsPerMinute)
+    val assistantTurnsPerMinute = _assistantTurnsPerMinute.asStateFlow()
+
+    private val _assistantRoles = MutableStateFlow(prefs.assistantRoles)
+    val assistantRoles = _assistantRoles.asStateFlow()
+
+    private val _assistantWhenExhausted = MutableStateFlow(prefs.assistantWhenExhausted)
+    val assistantWhenExhausted = _assistantWhenExhausted.asStateFlow()
+
+    val assistantUsageTracker = AssistantUsageTracker(prefs)
+    val assistantModeController = AssistantModeController()
+
+    private val _assistantLicenseSpec = MutableStateFlow(AssistantLicenseSpec.fromPrefs(prefs))
+    val assistantLicenseSpec: StateFlow<AssistantLicenseSpec> = _assistantLicenseSpec.asStateFlow()
+
+    private val _assistantGrant = MutableStateFlow(AssistantGrant.DENIED)
+    val assistantGrant: StateFlow<AssistantGrant> = _assistantGrant.asStateFlow()
+
+    val assistantModeState: StateFlow<AssistantModeState> = assistantModeController.state
+
+    private var lastAppContext: Context? = null
+    private var assistantSendJob: Job? = null
+    private var queuedAssistantTurn: Pair<String, Boolean>? = null
+    private var liveDurationJob: Job? = null
+
+    fun setAppContext(context: Context) {
+        lastAppContext = context.applicationContext
+    }
+
+    private fun isDeviceOnline(): Boolean {
+        val ctx = lastAppContext ?: return true
+        return try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun isCurrentSessionMaster(): Boolean {
+        val masterUser = BuildConfig.MASTER_USER.trim()
+        val u = _currentUser.value
+        return (masterUser.isNotBlank() && u?.username?.equals(masterUser, ignoreCase = true) == true) ||
+            isMasterAccount()
+    }
+
+    fun refreshAssistantAccessState() {
+        val spec = AssistantLicenseSpec.fromPrefs(prefs)
+        _assistantLicenseSpec.value = spec
+        val grant = AssistantGate.grantFor(
+            license = spec,
+            user = _currentUser.value,
+            isMasterAccount = isCurrentSessionMaster()
+        )
+        _assistantGrant.value = grant
+        val online = isDeviceOnline()
+        val liveActive = _isGeminiLiveActive.value &&
+            _geminiLiveStatus.value in setOf(
+                GeminiLiveStatus.CONNECTING,
+                GeminiLiveStatus.CONNECTED_LISTENING,
+                GeminiLiveStatus.MODEL_SPEAKING,
+                GeminiLiveStatus.PROCESSING_TOOL
+            )
+        if (liveActive && (!AssistantGate.canUseLive(grant) || assistantUsageTracker.isExhaustedForLive(grant))) {
+            stopGeminiLive()
+            val notice = if (!AssistantGate.canUseLive(grant)) {
+                "Tu licencia ya no incluye el asistente en vivo."
+            } else if (grant.whenExhausted == AssistantExhaustedPolicy.BLOCK) {
+                "Se agotó la cuota de IA de tu licencia. Se renueva mañana."
+            } else {
+                "Modo local activo: se agotó la cuota de IA de hoy."
+            }
+            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                sender = AssistantSender.SYSTEM,
+                text = notice
+            )
+        }
+        assistantModeController.refresh(
+            grant = grant,
+            usageTracker = assistantUsageTracker,
+            isOnline = online,
+            isLiveSessionActive = _isGeminiLiveActive.value
+        )
+    }
+
+    fun selectAssistantPath(path: AssistantPath) {
+        val grant = _assistantGrant.value
+        assistantModeController.selectPath(
+            path = path,
+            grant = grant,
+            usageTracker = assistantUsageTracker,
+            isOnline = isDeviceOnline(),
+            isLiveSessionActive = _isGeminiLiveActive.value
+        )
+    }
 
     val currentFirebaseLicense: StateFlow<com.example.data.remote.FsAccountLicense?> =
         firestoreSyncRepository.currentAccountLicense
@@ -1208,6 +1333,13 @@ class PosViewModel(
         maxDevices: Int = 3,
         notes: String = "",
         existingDocId: String? = null,
+        assistantMode: String = "OFF",
+        assistantWebSearch: Boolean = false,
+        assistantDailyTurns: Int = 0,
+        assistantDailyLiveMinutes: Int = 0,
+        assistantTurnsPerMinute: Int = 6,
+        assistantRoles: String = "ADMIN,SUPERVISOR",
+        assistantWhenExhausted: String = "LOCAL",
         onResult: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
@@ -1221,7 +1353,14 @@ class PosViewModel(
                 customDailyInvoiceLimit = customDailyInvoiceLimit,
                 maxDevices = maxDevices,
                 notes = notes,
-                existingDocId = existingDocId
+                existingDocId = existingDocId,
+                assistantMode = assistantMode,
+                assistantWebSearch = assistantWebSearch,
+                assistantDailyTurns = assistantDailyTurns,
+                assistantDailyLiveMinutes = assistantDailyLiveMinutes,
+                assistantTurnsPerMinute = assistantTurnsPerMinute,
+                assistantRoles = assistantRoles,
+                assistantWhenExhausted = assistantWhenExhausted
             )
             res.onSuccess { saved ->
                 refreshCompanyAndLicenseStateFromPrefs()
@@ -1229,6 +1368,35 @@ class PosViewModel(
                 onResult(true, "Licencia para ${saved.normalizedEmail()} $verb en Firebase.")
             }.onFailure { err ->
                 onResult(false, err.localizedMessage ?: "Error al actualizar licencia en Firebase.")
+            }
+        }
+    }
+
+    fun applyAssistantToAllActiveLicenses(
+        assistantMode: String,
+        assistantWebSearch: Boolean,
+        assistantDailyTurns: Int,
+        assistantDailyLiveMinutes: Int,
+        assistantTurnsPerMinute: Int,
+        assistantRoles: String,
+        assistantWhenExhausted: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = firestoreSyncRepository.adminApplyAssistantToAllActiveLicenses(
+                assistantMode = assistantMode,
+                assistantWebSearch = assistantWebSearch,
+                assistantDailyTurns = assistantDailyTurns,
+                assistantDailyLiveMinutes = assistantDailyLiveMinutes,
+                assistantTurnsPerMinute = assistantTurnsPerMinute,
+                assistantRoles = assistantRoles,
+                assistantWhenExhausted = assistantWhenExhausted
+            )
+            res.onSuccess { count ->
+                refreshCompanyAndLicenseStateFromPrefs()
+                onResult(true, "Configuración de asistente aplicada a $count licencia(s) activa(s).")
+            }.onFailure { err ->
+                onResult(false, err.localizedMessage ?: "No se pudo aplicar la configuración a las licencias activas.")
             }
         }
     }
@@ -1365,12 +1533,21 @@ class PosViewModel(
         _licensePlanLabel.value = prefs.licensePlanLabel
         _maxDevices.value = prefs.maxDevices
 
+        _assistantMode.value = prefs.assistantMode
+        _assistantWebSearch.value = prefs.assistantWebSearch
+        _assistantDailyTurns.value = prefs.assistantDailyTurns
+        _assistantDailyLiveMinutes.value = prefs.assistantDailyLiveMinutes
+        _assistantTurnsPerMinute.value = prefs.assistantTurnsPerMinute
+        _assistantRoles.value = prefs.assistantRoles
+        _assistantWhenExhausted.value = prefs.assistantWhenExhausted
+
         if (BuildConfig.MASTER_USER.isNotBlank() && _currentUser.value?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) {
             _isLicensed.value = true
             _isUnlimitedInventory.value = true
             _isUnlimitedDailyInvoices.value = true
             _isFullTimeLicense.value = true
         }
+        refreshAssistantAccessState()
     }
 
     // --- COMPANY UNIQUE REGISTRATION ---
@@ -1847,12 +2024,14 @@ class PosViewModel(
             _isUnlimitedDailyInvoices.value = true
             _isFullTimeLicense.value = true
             _licenseStatus.value = "Licencia Completa y Servicios Ilimitados ($masterUser)"
+            refreshAssistantAccessState()
             return true
         }
 
         val user = repository.getUserByUsername(cleanUser)
         return if (user != null && user.pin == cleanPin) {
             _currentUser.value = user
+            refreshAssistantAccessState()
             checkLicenseStatusWithServer()
             checkAndForceDailyBcvRateUpdate()
             true
@@ -1862,7 +2041,9 @@ class PosViewModel(
     }
 
     fun logout() {
+        stopGeminiLive()
         _currentUser.value = null
+        refreshAssistantAccessState()
     }
 
     private fun checkAndForceDailyBcvRateUpdate() {
@@ -1928,6 +2109,7 @@ class PosViewModel(
             firestoreSyncRepository.syncPosUser(adjusted)
             if (_currentUser.value?.id == user.id) {
                 _currentUser.value = adjusted
+                refreshAssistantAccessState()
             }
         }
     }
@@ -2291,6 +2473,7 @@ class PosViewModel(
                 isLowStockAlertEnabled = if (isRecipe) false else isLowStockAlertEnabled
             )
             repository.insertProduct(product)
+            assistantEngine.invalidateCatalogCache()
             cloudSyncRepository.pushProduct(product)
             onSuccess?.invoke()
             firestoreSyncRepository.syncProductDeltaOrUpsert(
@@ -2314,6 +2497,7 @@ class PosViewModel(
                 )
             }
             repository.updateProduct(product)
+            assistantEngine.invalidateCatalogCache()
             cloudSyncRepository.pushProduct(product)
             val stockDelta = if (previous != null &&
                 !product.isRecipe &&
@@ -2349,6 +2533,7 @@ class PosViewModel(
     fun deleteProduct(product: Product) {
         viewModelScope.launch {
             repository.deleteProduct(product.id)
+            assistantEngine.invalidateCatalogCache()
             cloudSyncRepository.syncInstantBackend()
             firestoreSyncRepository.syncProductDelete(product)
         }
@@ -3754,23 +3939,68 @@ class PosViewModel(
     }
 
     fun startGeminiLive(appContext: Context) {
+        lastAppContext = appContext.applicationContext
+        refreshAssistantAccessState()
+        val grant = _assistantGrant.value
+
+        if (!AssistantGate.canUseLive(grant)) {
+            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                sender = AssistantSender.SYSTEM,
+                text = "Tu licencia no incluye el asistente en vivo. Puedes usar el dictado por voz."
+            )
+            return
+        }
+
+        when (val liveQuota = assistantUsageTracker.checkLiveQuota(grant)) {
+            is AssistantQuotaDecision.Exhausted -> {
+                _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                    sender = AssistantSender.SYSTEM,
+                    text = liveQuota.message
+                )
+                return
+            }
+            is AssistantQuotaDecision.RateLimited -> {
+                _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                    sender = AssistantSender.SYSTEM,
+                    text = "Espera ${liveQuota.waitSeconds} segundos antes de volver a iniciar el modo en vivo."
+                )
+                return
+            }
+            AssistantQuotaDecision.Allowed -> Unit
+        }
+
+        if (!isDeviceOnline()) {
+            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                sender = AssistantSender.SYSTEM,
+                text = "Sin conexión a internet. Puedes seguir usando el modo local."
+            )
+            return
+        }
+
+        val apiKey = geminiRepository.getEffectiveApiKeyOrNull()
+        if (apiKey == null) {
+            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                sender = AssistantSender.SYSTEM,
+                text = "El asistente en vivo no está configurado en este equipo. Puedes usar el dictado por voz."
+            )
+            return
+        }
+
         stopGeminiLive()
         _isGeminiLiveActive.value = true
         _isGeminiLiveMuted.value = false
         _liveUserTranscript.value = ""
         _liveModelTranscript.value = ""
-
-        val apiKey = geminiRepository.getEffectiveApiKeyOrNull()
-        if (apiKey == null) {
-            startContinuousVoiceFallback(
-                appContext = appContext,
-                notice = "⚡ Modo Voz Continua activado (sin cortes). Para usar audio nativo bidireccional de Gemini Live, configura una clave API de Gemini en Ajustes."
-            )
-            return
-        }
+        assistantModeController.selectPath(
+            path = AssistantPath.LIVE,
+            grant = grant,
+            usageTracker = assistantUsageTracker,
+            isOnline = true,
+            isLiveSessionActive = true
+        )
 
         _geminiLiveStatus.value = GeminiLiveStatus.CONNECTING
-        _geminiLiveStatusText.value = "Conectando con Gemini Live..."
+        _geminiLiveStatusText.value = "Conectando con el asistente en vivo..."
 
         viewModelScope.launch {
             val products = repository.allProducts.firstOrNull() ?: emptyList()
@@ -3795,126 +4025,119 @@ class PosViewModel(
             )
 
             var createdManager: GeminiLiveManager? = null
-            val manager = GeminiLiveManager(object : GeminiLiveCallbacks {
-                override fun onStatusChanged(status: GeminiLiveStatus, detail: String) {
-                    if (geminiLiveManager !== createdManager) return
-                    _geminiLiveStatus.value = status
-                    if (detail.isNotBlank()) {
-                        _geminiLiveStatusText.value = detail
-                    }
-                    when (status) {
-                        GeminiLiveStatus.CONNECTING,
-                        GeminiLiveStatus.CONNECTED_LISTENING,
-                        GeminiLiveStatus.MODEL_SPEAKING,
-                        GeminiLiveStatus.PROCESSING_TOOL,
-                        GeminiLiveStatus.FALLBACK_CONTINUOUS -> {
-                            _isGeminiLiveActive.value = true
+            val manager = GeminiLiveManager(
+                callbacks = object : GeminiLiveCallbacks {
+                    override fun onStatusChanged(status: GeminiLiveStatus, detail: String) {
+                        if (geminiLiveManager !== createdManager) return
+                        _geminiLiveStatus.value = status
+                        if (detail.isNotBlank()) {
+                            _geminiLiveStatusText.value = detail
                         }
-                        GeminiLiveStatus.DISCONNECTED -> {
-                            _isGeminiLiveActive.value = false
+                        when (status) {
+                            GeminiLiveStatus.CONNECTING,
+                            GeminiLiveStatus.CONNECTED_LISTENING,
+                            GeminiLiveStatus.MODEL_SPEAKING,
+                            GeminiLiveStatus.PROCESSING_TOOL,
+                            GeminiLiveStatus.FALLBACK_CONTINUOUS -> {
+                                _isGeminiLiveActive.value = true
+                            }
+                            GeminiLiveStatus.DISCONNECTED -> {
+                                _isGeminiLiveActive.value = false
+                                stopLiveDurationTicker()
+                            }
+                            GeminiLiveStatus.ERROR -> {
+                                _isGeminiLiveActive.value = false
+                                stopLiveDurationTicker()
+                            }
                         }
-                        GeminiLiveStatus.ERROR -> Unit
+                        refreshAssistantAccessState()
                     }
-                }
 
-                override fun onUserTranscript(partialOrFull: String, isTurnComplete: Boolean) {
-                    if (geminiLiveManager !== createdManager) return
-                    if (isTurnComplete) {
-                        _liveUserTranscript.value = ""
-                        if (partialOrFull.isNotBlank()) {
-                            aiLearningMemory.observeAndLearnFromUserPrompt(partialOrFull, allProducts.value)
+                    override fun onUserTranscript(partialOrFull: String, isTurnComplete: Boolean) {
+                        if (geminiLiveManager !== createdManager) return
+                        if (isTurnComplete) {
+                            _liveUserTranscript.value = ""
+                            if (partialOrFull.isNotBlank()) {
+                                aiLearningMemory.observeAndLearnFromUserPrompt(partialOrFull, allProducts.value)
+                                _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                                    sender = AssistantSender.USER,
+                                    text = partialOrFull
+                                )
+                            }
+                        } else {
+                            _liveUserTranscript.value = partialOrFull
+                        }
+                    }
+
+                    override fun onModelTranscript(partialOrFull: String, isTurnComplete: Boolean) {
+                        if (geminiLiveManager !== createdManager) return
+                        if (isTurnComplete) {
+                            _liveModelTranscript.value = ""
+                            if (partialOrFull.isNotBlank()) {
+                                _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                                    sender = AssistantSender.ASSISTANT,
+                                    text = partialOrFull
+                                )
+                            }
+                        } else {
+                            _liveModelTranscript.value = partialOrFull
+                        }
+                    }
+
+                    override fun onAudioLevelChanged(level: Float) {
+                        if (geminiLiveManager !== createdManager) return
+                        _liveAudioLevel.value = level
+                    }
+
+                    override suspend fun onToolCall(functionName: String, args: Map<String, Any>): Map<String, Any> {
+                        return executeLiveToolCall(functionName, args)
+                    }
+
+                    override fun onError(message: String) {
+                        if (geminiLiveManager === createdManager) {
+                            stopGeminiLive()
                             _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
-                                sender = AssistantSender.USER,
-                                text = partialOrFull
+                                sender = AssistantSender.SYSTEM,
+                                text = "No se pudo mantener la sesión en vivo. Puedes usar el modo texto o dictado."
                             )
                         }
-                    } else {
-                        _liveUserTranscript.value = partialOrFull
                     }
-                }
-
-                override fun onModelTranscript(partialOrFull: String, isTurnComplete: Boolean) {
-                    if (geminiLiveManager !== createdManager) return
-                    if (isTurnComplete) {
-                        _liveModelTranscript.value = ""
-                        if (partialOrFull.isNotBlank()) {
-                            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
-                                sender = AssistantSender.ASSISTANT,
-                                text = partialOrFull
-                            )
-                        }
-                    } else {
-                        _liveModelTranscript.value = partialOrFull
-                    }
-                }
-
-                override fun onAudioLevelChanged(level: Float) {
-                    if (geminiLiveManager !== createdManager) return
-                    _liveAudioLevel.value = level
-                }
-
-                override suspend fun onToolCall(functionName: String, args: Map<String, Any>): Map<String, Any> {
-                    return executeLiveToolCall(functionName, args)
-                }
-
-                override fun onError(message: String) {
-                    if (geminiLiveManager === createdManager && _isGeminiLiveActive.value) {
-                        createdManager?.disconnect(notifyStatus = false)
-                        geminiLiveManager = null
-                        startContinuousVoiceFallback(
-                            appContext = appContext,
-                            notice = "⚠️ $message\nCambiando automáticamente a **Voz Continua Inteligente** para no interrumpirte."
-                        )
-                    }
-                }
-            })
+                },
+                context = appContext.applicationContext
+            )
             createdManager = manager
             geminiLiveManager = manager
+            startLiveDurationTicker()
             manager.connect(
                 apiKey = apiKey,
                 model = geminiRepository.getLiveModel(),
                 systemInstruction = systemInstruction,
-                toolDeclarations = geminiRepository.getToolDeclarationsJson()
+                toolDeclarations = geminiRepository.getToolDeclarationsJson(),
+                allowWebSearch = AssistantGate.canSearchWeb(grant) && isDeviceOnline()
             )
         }
     }
 
-    private fun startContinuousVoiceFallback(appContext: Context, notice: String? = null) {
-        _isGeminiLiveActive.value = true
-        _geminiLiveStatus.value = GeminiLiveStatus.FALLBACK_CONTINUOUS
-        _geminiLiveStatusText.value = "Voz continua activa • Habla con fluidez"
-        if (!notice.isNullOrBlank()) {
-            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
-                sender = AssistantSender.SYSTEM,
-                text = notice
-            )
-        }
-
-        val stt = continuousSttManager ?: SpeechToTextManager(appContext).also { continuousSttManager = it }
-        stt.startListening(
-            continuous = true,
-            silenceTimeoutMs = 3500L,
-            onRmsChanged = { rms ->
-                _liveAudioLevel.value = ((rms + 2f) / 12f).coerceIn(0f, 1f)
-            },
-            onPartialResults = { partial ->
-                if (!_isGeminiLiveMuted.value) {
-                    _liveUserTranscript.value = partial
+    private fun startLiveDurationTicker() {
+        liveDurationJob?.cancel()
+        liveDurationJob = viewModelScope.launch {
+            while (isActive && _isGeminiLiveActive.value) {
+                delay(10_000L)
+                if (_isGeminiLiveActive.value) {
+                    assistantUsageTracker.addLiveSeconds(10)
+                    refreshAssistantAccessState()
                 }
-            },
-            onResults = { recognized ->
-                _liveUserTranscript.value = ""
-                if (!_isGeminiLiveMuted.value && recognized.isNotBlank()) {
-                    sendAssistantMessage(recognized)
-                }
-            },
-            onError = { _ ->
-                // Continuous mode automatically restarts on silence; critical errors notify gently
             }
-        )
+        }
+    }
+
+    private fun stopLiveDurationTicker() {
+        liveDurationJob?.cancel()
+        liveDurationJob = null
     }
 
     fun stopGeminiLive() {
+        stopLiveDurationTicker()
         _isGeminiLiveActive.value = false
         _isGeminiLiveMuted.value = false
         _liveUserTranscript.value = ""
@@ -3926,9 +4149,19 @@ class PosViewModel(
         geminiLiveManager = null
         continuousSttManager?.stopListening()
         continuousSttManager = null
+        assistantModeController.clearExplicitPath(
+            grant = _assistantGrant.value,
+            usageTracker = assistantUsageTracker,
+            isOnline = isDeviceOnline(),
+            isLiveSessionActive = false
+        )
     }
 
     private suspend fun executeLiveToolCall(functionName: String, args: Map<String, Any>): Map<String, Any> {
+        refreshAssistantAccessState()
+        if (!AssistantGate.canUseLive(_assistantGrant.value)) {
+            return mapOf("status" to "denied", "message" to "Tu licencia no incluye el asistente en vivo.")
+        }
         val products = repository.allProducts.firstOrNull() ?: emptyList()
         val suppliers = repository.allSuppliers.firstOrNull() ?: emptyList()
         val customers = repository.allCustomers.firstOrNull() ?: emptyList()
@@ -3995,7 +4228,7 @@ class PosViewModel(
                 mapOf(
                     "status" to "proposed",
                     "summary" to (ConversationalAssistantEngine.summarizePendingAction(result.action) ?: result.proposalText),
-                    "instruction" to "Se mostró el borrador en pantalla. Resúmelo brevemente al usuario y pregúntale si desea confirmar o modificar algo."
+                    "instruction" to "Se mostró el borrador en pantalla. Resúmelo en 1 o 2 frases cortas."
                 )
             }
             is ProcessResult.ConfirmAction -> {
@@ -4031,12 +4264,21 @@ class PosViewModel(
         return Triple(todaySales.sumOf { it.totalUsd }, todaySales.sumOf { it.totalBs }, todaySales.size)
     }
 
-    fun sendAssistantMessage(rawText: String) {
+    fun sendAssistantMessage(rawText: String, fromDictation: Boolean = false) {
         val userPrompt = rawText.trim()
         if (userPrompt.isBlank()) return
 
-        // If native Gemini Live WebSocket is active, route typed text turn through Live session
-        val liveWsActive = _isGeminiLiveActive.value &&
+        refreshAssistantAccessState()
+        val grant = _assistantGrant.value
+        val modeState = assistantModeState.value
+        if (!AssistantGate.canOpen(grant)) {
+            return
+        }
+
+        // Strict path separation: forward text to Live WebSocket ONLY when activePath == LIVE
+        val liveWsActive = !fromDictation &&
+            modeState.activePath == AssistantPath.LIVE &&
+            _isGeminiLiveActive.value &&
             _geminiLiveStatus.value in setOf(
                 GeminiLiveStatus.CONNECTED_LISTENING,
                 GeminiLiveStatus.MODEL_SPEAKING,
@@ -4067,9 +4309,27 @@ class PosViewModel(
             }
         }
 
-        _isAssistantThinking.value = true
+        // Hard BLOCK policy when daily quota exhausted
+        if (modeState.blockInputWhenExhausted && AssistantGate.canUseCloudText(grant)) {
+            _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                sender = AssistantSender.SYSTEM,
+                text = "Se agotó la cuota de IA de tu licencia. Se renueva mañana."
+            )
+            return
+        }
 
-        viewModelScope.launch {
+        // Serialize text turns: keep at most 1 queued turn (never 2 concurrent requests)
+        if (assistantSendJob?.isActive == true) {
+            queuedAssistantTurn = userPrompt to fromDictation
+            return
+        }
+
+        dispatchAssistantMessageJob(userPrompt, fromDictation)
+    }
+
+    private fun dispatchAssistantMessageJob(userPrompt: String, fromDictation: Boolean) {
+        _isAssistantThinking.value = true
+        assistantSendJob = viewModelScope.launch {
             try {
                 val products = repository.allProducts.firstOrNull() ?: emptyList()
                 val suppliers = repository.allSuppliers.firstOrNull() ?: emptyList()
@@ -4089,8 +4349,28 @@ class PosViewModel(
                 val historyPairs = _assistantMessages.value
                     .dropLast(1)
                     .filter { it.sender == AssistantSender.USER || it.sender == AssistantSender.ASSISTANT }
-                    .takeLast(8)
-                    .map { (if (it.sender == AssistantSender.USER) "USER" else "MODEL") to it.text }
+                    .takeLast(4)
+                    .map { (if (it.sender == AssistantSender.USER) "USER" else "MODEL") to it.text.take(240) }
+
+                val grant = _assistantGrant.value
+                val modeState = assistantModeState.value
+                val online = isDeviceOnline()
+                val wantsLocalOnly = !fromDictation && modeState.activePath == AssistantPath.LOCAL
+                val allowCloud = !wantsLocalOnly && online &&
+                    AssistantGate.canUseCloudText(grant) &&
+                    !assistantUsageTracker.isExhaustedForText(grant)
+                val allowWebSearch = allowCloud && AssistantGate.canSearchWeb(grant)
+
+                // If exhausted with LOCAL fallback, show once-per-day notice
+                if (!wantsLocalOnly && AssistantGate.canUseCloudText(grant) && assistantUsageTracker.isExhaustedForText(grant)) {
+                    val decision = assistantUsageTracker.checkTextTurnQuota(grant)
+                    if (decision is AssistantQuotaDecision.Exhausted && decision.shouldShowNotice) {
+                        _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                            sender = AssistantSender.SYSTEM,
+                            text = decision.message
+                        )
+                    }
+                }
 
                 val result = assistantEngine.processMessage(
                     rawText = userPrompt,
@@ -4112,7 +4392,24 @@ class PosViewModel(
                     storeName = _storeName.value,
                     storeRif = _storeRif.value,
                     storePhone = _storePhone.value,
-                    storeAddress = _storeAddress.value
+                    storeAddress = _storeAddress.value,
+                    allowCloud = allowCloud,
+                    allowWebSearch = allowWebSearch,
+                    beforeCloudCall = {
+                        when (val q = assistantUsageTracker.checkTextTurnQuota(grant)) {
+                            AssistantQuotaDecision.Allowed -> {
+                                assistantUsageTracker.recordTextTurn()
+                                refreshAssistantAccessState()
+                                null
+                            }
+                            is AssistantQuotaDecision.RateLimited ->
+                                "Vas muy rápido. Espera ${q.waitSeconds} segundos para tu próxima consulta."
+                            is AssistantQuotaDecision.Exhausted -> {
+                                refreshAssistantAccessState()
+                                q.message
+                            }
+                        }
+                    }
                 )
 
                 _isAssistantThinking.value = false
@@ -4149,18 +4446,27 @@ class PosViewModel(
                         )
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (_: Exception) {
                 _isAssistantThinking.value = false
                 _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
                     sender = AssistantSender.ASSISTANT,
-                    text = "⚠️ Ocurrió un error al procesar tu solicitud: ${e.localizedMessage ?: "Error desconocido"}"
+                    text = "No pude procesar tu solicitud en este momento. Intenta nuevamente."
                 )
+            } finally {
+                val nextTurn = queuedAssistantTurn
+                queuedAssistantTurn = null
+                if (nextTurn != null) {
+                    dispatchAssistantMessageJob(nextTurn.first, nextTurn.second)
+                }
             }
         }
     }
 
     fun confirmPendingAction() {
+        if (!AssistantGate.canOpen(_assistantGrant.value)) {
+            _pendingAssistantAction.value = null
+            return
+        }
         val action = _pendingAssistantAction.value ?: return
         executePendingAction(action)
     }

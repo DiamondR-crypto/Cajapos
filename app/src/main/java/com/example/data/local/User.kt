@@ -16,5 +16,7 @@ data class User(
     val canEarnCommission: Boolean = true,
     val allowedModules: String = "",
     @ColumnInfo(defaultValue = "0")
-    val isDeviceAuthorized: Boolean = false
+    val isDeviceAuthorized: Boolean = false,
+    @ColumnInfo(defaultValue = "'NONE'")
+    val assistantLevel: String = "NONE" // "NONE", "LOCAL", "TEXT", "LIVE"
 )

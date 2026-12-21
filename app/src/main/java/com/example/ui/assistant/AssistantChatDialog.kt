@@ -55,6 +55,8 @@ import com.example.ui.components.QuoteTicketDialog
 import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.ResponsivePair
 import com.example.ui.components.bringIntoViewOnFocus
+import com.example.assistant.AssistantLevel
+import com.example.assistant.AssistantPath
 import com.example.utils.GeminiLiveStatus
 import com.example.utils.SpeechToTextManager
 import com.example.utils.TextToSpeechManager
@@ -94,6 +96,12 @@ fun AssistantChatDialog(
     val liveModelTranscript by viewModel.liveModelTranscript.collectAsStateWithLifecycle()
     val liveAudioLevel by viewModel.liveAudioLevel.collectAsStateWithLifecycle()
     val navigationRequest by viewModel.assistantNavigationRequest.collectAsStateWithLifecycle()
+    val assistantModeState by viewModel.assistantModeState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.setAppContext(context)
+        viewModel.refreshAssistantAccessState()
+    }
 
     var inputText by remember { mutableStateOf("") }
     var isListening by remember { mutableStateOf(false) }
@@ -121,12 +129,14 @@ fun AssistantChatDialog(
         }
     }
 
-    // TTS & Live disposal
+    // TTS & Live disposal (keep Live session alive across in-app navigation when license is LIVE)
     DisposableEffect(Unit) {
         onDispose {
             sttManager.stopListening()
             ttsManager.shutdown()
-            viewModel.stopGeminiLive()
+            if (assistantModeState.effectiveLevel != AssistantLevel.LIVE) {
+                viewModel.stopGeminiLive()
+            }
         }
     }
 
@@ -137,8 +147,6 @@ fun AssistantChatDialog(
         }
     }
 
-    // Normal text mode is text-only (no audio TTS response)
-
     // Scroll to bottom when new messages or live transcripts arrive
     LaunchedEffect(messages.size, isThinking, liveUserTranscript, liveModelTranscript) {
         if (messages.isNotEmpty()) {
@@ -148,9 +156,7 @@ fun AssistantChatDialog(
 
     fun startInAppListening() {
         ttsManager.stop()
-        if (isGeminiLiveActive) {
-            viewModel.stopGeminiLive()
-        }
+        // Dictation NEVER opens or closes Live session
         isListening = true
         partialSpeechText = ""
         sttManager.startListening(
@@ -161,7 +167,9 @@ fun AssistantChatDialog(
             onResults = { text ->
                 isListening = false
                 partialSpeechText = ""
-                viewModel.sendAssistantMessage(text)
+                if (text.isNotBlank()) {
+                    viewModel.sendAssistantMessage(text, fromDictation = true)
+                }
             },
             onError = {
                 isListening = false
@@ -221,15 +229,20 @@ fun AssistantChatDialog(
         }
     }
 
-    val displayModelName = when (selectedModel) {
-        "gemini-3.5-flash-lite", "gemini-3.5-flash" -> "Flash 3.5"
-        "gemini-3.1-pro-preview", "gemini-3.1-flash" -> "Flash 3.1"
-        else -> "Flash 3.5"
+    val canShowLiveControl = assistantModeState.effectiveLevel == AssistantLevel.LIVE
+    val canShowDictationButton = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
+    val usageBadge = assistantModeState.usageBadgeText()
+    val headerModeText = buildString {
+        append("• ")
+        append(assistantModeState.activePath.displayLabelEs())
+        if (!usageBadge.isNullOrBlank()) {
+            append(" · ")
+            append(usageBadge)
+        }
     }
-    val modelLabel = "$displayModelName (Gratis)"
 
-    val isLiveUiVisible = isGeminiLiveActive ||
-        geminiLiveStatus != GeminiLiveStatus.DISCONNECTED
+    val isLiveUiVisible = canShowLiveControl && (isGeminiLiveActive ||
+        geminiLiveStatus != GeminiLiveStatus.DISCONNECTED)
 
     KeyboardAwareDialog(
         onDismissRequest = onDismiss,
@@ -317,7 +330,7 @@ fun AssistantChatDialog(
                                         )
                                     }
                                     Text(
-                                        text = if (isLiveUiVisible) "• En Vivo" else "• $modelLabel",
+                                        text = headerModeText,
                                         fontSize = 10.5.sp,
                                         fontWeight = if (isLiveUiVisible) FontWeight.Bold else FontWeight.Normal,
                                         color = if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF94A3B8),
@@ -333,56 +346,58 @@ fun AssistantChatDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            // Interruptor LIVE
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(
-                                        if (isLiveUiVisible) Color(0xFF065F46).copy(alpha = 0.9f)
-                                        else Color(0xFF1E293B).copy(alpha = 0.9f)
+                            // Interruptor LIVE (visible solo cuando la licencia y el usuario permiten LIVE)
+                            if (canShowLiveControl) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(
+                                            if (isLiveUiVisible) Color(0xFF065F46).copy(alpha = 0.9f)
+                                            else Color(0xFF1E293B).copy(alpha = 0.9f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF475569),
+                                            RoundedCornerShape(20.dp)
+                                        )
+                                        .clickable { handleToggleGeminiLive() }
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .padding(start = 10.dp, end = 4.dp)
+                                        .testTag("assistant_gemini_live_toggle")
+                                ) {
+                                    if (isLiveUiVisible) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF34D399))
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isLiveUiVisible) "EN VIVO" else "LIVE",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp,
+                                        color = if (isLiveUiVisible) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
                                     )
-                                    .border(
-                                        1.dp,
-                                        if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF475569),
-                                        RoundedCornerShape(20.dp)
-                                    )
-                                    .clickable { handleToggleGeminiLive() }
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .padding(start = 10.dp, end = 4.dp)
-                                    .testTag("assistant_gemini_live_toggle")
-                            ) {
-                                if (isLiveUiVisible) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF34D399))
+                                    Switch(
+                                        checked = isLiveUiVisible,
+                                        onCheckedChange = null,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = 0.72f
+                                            scaleY = 0.72f
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = Color(0xFF10B981),
+                                            uncheckedThumbColor = Color(0xFFCBD5E1),
+                                            uncheckedTrackColor = Color(0xFF334155),
+                                            uncheckedBorderColor = Color(0xFF64748B)
+                                        )
                                     )
                                 }
-                                Text(
-                                    text = if (isLiveUiVisible) "EN VIVO" else "LIVE",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.5.sp,
-                                    color = if (isLiveUiVisible) Color(0xFF6EE7B7) else Color(0xFFE2E8F0)
-                                )
-                                Switch(
-                                    checked = isLiveUiVisible,
-                                    onCheckedChange = null,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = 0.72f
-                                        scaleY = 0.72f
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = Color(0xFF10B981),
-                                        uncheckedThumbColor = Color(0xFFCBD5E1),
-                                        uncheckedTrackColor = Color(0xFF334155),
-                                        uncheckedBorderColor = Color(0xFF64748B)
-                                    )
-                                )
                             }
 
                             IconButton(
@@ -666,39 +681,45 @@ fun AssistantChatDialog(
                             }
                         }
 
+                        val inputBlocked = assistantModeState.blockInputWhenExhausted
+
                         val micButton: @Composable () -> Unit = {
-                            IconButton(
-                                onClick = { launchVoiceRecognition() },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isListening) Color(0xFF0EA5E9).copy(alpha = micPulseAlpha) else Color(0xFF1E293B)
+                            if (canShowDictationButton && !inputBlocked) {
+                                IconButton(
+                                    onClick = { launchVoiceRecognition() },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isListening) Color(0xFF0EA5E9).copy(alpha = micPulseAlpha) else Color(0xFF1E293B)
+                                        )
+                                        .then(
+                                            if (isListening) Modifier.graphicsLayer {
+                                                scaleX = scale
+                                                scaleY = scale
+                                            } else Modifier
+                                        ),
+                                    colors = IconButtonDefaults.iconButtonColors(
+                                        contentColor = if (isListening) Color.White else Color(0xFF38BDF8)
                                     )
-                                    .then(
-                                        if (isListening) Modifier.graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
-                                        } else Modifier
-                                    ),
-                                colors = IconButtonDefaults.iconButtonColors(
-                                    contentColor = if (isListening) Color.White else Color(0xFF38BDF8)
-                                )
-                            ) {
-                                Icon(
-                                    if (isListening) Icons.Filled.MicNone else Icons.Filled.Mic,
-                                    contentDescription = "Dictar por Voz"
-                                )
+                                ) {
+                                    Icon(
+                                        if (isListening) Icons.Filled.MicNone else Icons.Filled.Mic,
+                                        contentDescription = "Dictar por Voz"
+                                    )
+                                }
                             }
                         }
 
                         val chatInputField: @Composable (Modifier) -> Unit = { mod ->
                             TextField(
                                 value = inputText,
-                                onValueChange = { inputText = it },
+                                onValueChange = { if (!inputBlocked) inputText = it },
+                                enabled = !inputBlocked,
                                 placeholder = {
                                     Text(
-                                        "Escribe tu consulta o solicitud...",
+                                        if (inputBlocked) "Se agotó la cuota de IA de tu licencia. Se renueva mañana."
+                                        else "Escribe tu consulta o solicitud...",
                                         fontSize = 13.sp,
                                         color = Color(0xFF64748B),
                                         maxLines = 1,
@@ -713,7 +734,7 @@ fun AssistantChatDialog(
                                 ),
                                 keyboardActions = KeyboardActions(
                                     onSend = {
-                                        if (inputText.isNotBlank()) {
+                                        if (!inputBlocked && inputText.isNotBlank()) {
                                             val textToSend = inputText.trim()
                                             inputText = ""
                                             viewModel.sendAssistantMessage(textToSend)
@@ -723,8 +744,10 @@ fun AssistantChatDialog(
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color(0xFF1E293B),
                                     unfocusedContainerColor = Color(0xFF1E293B),
+                                    disabledContainerColor = Color(0xFF1E293B).copy(alpha = 0.6f),
                                     focusedIndicatorColor = Color.Transparent,
                                     unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
                                     cursorColor = Color(0xFF38BDF8)
@@ -734,23 +757,24 @@ fun AssistantChatDialog(
                         }
 
                         val sendButton: @Composable () -> Unit = {
+                            val canSend = hasText && !inputBlocked
                             IconButton(
                                 onClick = {
-                                    if (hasText) {
+                                    if (canSend) {
                                         val textToSend = inputText.trim()
                                         inputText = ""
                                         viewModel.sendAssistantMessage(textToSend)
                                     }
                                 },
-                                enabled = hasText,
+                                enabled = canSend,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (hasText) Color(0xFF3B82F6) else Color(0xFF1E293B)
+                                        if (canSend) Color(0xFF3B82F6) else Color(0xFF1E293B)
                                     ),
                                 colors = IconButtonDefaults.iconButtonColors(
-                                    contentColor = if (hasText) Color.White else Color(0xFF64748B)
+                                    contentColor = if (canSend) Color.White else Color(0xFF64748B)
                                 )
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Enviar")
@@ -833,7 +857,7 @@ fun AssistantChatDialog(
 
         if (showAssistantCapabilitiesDialog) {
             AssistantCapabilitiesDialog(
-                modelLabel = modelLabel,
+                modelLabel = assistantModeState.activePath.displayLabelEs(),
                 onDismiss = { showAssistantCapabilitiesDialog = false },
                 onTryCommand = { exampleCmd ->
                     showAssistantCapabilitiesDialog = false

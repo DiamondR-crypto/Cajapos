@@ -25,6 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.assistant.AssistantExhaustedPolicy
+import com.example.assistant.AssistantLevel
 import com.example.data.remote.FsAccountLicense
 import com.example.data.remote.LicenseDurationPlan
 import com.example.ui.PosViewModel
@@ -63,6 +65,8 @@ fun LicenseDialog(
     val isFirebaseLicenseAdmin by viewModel.isFirebaseLicenseAdmin.collectAsStateWithLifecycle()
     val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
     val maxDevicesAllowed by viewModel.maxDevices.collectAsStateWithLifecycle()
+    val assistantModeState by viewModel.assistantModeState.collectAsStateWithLifecycle()
+    val assistantLicenseSpec by viewModel.assistantLicenseSpec.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
 
@@ -88,12 +92,64 @@ fun LicenseDialog(
     var adminUnlimitedInvoices by remember { mutableStateOf(true) }
     var adminInvoiceLimitText by remember { mutableStateOf("999999") }
     var adminMaxDevicesText by remember { mutableStateOf("3") }
+    var adminAssistantMode by remember { mutableStateOf("OFF") }
+    var adminAssistantWebSearch by remember { mutableStateOf(false) }
+    var adminAssistantDailyTurnsText by remember { mutableStateOf("0") }
+    var adminAssistantDailyLiveMinutesText by remember { mutableStateOf("0") }
+    var adminAssistantTurnsPerMinuteText by remember { mutableStateOf("6") }
+    var adminAssistantRolesText by remember { mutableStateOf("ADMIN,SUPERVISOR") }
+    var adminAssistantWhenExhausted by remember { mutableStateOf("LOCAL") }
+    var showBatchApplyConfirm by remember { mutableStateOf(false) }
+    var isApplyingBatch by remember { mutableStateOf(false) }
     var adminEditingDocId by remember { mutableStateOf<String?>(null) }
     var adminDevicesList by remember { mutableStateOf<List<com.example.data.remote.FsDevice>>(emptyList()) }
     var adminSelectedOwnerUid by remember { mutableStateOf("") }
     var isSavingFirebaseAdmin by remember { mutableStateOf(false) }
     var isRefreshingManagedList by remember { mutableStateOf(false) }
     var showFirebaseAdminSection by remember(isFirebaseLicenseAdmin) { mutableStateOf(isFirebaseLicenseAdmin) }
+
+    val activeManagedLicensesCount = remember(allManagedLicenses) {
+        allManagedLicenses.count { it.isCurrentlyValid() }
+    }
+
+    if (showBatchApplyConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!isApplyingBatch) showBatchApplyConfirm = false },
+            title = { Text("Aplicar a licencias activas", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se actualizará únicamente la configuración del Asistente IA (${AssistantLevel.fromLicenseRaw(adminAssistantMode, true).displayLabelEs()}) en $activeManagedLicensesCount licencia(s) activa(s) y vigente(s). ¿Deseas continuar?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isApplyingBatch,
+                    onClick = {
+                        isApplyingBatch = true
+                        viewModel.applyAssistantToAllActiveLicenses(
+                            assistantMode = adminAssistantMode,
+                            assistantWebSearch = adminAssistantWebSearch,
+                            assistantDailyTurns = adminAssistantDailyTurnsText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            assistantDailyLiveMinutes = adminAssistantDailyLiveMinutesText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                            assistantTurnsPerMinute = adminAssistantTurnsPerMinuteText.toIntOrNull()?.coerceAtLeast(0) ?: 6,
+                            assistantRoles = adminAssistantRolesText.trim().ifBlank { "ADMIN,SUPERVISOR" },
+                            assistantWhenExhausted = adminAssistantWhenExhausted
+                        ) { _, msg ->
+                            isApplyingBatch = false
+                            showBatchApplyConfirm = false
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                ) { Text(if (isApplyingBatch) "Aplicando..." else "Confirmar") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isApplyingBatch,
+                    onClick = { showBatchApplyConfirm = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
 
     LaunchedEffect(isFirebaseLicenseAdmin) {
         if (isFirebaseLicenseAdmin) {
@@ -266,6 +322,34 @@ fun LicenseDialog(
                                     }
                                 }
 
+                                // Client-visible assistant status & quota (no internal/admin info)
+                                val assistantLevel = assistantLicenseSpec.resolvedLevel()
+                                val quotaLabel = when {
+                                    assistantLevel == AssistantLevel.OFF -> null
+                                    assistantLevel == AssistantLevel.LOCAL -> "Sin límite local"
+                                    assistantLicenseSpec.dailyTurns > 0 -> "${assistantModeState.turnsToday} de ${assistantLicenseSpec.dailyTurns} consultas hoy"
+                                    else -> "Consultas ilimitadas (${assistantModeState.turnsToday} hoy)"
+                                }
+                                Text(
+                                    text = "Asistente: ${assistantLevel.displayLabelEs()}" + (if (quotaLabel != null) " • $quotaLabel" else ""),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (assistantLevel != AssistantLevel.OFF) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (assistantLevel == AssistantLevel.LIVE) {
+                                    val liveMinsUsed = assistantModeState.liveSecondsToday / 60
+                                    val liveText = if (assistantLicenseSpec.dailyLiveMinutes > 0) {
+                                        "En vivo hoy: $liveMinsUsed de ${assistantLicenseSpec.dailyLiveMinutes} min"
+                                    } else {
+                                        "En vivo hoy: $liveMinsUsed min (ilimitado)"
+                                    }
+                                    Text(
+                                        text = liveText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedButton(
                                     onClick = {
@@ -371,6 +455,22 @@ fun LicenseDialog(
                         onMaxDevicesChange = { adminMaxDevicesText = it },
                         notes = adminLicenseNotes,
                         onNotesChange = { adminLicenseNotes = it },
+                        assistantMode = adminAssistantMode,
+                        onAssistantModeChange = { adminAssistantMode = it },
+                        assistantWebSearch = adminAssistantWebSearch,
+                        onAssistantWebSearchChange = { adminAssistantWebSearch = it },
+                        assistantDailyTurns = adminAssistantDailyTurnsText,
+                        onAssistantDailyTurnsChange = { adminAssistantDailyTurnsText = it.filter { ch -> ch.isDigit() } },
+                        assistantDailyLiveMinutes = adminAssistantDailyLiveMinutesText,
+                        onAssistantDailyLiveMinutesChange = { adminAssistantDailyLiveMinutesText = it.filter { ch -> ch.isDigit() } },
+                        assistantTurnsPerMinute = adminAssistantTurnsPerMinuteText,
+                        onAssistantTurnsPerMinuteChange = { adminAssistantTurnsPerMinuteText = it.filter { ch -> ch.isDigit() } },
+                        assistantRoles = adminAssistantRolesText,
+                        onAssistantRolesChange = { adminAssistantRolesText = it },
+                        assistantWhenExhausted = adminAssistantWhenExhausted,
+                        onAssistantWhenExhaustedChange = { adminAssistantWhenExhausted = it },
+                        activeLicensesCount = activeManagedLicensesCount,
+                        onApplyAssistantToAllActive = { showBatchApplyConfirm = true },
                         isSaving = isSavingFirebaseAdmin,
                         isRefreshing = isRefreshingManagedList,
                         managedLicenses = allManagedLicenses,
@@ -393,7 +493,14 @@ fun LicenseDialog(
                                 customDailyInvoiceLimit = adminInvoiceLimitText.toIntOrNull() ?: 999999,
                                 maxDevices = adminMaxDevicesText.toIntOrNull() ?: 3,
                                 notes = adminLicenseNotes,
-                                existingDocId = adminEditingDocId
+                                existingDocId = adminEditingDocId,
+                                assistantMode = adminAssistantMode,
+                                assistantWebSearch = adminAssistantWebSearch,
+                                assistantDailyTurns = adminAssistantDailyTurnsText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                                assistantDailyLiveMinutes = adminAssistantDailyLiveMinutesText.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                                assistantTurnsPerMinute = adminAssistantTurnsPerMinuteText.toIntOrNull()?.coerceAtLeast(0) ?: 6,
+                                assistantRoles = adminAssistantRolesText.trim().ifBlank { "ADMIN,SUPERVISOR" },
+                                assistantWhenExhausted = adminAssistantWhenExhausted
                             ) { ok, msg ->
                                 isSavingFirebaseAdmin = false
                                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -419,6 +526,13 @@ fun LicenseDialog(
                             adminUnlimitedInvoices = item.unlimitedDailyInvoices
                             adminInvoiceLimitText = item.customDailyInvoiceLimit.toString()
                             adminMaxDevicesText = item.maxDevices.toString()
+                            adminAssistantMode = item.resolvedAssistantMode()
+                            adminAssistantWebSearch = item.resolvedAssistantWebSearch()
+                            adminAssistantDailyTurnsText = item.resolvedAssistantDailyTurns().toString()
+                            adminAssistantDailyLiveMinutesText = item.resolvedAssistantDailyLiveMinutes().toString()
+                            adminAssistantTurnsPerMinuteText = item.resolvedAssistantTurnsPerMinute().toString()
+                            adminAssistantRolesText = item.resolvedAssistantRoles()
+                            adminAssistantWhenExhausted = item.resolvedAssistantWhenExhausted()
                             adminEditingDocId = item.id
                             adminSelectedOwnerUid = item.ownerUid
                             if (item.ownerUid.isNotBlank()) {
@@ -807,6 +921,22 @@ private fun FirebaseLicenseAdminCard(
     onMaxDevicesChange: (String) -> Unit,
     notes: String,
     onNotesChange: (String) -> Unit,
+    assistantMode: String,
+    onAssistantModeChange: (String) -> Unit,
+    assistantWebSearch: Boolean,
+    onAssistantWebSearchChange: (Boolean) -> Unit,
+    assistantDailyTurns: String,
+    onAssistantDailyTurnsChange: (String) -> Unit,
+    assistantDailyLiveMinutes: String,
+    onAssistantDailyLiveMinutesChange: (String) -> Unit,
+    assistantTurnsPerMinute: String,
+    onAssistantTurnsPerMinuteChange: (String) -> Unit,
+    assistantRoles: String,
+    onAssistantRolesChange: (String) -> Unit,
+    assistantWhenExhausted: String,
+    onAssistantWhenExhaustedChange: (String) -> Unit,
+    activeLicensesCount: Int,
+    onApplyAssistantToAllActive: () -> Unit,
     isSaving: Boolean,
     isRefreshing: Boolean,
     managedLicenses: List<FsAccountLicense>,
@@ -1019,6 +1149,155 @@ private fun FirebaseLicenseAdminCard(
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                         shape = RoundedCornerShape(12.dp)
                     )
+
+                    // Sección Asistente IA
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    Text(
+                        "Asistente IA:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+
+                    val assistantEnabled = assistantMode != "OFF"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Habilitar Asistente IA", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (assistantEnabled) "Modo actual: ${AssistantLevel.fromLicenseRaw(assistantMode, true).displayLabelEs()}"
+                                else "Oculta la burbuja del asistente",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = assistantEnabled,
+                            onCheckedChange = { enabled ->
+                                onAssistantModeChange(if (enabled) "TEXT" else "OFF")
+                            },
+                            modifier = Modifier.testTag("admin_assistant_enabled_switch")
+                        )
+                    }
+
+                    Text("Modo del Asistente:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf(
+                            "OFF" to "Apagado",
+                            "LOCAL" to "Solo local",
+                            "TEXT" to "Texto",
+                            "LIVE" to "Texto + Live"
+                        ).forEach { (code, label) ->
+                            FilterChip(
+                                selected = assistantMode == code,
+                                onClick = { onAssistantModeChange(code) },
+                                label = { Text(label, fontSize = 11.5.sp) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("assistant_mode_chip_$code")
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = assistantMode == "TEXT" || assistantMode == "LIVE") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Búsqueda web", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    Text("Permite consultar información actualizada en internet", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(
+                                    checked = assistantWebSearch,
+                                    onCheckedChange = onAssistantWebSearchChange,
+                                    modifier = Modifier.testTag("admin_assistant_web_search_switch")
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = assistantDailyTurns,
+                                onValueChange = onAssistantDailyTurnsChange,
+                                label = { Text("Consultas de texto por día (0 = ilimitado)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+
+                            if (assistantMode == "LIVE") {
+                                OutlinedTextField(
+                                    value = assistantDailyLiveMinutes,
+                                    onValueChange = onAssistantDailyLiveMinutesChange,
+                                    label = { Text("Minutos de Live por día (0 = ilimitado)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = assistantTurnsPerMinute,
+                                onValueChange = onAssistantTurnsPerMinuteChange,
+                                label = { Text("Consultas por minuto") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+
+                            Text("Al agotarse la cuota:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "LOCAL" to AssistantExhaustedPolicy.LOCAL.displayLabelEs(),
+                                    "BLOCK" to AssistantExhaustedPolicy.BLOCK.displayLabelEs()
+                                ).forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = assistantWhenExhausted == code,
+                                        onClick = { onAssistantWhenExhaustedChange(code) },
+                                        label = { Text(label, fontSize = 11.5.sp) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = assistantMode != "OFF") {
+                        OutlinedTextField(
+                            value = assistantRoles,
+                            onValueChange = onAssistantRolesChange,
+                            label = { Text("Roles con acceso (CSV)") },
+                            placeholder = { Text("ADMIN,SUPERVISOR") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onApplyAssistantToAllActive,
+                        enabled = !isSaving && activeLicensesCount > 0,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("admin_apply_assistant_all_active_button"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Aplicar asistente a todas las licencias activas ($activeLicensesCount)", fontSize = 11.5.sp)
+                    }
 
                     if (devicesList.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

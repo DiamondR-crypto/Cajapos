@@ -51,17 +51,15 @@ fun QuoteTicketDialog(
     val printerName by viewModel.printerName.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
 
-    val customerPhone = remember(quote, allCustomers) {
-        if (quote.customerPhone.isNotBlank()) {
-            quote.customerPhone
-        } else {
-            val matchedCustomer = allCustomers.find {
-                (it.documentId.isNotBlank() && it.documentId.equals(quote.customerDocument, ignoreCase = true)) ||
-                (it.name.isNotBlank() && it.name.equals(quote.customerName, ignoreCase = true))
-            }
-            matchedCustomer?.phone
+    val matchedCustomer = remember(quote, allCustomers) {
+        allCustomers.find {
+            (it.documentId.isNotBlank() && it.documentId.equals(quote.customerDocument, ignoreCase = true)) ||
+            (it.name.isNotBlank() && it.name.equals(quote.customerName, ignoreCase = true))
         }
     }
+    val customerPhone = if (quote.customerPhone.isNotBlank()) quote.customerPhone else matchedCustomer?.phone
+    val customerAddress = matchedCustomer?.address ?: ""
+    val customerEmail = matchedCustomer?.email ?: ""
 
     val isPrinterConfigured = viewModel.isPrinterConfigured()
     var isPrinting by remember { mutableStateOf(false) }
@@ -258,7 +256,11 @@ fun QuoteTicketDialog(
 
                                     OutlinedButton(
                                         onClick = {
-                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(context, viewModel.prefs, quote, items)
+                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
+                                                context, viewModel.prefs, quote, items,
+                                                customerAddress = customerAddress,
+                                                customerEmail = customerEmail
+                                            )
                                             val file = TicketUtils.saveQuoteBitmapToFile(context, squareBitmap, quote.id)
                                             if (file != null) {
                                                 TicketUtils.shareFile(context, file, "image/png")
@@ -278,7 +280,11 @@ fun QuoteTicketDialog(
 
                                     Button(
                                         onClick = {
-                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(context, viewModel.prefs, quote, items)
+                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
+                                                context, viewModel.prefs, quote, items,
+                                                customerAddress = customerAddress,
+                                                customerEmail = customerEmail
+                                            )
                                             val file = TicketUtils.saveQuoteBitmapToFile(context, squareBitmap, quote.id)
                                             if (file != null) {
                                                 val caption = "Presupuesto ${quote.quoteNumber.ifBlank { "#${quote.id}" }} - ${viewModel.prefs.storeName} • " +
@@ -324,7 +330,11 @@ fun QuoteTicketDialog(
 
                                     OutlinedButton(
                                         onClick = {
-                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(context, viewModel.prefs, quote, items)
+                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
+                                                context, viewModel.prefs, quote, items,
+                                                customerAddress = customerAddress,
+                                                customerEmail = customerEmail
+                                            )
                                             val file = TicketUtils.saveQuoteBitmapToFile(context, squareBitmap, quote.id)
                                             if (file != null) {
                                                 TicketUtils.shareFile(context, file, "image/png")
@@ -342,7 +352,11 @@ fun QuoteTicketDialog(
 
                                     Button(
                                         onClick = {
-                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(context, viewModel.prefs, quote, items)
+                                            val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
+                                                context, viewModel.prefs, quote, items,
+                                                customerAddress = customerAddress,
+                                                customerEmail = customerEmail
+                                            )
                                             val file = TicketUtils.saveQuoteBitmapToFile(context, squareBitmap, quote.id)
                                             if (file != null) {
                                                 val caption = "Presupuesto ${quote.quoteNumber.ifBlank { "#${quote.id}" }} - ${viewModel.prefs.storeName} • " +

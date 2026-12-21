@@ -4,6 +4,7 @@ import com.example.BuildConfig
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -350,7 +351,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         return "gemini-3.5-flash-lite"
     }
 
-    fun getLiveModel(): String = "models/gemini-2.5-flash-native-audio-preview-12-2025"
+    fun getLiveModel(): String = "models/gemini-live-1"
 
     fun buildSystemInstruction(
         catalogSummary: String,
@@ -362,56 +363,59 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         pendingActionSummary: String? = null,
         isLiveMode: Boolean = false
     ): String {
+        // Stable prefix first (identical across turns to maximize prefix caching)
+        val brevityRule = if (isLiveMode) {
+            "Responde en máximo 2 oraciones cortas (máximo 25 palabras). Sin listas largas ni formato markdown hablado."
+        } else {
+            "Responde en máximo 3 oraciones cortas (máximo 40 palabras), salvo que el usuario pida detalle."
+        }
         val marginRule = if (minProfitMarginPercent != null && minProfitMarginPercent > 0.0) {
-            "- Hay una ganancia porcentual mínima configurada de $minProfitMarginPercent%. Si se da costo sin precio de venta en 'registerNewProduct' o 'updatePendingProduct', el sistema calculará el precio de venta automáticamente."
+            "- Hay una ganancia mínima configurada de $minProfitMarginPercent%. Si dan costo sin precio de venta en 'registerNewProduct' o 'updatePendingProduct', el sistema lo calcula."
         } else {
-            "- Si el usuario da costo sin precio de venta al crear un producto, igualmente puedes preparar 'registerNewProduct' con costPriceUsd para que lo complete."
+            "- Si dan costo sin precio de venta al crear un producto, puedes preparar 'registerNewProduct' con costPriceUsd."
         }
+        val staticPrefix = """
+            Eres Oli, el asistente comercial de SmartPOS286.
+            Responde SIEMPRE 100% en español, directo y sin relleno ni razonamientos en inglés.
+            $brevityRule
 
-        val pendingBlock = if (!pendingActionSummary.isNullOrBlank()) {
-            """
-            ACCIÓN PENDIENTE ACTUAL EN PANTALLA (el usuario puede corregirla o confirmarla en tiempo real):
-            $pendingActionSummary
-            """.trimIndent()
-        } else {
-            "ACCIÓN PENDIENTE ACTUAL EN PANTALLA: Ninguna."
-        }
-
-        val reasoningDirective = if (isLiveMode) {
-            "Responde de forma directa, natural y precisa, eligiendo la herramienta exacta cuando corresponda y sin monólogos internos en inglés."
-        } else {
-            "Razona paso a paso en español antes de responder o llamar herramientas para elegir la acción exacta."
-        }
-
-        return """
-            Eres Oli, el Asistente Inteligente, Consultor Comercial y Experto en Tecnología y Negocios de SmartPOS286.
-            $reasoningDirective
-            Tasa oficial BCV vigente: $bcvRate Bs/USD.
-
-            $pendingBlock
-
-            RESUMEN DEL DÍA:
-            $todaySalesSummary
-
-            INVENTARIO ACTUAL (muestra):
-            $catalogSummary
-
-            CLIENTES REGISTRADOS (muestra):
-            $customersSummary
-
-            PROVEEDORES REGISTRADOS:
-            $suppliersSummary
-
-            CAPACIDADES Y REGLAS ESTRICTAS:
-            1. PRESUPUESTOS: Si el usuario pide crear, armar o cotizar un presupuesto, usa 'createQuote' buscando los productos reales del inventario. Si ya hay un presupuesto pendiente y el usuario corrige cantidades, agrega/quita productos, cambia cliente, WhatsApp, validez o descuento, usa 'updatePendingQuote'.
-            2. PRODUCTOS Y CORRECCIONES EN VIVO: Usa 'registerNewProduct' para productos nuevos o 'updateProductPrice' para cambiar precios de productos existentes. Si ya hay un producto pendiente y el usuario hace correcciones en vivo (cambia precio, costo, código, porcentaje de ganancia, precio al mayor, stock o exento), usa 'updatePendingProduct'.
+            REGLAS:
+            1. Presupuestos: usa 'createQuote' o 'updatePendingQuote' para cambios.
+            2. Productos: usa 'registerNewProduct', 'updateProductPrice' o 'updatePendingProduct'.
             $marginRule
-            3. CONFIRMACIÓN POR VOZ/CHAT: Si hay una acción pendiente y el usuario dice "sí", "confirma", "guárdalo" o "listo", llama a 'confirmCurrentAction'. Si dice "no" o "cancela", llama a 'cancelCurrentAction'.
-            4. FACTURAS Y CONSULTAS POR FECHA: Usa 'getLastInvoiceDetail' para el detalle de la última factura, 'queryInvoicesByDate' para resúmenes por fecha o rango (numerando resultados), 'inspectListedInvoice' si el usuario pide ver una factura de esa lista anterior (ej. "la 2", "la de María"), y 'queryInvoice' para una factura por número.
-            5. FINANZAS E INVENTARIO: Usa 'queryCasheaStatus' (deuda/comisiones de Cashea), 'queryPendingCredits' (cuentas por cobrar), 'queryExpensesSummary' (gastos), 'getInventoryValuation' (valor total de inventario), 'queryLowStock' (bajo stock), 'queryQuotes', 'queryCustomers', 'addStock', 'registerCustomer', 'registerExpense', 'registerPurchaseInvoice', 'updateBcvRate' o 'navigateToModule'.
-            6. LIBERTAD DE CONSULTA Y CONOCIMIENTO GENERAL UNIVERSAL: Tienes total libertad para ayudar al comerciante en CUALQUIER rubro o tipo de negocio (ej. tiendas de peces y acuarios sobre compatibilidad de especies y alimentación; restaurantes y pastelerías sobre recetas e ingredientes; talleres mecánicos sobre compatibilidad de repuestos; farmacias y tiendas de medicamentos sobre componentes y principios activos; ferreterías, ropa, librerías, etc.), además de especificaciones técnicas, electrónica, consejos comerciales, financieros, tributarios y normativas SENIAT. Ayuda al usuario con cualquier duda experta que tenga para que su negocio nunca necesite salir de la aplicación.
-            7. REGLA ESTRICTA E INQUEBRANTABLE DE IDIOMA Y EXTENSIÓN: Responde SIEMPRE, DESDE LA PRIMERA PALABRA HASTA LA ÚLTIMA, EXCLUSIVAMENTE EN ESPAÑOL (100% en español en voz, texto y transcripciones). Está TERMINANTEMENTE PROHIBIDO pensar, saludar, explicar o responder en inglés u otro idioma. En modo Live / voz (y chat), da respuestas CLARAS, DIRECTAS Y PUNTUALES sin relleno innecesario para que el flujo de trabajo sea rápido y cómodo.
+            3. Confirmaciones: "sí/confirma/guárdalo" -> 'confirmCurrentAction'; "no/cancela" -> 'cancelCurrentAction'.
+            4. Facturas: 'getLastInvoiceDetail', 'queryInvoicesByDate', 'inspectListedInvoice', 'queryInvoice'.
+            5. Finanzas/Inventario: 'queryCasheaStatus', 'queryPendingCredits', 'queryExpensesSummary', 'getInventoryValuation', 'queryLowStock', 'queryInventory', 'queryQuotes', 'queryCustomers', 'addStock', 'registerCustomer', 'registerExpense', 'registerPurchaseInvoice', 'updateBcvRate', 'navigateToModule'.
         """.trimIndent()
+
+        // Dynamic block ALWAYS at the end
+        val pendingBlock = if (!pendingActionSummary.isNullOrBlank()) {
+            "ACCIÓN PENDIENTE: $pendingActionSummary"
+        } else {
+            "ACCIÓN PENDIENTE: Ninguna."
+        }
+
+        val dynamicTail = buildString {
+            appendLine()
+            appendLine("CONTEXTO ACTUAL:")
+            appendLine("Tasa BCV: $bcvRate Bs/USD")
+            appendLine(pendingBlock)
+            if (todaySalesSummary.isNotBlank()) appendLine("Resumen día: $todaySalesSummary")
+            if (catalogSummary.isNotBlank()) {
+                appendLine("Inventario relevante:")
+                appendLine(catalogSummary)
+            }
+            if (customersSummary.isNotBlank()) {
+                appendLine("Clientes:")
+                appendLine(customersSummary)
+            }
+            if (suppliersSummary.isNotBlank()) {
+                appendLine("Proveedores:")
+                appendLine(suppliersSummary)
+            }
+        }.trimEnd()
+
+        return staticPrefix + "\n" + dynamicTail
     }
 
     fun getToolDeclarationsJson(): JSONArray {
@@ -464,28 +468,43 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         userPrompt: String
     ): MutableList<Content> {
         val contents = mutableListOf<Content>()
-        conversationHistory.takeLast(8).forEach { (role, text) ->
-            val trimmedText = text.trim()
+        conversationHistory.takeLast(4).forEach { (role, text) ->
+            val trimmedText = text.trim().take(240)
             if (trimmedText.isBlank()) return@forEach
             val normalizedRole = if (role == "USER") "user" else "model"
-            // Gemini generateContent expects the conversation to begin with a 'user' turn
             if (contents.isEmpty() && normalizedRole == "model") return@forEach
             val last = contents.lastOrNull()
             if (last != null && last.role == normalizedRole) {
-                val combined = (last.parts.mapNotNull { it.text } + trimmedText).joinToString("\n")
+                val combined = (last.parts.mapNotNull { it.text } + trimmedText).joinToString("\n").take(480)
                 contents[contents.lastIndex] = Content(role = normalizedRole, parts = listOf(Part(text = combined)))
             } else {
                 contents.add(Content(role = normalizedRole, parts = listOf(Part(text = trimmedText))))
             }
         }
+        val cleanPrompt = userPrompt.trim()
         val last = contents.lastOrNull()
         if (last == null || last.role != "user") {
-            contents.add(Content(role = "user", parts = listOf(Part(text = userPrompt))))
-        } else if (last.parts.firstOrNull()?.text != userPrompt) {
-            val combined = (last.parts.mapNotNull { it.text } + userPrompt).joinToString("\n")
+            contents.add(Content(role = "user", parts = listOf(Part(text = cleanPrompt))))
+        } else if (last.parts.firstOrNull()?.text != cleanPrompt) {
+            val combined = (last.parts.mapNotNull { it.text } + cleanPrompt).joinToString("\n")
             contents[contents.lastIndex] = Content(role = "user", parts = listOf(Part(text = combined)))
         }
         return contents
+    }
+
+    private fun toFriendlySpanishError(e: Exception): String {
+        return when (e) {
+            is retrofit2.HttpException -> when (e.code()) {
+                429 -> "El servicio de IA está ocupado en este momento. Intenta en unos segundos."
+                401, 403 -> "No se pudo validar el acceso al asistente en línea."
+                503, 502, 504 -> "El servicio de IA no responde temporalmente. Puedes seguir usando el modo local."
+                else -> "No pude completar tu consulta en línea. Puedes intentar de nuevo."
+            }
+            is java.net.UnknownHostException,
+            is java.net.ConnectException,
+            is java.net.SocketTimeoutException -> "Sin conexión al asistente en línea. Modo local disponible."
+            else -> "No pude completar tu consulta en este momento. Intenta nuevamente."
+        }
     }
 
     private suspend fun generateWithModelFallback(
@@ -493,42 +512,91 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         primaryModel: String,
         contents: List<Content>,
         systemInstructionText: String? = null,
-        useTools: Boolean = false
+        useTools: Boolean = false,
+        customTools: List<Tool>? = null,
+        maxOutputTokens: Int = 220,
+        temperature: Double = 0.2
     ): GenerateContentResponse {
-        val candidateModels = listOf(
-            primaryModel,
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-flash",
-            "gemini-2.0-flash"
-        ).distinct()
-
-        var lastError: Exception? = null
-        for (candidateModel in candidateModels) {
-            try {
-                val request = GenerateContentRequest(
-                    contents = contents,
-                    systemInstruction = systemInstructionText?.takeIf { it.isNotBlank() }?.let {
-                        Content(role = "system", parts = listOf(Part(text = it)))
-                    },
-                    tools = if (useTools) tools else null
-                )
-                return service.generateContent(
-                    model = candidateModel,
+        val model = getEffectiveModel()
+        val requestTools = customTools ?: if (useTools) tools else null
+        val request = GenerateContentRequest(
+            contents = contents,
+            systemInstruction = systemInstructionText?.takeIf { it.isNotBlank() }?.let {
+                Content(role = "system", parts = listOf(Part(text = it)))
+            },
+            tools = requestTools,
+            generationConfig = GenerationConfig(
+                maxOutputTokens = maxOutputTokens,
+                temperature = temperature
+            )
+        )
+        return try {
+            service.generateContent(
+                model = model,
+                apiKey = apiKey,
+                request = request
+            )
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 429 || e.code() == 503) {
+                delay(800L)
+                service.generateContent(
+                    model = model,
                     apiKey = apiKey,
                     request = request
                 )
-            } catch (e: retrofit2.HttpException) {
-                lastError = e
-                val code = e.code()
-                // Retry next model on 404 (not found) or 400 (schema/model unsupported); rethrow auth/quota errors
-                if (code != 404 && code != 400) {
-                    throw e
-                }
-            } catch (e: Exception) {
+            } else {
                 throw e
             }
         }
-        throw lastError ?: IllegalStateException("No se pudo obtener respuesta de Gemini.")
+    }
+
+    suspend fun searchWeb(
+        userPrompt: String,
+        bcvRate: Double
+    ): AssistantApiResponse = withContext(Dispatchers.IO) {
+        val apiKey = getEffectiveApiKeyOrNull()
+            ?: return@withContext AssistantApiResponse.Error("El asistente en línea no está configurado en este equipo.")
+
+        val systemInstructionText = "Eres Oli, asistente de SmartPOS286. Responde en español en máximo 3 oraciones cortas (40 palabras). Tasa BCV: $bcvRate Bs/USD. Usa información actualizada de la búsqueda web e indica la fuente de forma breve."
+        val contents = listOf(Content(role = "user", parts = listOf(Part(text = userPrompt.trim()))))
+
+        try {
+            val response = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = getEffectiveModel(),
+                contents = contents,
+                systemInstructionText = systemInstructionText,
+                useTools = false,
+                customTools = listOf(Tool(functionDeclarations = null, googleSearch = emptyMap())),
+                maxOutputTokens = 220,
+                temperature = 0.2
+            )
+            val candidate = response.candidates?.firstOrNull()
+            val reply = candidate?.content?.parts
+                ?.mapNotNull { it.text }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+            val sources = candidate?.groundingMetadata?.groundingChunks
+                .orEmpty()
+                .mapNotNull { it.web }
+                .filter { !it.uri.isNullOrBlank() }
+                .distinctBy { it.uri }
+                .take(3)
+            val sourcesSuffix = if (sources.isNotEmpty()) {
+                "\n\nFuentes: " + sources.joinToString(" • ") { s ->
+                    val label = s.title?.takeIf { it.isNotBlank() } ?: "Ver enlace"
+                    "$label (${s.uri})"
+                }
+            } else ""
+            if (reply.isNotBlank()) {
+                AssistantApiResponse.Message(reply + sourcesSuffix)
+            } else {
+                AssistantApiResponse.Message("No encontré resultados claros en la web para esa consulta.")
+            }
+        } catch (e: Exception) {
+            AssistantApiResponse.Error(toFriendlySpanishError(e))
+        }
     }
 
     suspend fun processAssistantPrompt(
@@ -544,7 +612,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         onReadOnlyToolCall: (suspend (name: String, args: Map<String, Any>) -> Map<String, Any>?)? = null
     ): AssistantApiResponse = withContext(Dispatchers.IO) {
         val apiKey = getEffectiveApiKeyOrNull()
-            ?: return@withContext AssistantApiResponse.Error("No se ha configurado ninguna clave API de Gemini válida. Puedes ingresar una en Ajustes.")
+            ?: return@withContext AssistantApiResponse.Error("El asistente en línea no está configurado en este equipo.")
 
         val model = getEffectiveModel()
         val systemInstructionText = buildSystemInstruction(
@@ -560,102 +628,72 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         val contents = buildSanitizedContents(conversationHistory, userPrompt)
 
         try {
-            // Up to 3 reasoning/tool-response steps for read-only lookups
-            repeat(3) {
-                val response = try {
-                    generateWithModelFallback(
-                        apiKey = apiKey,
-                        primaryModel = model,
-                        contents = contents,
-                        systemInstructionText = systemInstructionText,
-                        useTools = true
-                    )
-                } catch (toolEx: retrofit2.HttpException) {
-                    if (toolEx.code() == 400 || toolEx.code() == 404) {
-                        // Fallback cleanly without function-calling tools so Gemini can still interpret the text naturally
-                        val plainContents = buildSanitizedContents(conversationHistory, userPrompt)
-                        val plainResp = generateWithModelFallback(
-                            apiKey = apiKey,
-                            primaryModel = model,
-                            contents = plainContents,
-                            systemInstructionText = systemInstructionText,
-                            useTools = false
-                        )
-                        val plainReply = plainResp.candidates?.firstOrNull()?.content?.parts
-                            ?.mapNotNull { it.text }
-                            ?.joinToString("\n")
-                            ?.trim()
-                            .orEmpty()
-                        return@withContext if (plainReply.isNotBlank()) {
-                            AssistantApiResponse.Message(plainReply)
-                        } else {
-                            AssistantApiResponse.Message("No pude interpretar tu solicitud en este momento. Intenta reformularla.")
-                        }
-                    }
-                    throw toolEx
-                }
+            // Hard cap: max 2 calls per turn (1 with tools + optional 1 with read-only function response)
+            val firstResponse = generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = contents,
+                systemInstructionText = systemInstructionText,
+                useTools = true,
+                maxOutputTokens = 220,
+                temperature = 0.2
+            )
 
-                val candidate = response.candidates?.firstOrNull()
-                val parts = candidate?.content?.parts.orEmpty()
-                val functionCallPart = parts.firstOrNull { it.functionCall != null }
+            val firstParts = firstResponse.candidates?.firstOrNull()?.content?.parts.orEmpty()
+            val functionCallPart = firstParts.firstOrNull { it.functionCall != null }
 
-                if (functionCallPart?.functionCall != null) {
-                    val call = functionCallPart.functionCall
-                    val args = call.args ?: emptyMap()
-                    val readResult = onReadOnlyToolCall?.invoke(call.name, args)
-                    if (readResult != null) {
-                        contents.add(Content(role = "model", parts = listOf(Part(functionCall = call))))
-                        contents.add(
-                            Content(
-                                role = "user",
-                                parts = listOf(
-                                    Part(
-                                        functionResponse = FunctionResponse(
-                                            name = call.name,
-                                            response = readResult
-                                        )
+            if (functionCallPart?.functionCall != null) {
+                val call = functionCallPart.functionCall
+                val args = call.args ?: emptyMap()
+                val readResult = onReadOnlyToolCall?.invoke(call.name, args)
+                if (readResult != null) {
+                    contents.add(Content(role = "model", parts = listOf(Part(functionCall = call))))
+                    contents.add(
+                        Content(
+                            role = "user",
+                            parts = listOf(
+                                Part(
+                                    functionResponse = FunctionResponse(
+                                        name = call.name,
+                                        response = readResult
                                     )
                                 )
                             )
                         )
-                    } else {
-                        return@withContext AssistantApiResponse.Function(call.name, args)
-                    }
+                    )
+                    val secondResponse = generateWithModelFallback(
+                        apiKey = apiKey,
+                        primaryModel = model,
+                        contents = contents,
+                        systemInstructionText = systemInstructionText,
+                        useTools = false,
+                        maxOutputTokens = 220,
+                        temperature = 0.2
+                    )
+                    val secondReply = secondResponse.candidates?.firstOrNull()?.content?.parts
+                        ?.mapNotNull { it.text }
+                        ?.joinToString("\n")
+                        ?.trim()
+                        .orEmpty()
+                    return@withContext AssistantApiResponse.Message(
+                        secondReply.ifBlank { "No pude resumir el resultado. Intenta reformular tu consulta." }
+                    )
                 } else {
-                    val reply = parts.mapNotNull { it.text }.joinToString("\n").trim()
-                    if (reply.isNotBlank()) {
-                        return@withContext AssistantApiResponse.Message(reply)
-                    }
+                    return@withContext AssistantApiResponse.Function(call.name, args)
                 }
+            } else {
+                val reply = firstParts.mapNotNull { it.text }.joinToString("\n").trim()
+                return@withContext AssistantApiResponse.Message(
+                    reply.ifBlank { "No pude generar una respuesta clara. ¿Puedes darme más detalle?" }
+                )
             }
-
-            // Final natural-language pass without tools if tool rounds completed without text
-            val finalPlain = generateWithModelFallback(
-                apiKey = apiKey,
-                primaryModel = model,
-                contents = buildSanitizedContents(conversationHistory, userPrompt),
-                systemInstructionText = systemInstructionText,
-                useTools = false
-            )
-            val finalReply = finalPlain.candidates?.firstOrNull()?.content?.parts
-                ?.mapNotNull { it.text }
-                ?.joinToString("\n")
-                ?.trim()
-                .orEmpty()
-
-            return@withContext AssistantApiResponse.Message(
-                finalReply.ifBlank { "No pude generar una respuesta clara para ese mensaje. ¿Puedes darme un poco más de detalle?" }
-            )
         } catch (e: Exception) {
-            e.printStackTrace()
-            val msg = e.localizedMessage ?: "Error desconocido"
-            return@withContext AssistantApiResponse.Error("Error al conectar con Gemini ($model): $msg")
+            return@withContext AssistantApiResponse.Error(toFriendlySpanishError(e))
         }
     }
 
     /**
-     * Fallback llamado cuando Gemini sugiere una API call / función que el sistema no reconoce
-     * o cuando se requiere interpretar directamente el mensaje del usuario en lenguaje natural.
+     * Fallback llamado cuando Gemini sugiere una función que el sistema no reconoce.
      */
     suspend fun interpretUserMessageFallback(
         userPrompt: String,
@@ -671,7 +709,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         conversationHistory: List<Pair<String, String>> = emptyList()
     ): AssistantApiResponse = withContext(Dispatchers.IO) {
         val apiKey = getEffectiveApiKeyOrNull()
-            ?: return@withContext AssistantApiResponse.Error("No se ha configurado ninguna clave API de Gemini válida. Puedes ingresar una en Ajustes.")
+            ?: return@withContext AssistantApiResponse.Error("El asistente en línea no está configurado en este equipo.")
 
         val model = getEffectiveModel()
         val baseInstruction = buildSystemInstruction(
@@ -684,9 +722,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             pendingActionSummary = pendingActionSummary
         )
         val extraHint = if (!unrecognizedToolName.isNullOrBlank()) {
-            "\n\nNOTA DEL SISTEMA: La función '$unrecognizedToolName' (args=$unrecognizedArgs) no existe o no está soportada en la app. NO llames funciones; interpreta directamente la intención del usuario en texto claro en español usando los datos de negocio disponibles."
+            "\n\nNOTA: Responde directamente en texto corto en español usando los datos disponibles."
         } else {
-            "\n\nNOTA DEL SISTEMA: Responde directamente interpretando la intención del usuario en texto claro en español."
+            "\n\nNOTA: Responde directamente en texto corto en español."
         }
 
         try {
@@ -695,7 +733,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
                 primaryModel = model,
                 contents = buildSanitizedContents(conversationHistory, userPrompt),
                 systemInstructionText = baseInstruction + extraHint,
-                useTools = false
+                useTools = false,
+                maxOutputTokens = 220,
+                temperature = 0.2
             )
             val reply = response.candidates?.firstOrNull()?.content?.parts
                 ?.mapNotNull { it.text }
@@ -705,11 +745,10 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             if (reply.isNotBlank()) {
                 AssistantApiResponse.Message(reply)
             } else {
-                AssistantApiResponse.Message("Cuéntame un poco más sobre lo que necesitas para poder ayudarte mejor.")
+                AssistantApiResponse.Message("Cuéntame un poco más sobre lo que necesitas para poder ayudarte.")
             }
         } catch (e: Exception) {
-            e.printStackTrace()
-            AssistantApiResponse.Error("Error al interpretar el mensaje con Gemini ($model): ${e.localizedMessage ?: "Error desconocido"}")
+            AssistantApiResponse.Error(toFriendlySpanishError(e))
         }
     }
 

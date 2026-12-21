@@ -44,22 +44,28 @@ fun DeliveryNoteDialog(
     val bitmap = remember(note, items) {
         TicketUtils.generateDeliveryNoteBitmap(context, viewModel.prefs, note, items)
     }
-    val whatsappBitmap = remember(note, items) {
-        TicketUtils.generateWhatsAppDeliveryNoteBitmap(context, viewModel.prefs, note, items)
-    }
-
     val currentPrinterConnectionType by viewModel.printerConnectionType.collectAsStateWithLifecycle()
     val currentPrinterPaperWidth by viewModel.printerPaperWidth.collectAsStateWithLifecycle()
     val printerMac by viewModel.printerMacAddress.collectAsStateWithLifecycle()
     val printerName by viewModel.printerName.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
 
-    val customerPhone = remember(note, allCustomers) {
-        val matchedCustomer = allCustomers.find {
+    val matchedCustomer = remember(note, allCustomers) {
+        allCustomers.find {
             (it.documentId.isNotBlank() && it.documentId.equals(note.customerDocument, ignoreCase = true)) ||
             (it.name.isNotBlank() && it.name.equals(note.customerName, ignoreCase = true))
         }
-        matchedCustomer?.phone
+    }
+    val customerPhone = matchedCustomer?.phone
+    val customerAddress = matchedCustomer?.address ?: ""
+    val customerEmail = matchedCustomer?.email ?: ""
+    val whatsappBitmap = remember(note, items, customerPhone, customerAddress, customerEmail) {
+        TicketUtils.generateWhatsAppDeliveryNoteBitmap(
+            context, viewModel.prefs, note, items,
+            customerPhone = customerPhone ?: "",
+            customerAddress = customerAddress,
+            customerEmail = customerEmail
+        )
     }
     val isPrinterConfigured = viewModel.isPrinterConfigured()
     var isPrinting by remember { mutableStateOf(false) }

@@ -369,6 +369,7 @@ object FirestoreMappers {
         role = role,
         avatarUrl = avatarUrl,
         earnCommission = canEarnCommission,
-        allowedModules = allowedModules
+        allowedModules = allowedModules,
+        assistantLevel = assistantLevel
     )
 }

@@ -581,11 +581,17 @@ data class FsPosUser(
     val avatarUrl: String = "",
     val earnCommission: Boolean = true,
     val allowedModules: String = "",
+    val assistantLevel: String = "NONE",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     private fun normalizedRole(): String =
         if (role in listOf("ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO")) role else "CAJERO"
+
+    fun normalizedAssistantLevel(): String {
+        val clean = assistantLevel.trim().uppercase()
+        return if (clean in listOf("NONE", "LOCAL", "TEXT", "LIVE")) clean else "NONE"
+    }
 
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
         "userId" to uid.take(128),
@@ -595,6 +601,7 @@ data class FsPosUser(
         "avatarUrl" to avatarUrl.take(500),
         "earnCommission" to earnCommission,
         "allowedModules" to allowedModules.take(500),
+        "assistantLevel" to normalizedAssistantLevel(),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -606,6 +613,7 @@ data class FsPosUser(
         "avatarUrl" to avatarUrl.take(500),
         "earnCommission" to earnCommission,
         "allowedModules" to allowedModules.take(500),
+        "assistantLevel" to normalizedAssistantLevel(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -745,9 +753,33 @@ data class FsAccountLicense(
     val fullTime: Boolean = false,
     val notes: String = "",
     val updatedByEmail: String = "",
+    val assistantMode: String? = null,
+    val assistantWebSearch: Boolean? = null,
+    val assistantDailyTurns: Int? = null,
+    val assistantDailyLiveMinutes: Int? = null,
+    val assistantTurnsPerMinute: Int? = null,
+    val assistantRoles: String? = null,
+    val assistantWhenExhausted: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    fun resolvedAssistantMode(): String {
+        val raw = assistantMode?.trim()?.uppercase()
+        if (raw in listOf("OFF", "LOCAL", "TEXT", "LIVE")) return raw!!
+        return if (active) "LIVE" else "OFF"
+    }
+
+    fun resolvedAssistantWebSearch(): Boolean = assistantWebSearch ?: false
+    fun resolvedAssistantDailyTurns(): Int = (assistantDailyTurns ?: 0).coerceAtLeast(0)
+    fun resolvedAssistantDailyLiveMinutes(): Int = (assistantDailyLiveMinutes ?: 0).coerceAtLeast(0)
+    fun resolvedAssistantTurnsPerMinute(): Int = (assistantTurnsPerMinute ?: 6).coerceAtLeast(0)
+    fun resolvedAssistantRoles(): String =
+        assistantRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+    fun resolvedAssistantWhenExhausted(): String {
+        val raw = assistantWhenExhausted?.trim()?.uppercase()
+        return if (raw == "BLOCK") "BLOCK" else "LOCAL"
+    }
+
     fun normalizedEmail(): String = email.trim().lowercase()
 
     fun resolvedPlan(): LicenseDurationPlan =
@@ -808,6 +840,13 @@ data class FsAccountLicense(
         "fullTime" to fullTime,
         "notes" to notes.take(300),
         "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
+        "assistantMode" to resolvedAssistantMode(),
+        "assistantWebSearch" to resolvedAssistantWebSearch(),
+        "assistantDailyTurns" to resolvedAssistantDailyTurns().coerceIn(0, 1_000_000),
+        "assistantDailyLiveMinutes" to resolvedAssistantDailyLiveMinutes().coerceIn(0, 100_000),
+        "assistantTurnsPerMinute" to resolvedAssistantTurnsPerMinute().coerceIn(0, 1_000),
+        "assistantRoles" to resolvedAssistantRoles(),
+        "assistantWhenExhausted" to resolvedAssistantWhenExhausted(),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -829,6 +868,13 @@ data class FsAccountLicense(
         "fullTime" to fullTime,
         "notes" to notes.take(300),
         "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
+        "assistantMode" to resolvedAssistantMode(),
+        "assistantWebSearch" to resolvedAssistantWebSearch(),
+        "assistantDailyTurns" to resolvedAssistantDailyTurns().coerceIn(0, 1_000_000),
+        "assistantDailyLiveMinutes" to resolvedAssistantDailyLiveMinutes().coerceIn(0, 100_000),
+        "assistantTurnsPerMinute" to resolvedAssistantTurnsPerMinute().coerceIn(0, 1_000),
+        "assistantRoles" to resolvedAssistantRoles(),
+        "assistantWhenExhausted" to resolvedAssistantWhenExhausted(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
@@ -851,6 +897,13 @@ data class FsAccountLicense(
             "fullTime" to false,
             "notes" to "",
             "updatedByEmail" to emailLower.trim().lowercase().take(200),
+            "assistantMode" to "OFF",
+            "assistantWebSearch" to false,
+            "assistantDailyTurns" to 0,
+            "assistantDailyLiveMinutes" to 0,
+            "assistantTurnsPerMinute" to 6,
+            "assistantRoles" to "ADMIN,SUPERVISOR",
+            "assistantWhenExhausted" to "LOCAL",
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )

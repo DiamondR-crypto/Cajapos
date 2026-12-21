@@ -104,22 +104,6 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
-    val legacyPinNotice by viewModel.legacyPinNotice.collectAsStateWithLifecycle()
-    if (legacyPinNotice != null) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("PIN de administrador actualizado", fontWeight = FontWeight.Bold) },
-            text = { Text("Por seguridad se cambió el PIN del usuario Olivtech. El nuevo PIN es $legacyPinNotice. Cámbialo en Ajustes, Usuarios.") },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.clearLegacyPinNotice() }
-                ) {
-                    Text("Entendido")
-                }
-            }
-        )
-    }
-
     val isDeviceLimitBlocked by viewModel.isDeviceLimitBlocked.collectAsStateWithLifecycle()
     val maxDevices by viewModel.maxDevices.collectAsStateWithLifecycle()
     if (isDeviceLimitBlocked) {
@@ -223,10 +207,8 @@ fun MainApp(viewModel: PosViewModel) {
         }
     }
 
-    val canUseAssistant = remember(currentUser?.role) {
-        val r = currentUser?.role?.uppercase(Locale.ROOT).orEmpty()
-        r == "ADMIN" || r == "ADMINISTRADOR" || r == "SUPERVISOR"
-    }
+    val assistantModeState by viewModel.assistantModeState.collectAsStateWithLifecycle()
+    val canUseAssistant = assistantModeState.canOpen
 
     val storeName by viewModel.storeName.collectAsStateWithLifecycle()
     val cleanStoreName = storeName.ifBlank { "Mi Negocio" }

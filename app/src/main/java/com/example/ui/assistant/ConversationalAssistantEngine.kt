@@ -23,6 +23,17 @@ class ConversationalAssistantEngine(
     // Preserves numbered invoices returned by the latest date summary for conversational follow-up
     private var lastQueriedInvoices: List<Sale> = emptyList()
 
+    // Cached totals summary keyed by inventory hash with 10-min TTL
+    private var cachedCatalogHash: Int = 0
+    private var cachedCatalogTotals: String = ""
+    private var cachedCatalogTimestampMs: Long = 0L
+
+    fun invalidateCatalogCache() {
+        cachedCatalogHash = 0
+        cachedCatalogTotals = ""
+        cachedCatalogTimestampMs = 0L
+    }
+
     fun resetContext() {
         lastQueriedInvoices = emptyList()
     }
@@ -51,7 +62,10 @@ class ConversationalAssistantEngine(
         storeName: String = "",
         storeRif: String = "",
         storePhone: String = "",
-        storeAddress: String = ""
+        storeAddress: String = "",
+        allowCloud: Boolean = true,
+        allowWebSearch: Boolean = false,
+        beforeCloudCall: (() -> String?)? = null
     ): ProcessResult {
         val trimmed = rawText.trim()
         val lower = trimmed.lowercase(Locale.ROOT)
@@ -285,7 +299,37 @@ class ConversationalAssistantEngine(
             return queryMatch
         }
 
-        // 27. Local pre-filter (keywords + learned rules + filtered local entities) before Gemini AI
+        // 27. Hard gate: LOCAL-only mode never touches Gemini or network
+        if (!allowCloud) {
+            return ProcessResult.DirectReply(
+                "En modo local puedo ayudarte con ventas de hoy, tasa BCV, bajo stock, inventario, presupuestos, clientes, facturas, gastos y Cashea."
+            )
+        }
+
+        // 28. Web search intent classifier (Block 7)
+        if (needsWebSearch(trimmed, products)) {
+            if (!allowWebSearch) {
+                return ProcessResult.DirectReply("No tengo búsqueda web en tu licencia.")
+            }
+            val blockReason = beforeCloudCall?.invoke()
+            if (blockReason != null) {
+                return ProcessResult.DirectReply(blockReason)
+            }
+            val webResult = geminiRepository.searchWeb(userPrompt = trimmed, bcvRate = bcvRate)
+            return when (webResult) {
+                is AssistantApiResponse.Message -> ProcessResult.DirectReply(webResult.text)
+                is AssistantApiResponse.Error -> ProcessResult.DirectReply(webResult.errorMessage)
+                is AssistantApiResponse.Function -> ProcessResult.DirectReply("No encontré resultados en la web.")
+            }
+        }
+
+        // 29. Check quota / record turn right before calling Gemini text API
+        val quotaBlockMessage = beforeCloudCall?.invoke()
+        if (quotaBlockMessage != null) {
+            return ProcessResult.DirectReply(quotaBlockMessage)
+        }
+
+        // 30. Compact local pre-filter (top 8 relevant products + cached totals) before Gemini AI
         val preFilter = learningMemory?.buildLocalPreFilter(
             rawPrompt = trimmed,
             products = products,
@@ -297,9 +341,9 @@ class ConversationalAssistantEngine(
             storeAddress = storeAddress,
             minProfitMarginPercent = minProfitMarginPercent
         )
-        val catalogSummary = buildCatalogSummary(preFilter?.filteredProducts ?: products)
-        val suppliersSummary = buildSuppliersSummary(preFilter?.filteredSuppliers ?: suppliers)
-        val customersSummary = buildCustomersSummary(preFilter?.filteredCustomers ?: customers)
+        val catalogSummary = buildCompactCatalogSummary(trimmed, preFilter?.filteredProducts ?: products)
+        val suppliersSummary = buildSuppliersSummary((preFilter?.filteredSuppliers ?: suppliers).take(10))
+        val customersSummary = buildCustomersSummary((preFilter?.filteredCustomers ?: customers).take(10))
         val todaySalesSummary = "Ventas: $todaySalesCount | Total: $${"%.2f".format(Locale.US, todaySalesTotalUsd)} USD (Bs. ${"%.2f".format(Locale.US, todaySalesTotalBs)})"
         val pendingSummary = summarizePendingAction(currentPendingAction)
         val geminiPrompt = preFilter?.enrichedPromptLine ?: trimmed
@@ -313,7 +357,7 @@ class ConversationalAssistantEngine(
             todaySalesSummary = todaySalesSummary,
             minProfitMarginPercent = minProfitMarginPercent,
             pendingActionSummary = pendingSummary,
-            conversationHistory = conversationHistory,
+            conversationHistory = conversationHistory.takeLast(4),
             onReadOnlyToolCall = { fnName, args ->
                 executeReadOnlyLookup(
                     name = fnName,
@@ -335,7 +379,7 @@ class ConversationalAssistantEngine(
 
         return when (apiResult) {
             is AssistantApiResponse.Message -> ProcessResult.DirectReply(apiResult.text)
-            is AssistantApiResponse.Error -> ProcessResult.DirectReply("⚠️ ${apiResult.errorMessage}")
+            is AssistantApiResponse.Error -> ProcessResult.DirectReply(apiResult.errorMessage)
             is AssistantApiResponse.Function -> {
                 handleGeminiFunctionCall(
                     name = apiResult.functionName,
@@ -355,10 +399,82 @@ class ConversationalAssistantEngine(
                     expenses = expenses,
                     casheaSettlements = casheaSettlements,
                     originalUserPrompt = trimmed,
-                    conversationHistory = conversationHistory
+                    conversationHistory = conversationHistory.takeLast(4)
                 )
             }
         }
+    }
+
+    private fun buildCompactCatalogSummary(query: String, products: List<Product>): String {
+        val now = System.currentTimeMillis()
+        val hash = products.fold(17) { acc, p ->
+            31 * acc + p.id + p.name.hashCode() + p.stock.hashCode() + p.priceUsd.hashCode()
+        }
+        val totalsLine = if (hash == cachedCatalogHash && (now - cachedCatalogTimestampMs) < 600_000L && cachedCatalogTotals.isNotBlank()) {
+            cachedCatalogTotals
+        } else {
+            val lowCount = products.count { !it.isRecipe && it.stock <= 5.0 }
+            val line = "Total: ${products.size} productos ($lowCount bajo stock)."
+            cachedCatalogHash = hash
+            cachedCatalogTotals = line
+            cachedCatalogTimestampMs = now
+            line
+        }
+        val tokens = query.lowercase(Locale.ROOT)
+            .split(Regex("""[\s,.;:!?¿¡]+"""))
+            .filter { it.length >= 3 }
+            .distinct()
+        val matched = if (tokens.isEmpty()) {
+            emptyList()
+        } else {
+            products.filter { p ->
+                val haystack = "${p.name} ${p.code} ${p.category}".lowercase(Locale.ROOT)
+                tokens.any { haystack.contains(it) }
+            }.take(8)
+        }
+        val selected = if (matched.isNotEmpty()) matched else products.take(8)
+        val rows = selected.joinToString("\n") {
+            val codeInfo = if (it.code.isNotBlank()) " | ${it.code}" else ""
+            val wholesaleInfo = if (it.wholesalePriceUsd > 0.0) " | M:$${it.wholesalePriceUsd}" else ""
+            val exemptInfo = if (it.isTaxExempt) " | E" else ""
+            "- ${it.name}$codeInfo | ${it.category} | S:${if (it.isRecipe) "Rec" else "${it.stock}"} | C:$${it.costPriceUsd} | V:$${it.priceUsd}$wholesaleInfo$exemptInfo"
+        }
+        return if (rows.isNotBlank()) "$totalsLine\n$rows" else totalsLine
+    }
+
+    fun needsWebSearch(rawPrompt: String, products: List<Product>): Boolean {
+        val lower = rawPrompt.lowercase(Locale.ROOT)
+        // Explicit web search triggers
+        val explicitTriggers = listOf(
+            "busca en internet", "buscar en internet", "en internet", "en la web",
+            "googlea", "en google", "precio de mercado", "competencia", "noticias",
+            "últimas noticias", "ultimas noticias", "normativa actualizada",
+            "providencia seniat", "gaceta oficial", "tasa paralela", "dolar paralelo",
+            "dólar paralelo", "euro hoy", "precio internacional", "clima", "temperatura"
+        )
+        if (explicitTriggers.any { lower.contains(it) }) return true
+
+        // Never treat internal POS/inventory intents as web search
+        val internalHints = listOf(
+            "factura", "presupuesto", "cotización", "cotizacion", "cliente",
+            "proveedor", "gasto", "cashea", "venta", "resumen", "bajo stock",
+            "agrega ", "agregar ", "crea ", "crear ", "registra ", "registrar ",
+            "actualiza ", "actualizar ", "elimina ", "eliminar ", "mi inventario",
+            "en mi tienda", "tasa bcv", "tasa oficial"
+        )
+        if (internalHints.any { lower.contains(it) }) return false
+
+        // Product price query when no matching product exists in local inventory
+        val priceQueryTriggers = listOf("cuanto cuesta", "cuánto cuesta", "precio de mercado", "cuanto vale en", "cuánto vale en")
+        if (priceQueryTriggers.any { lower.contains(it) }) {
+            val queryPart = lower
+                .substringAfter("cuesta", lower.substringAfter("vale en", ""))
+                .trim('?', '¿', '.', ':', ' ')
+            if (queryPart.length >= 3 && findMatchingProducts(queryPart, products).isEmpty()) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -1023,26 +1139,7 @@ class ConversationalAssistantEngine(
                 ProcessResult.Navigate(route, "🚀 Abriendo el módulo de **${routeDisplayName(route)}**.")
             }
             else -> {
-                val fallbackPrompt = originalUserPrompt?.takeIf { it.isNotBlank() }
-                    ?: "El usuario realizó una solicitud que activó la llamada '$name' con argumentos $args. Interprétala y respóndele de forma útil en español."
-                val interpreted = geminiRepository.interpretUserMessageFallback(
-                    userPrompt = fallbackPrompt,
-                    unrecognizedToolName = name,
-                    unrecognizedArgs = args,
-                    catalogSummary = buildCatalogSummary(products),
-                    suppliersSummary = buildSuppliersSummary(suppliers),
-                    customersSummary = buildCustomersSummary(customers),
-                    bcvRate = bcvRate,
-                    todaySalesSummary = "Ventas: $todaySalesCount | Total: $${"%.2f".format(Locale.US, todaySalesTotalUsd)} USD (Bs. ${"%.2f".format(Locale.US, todaySalesTotalBs)})",
-                    minProfitMarginPercent = minProfitMarginPercent,
-                    pendingActionSummary = summarizePendingAction(currentPendingAction),
-                    conversationHistory = conversationHistory
-                )
-                when (interpreted) {
-                    is AssistantApiResponse.Message -> ProcessResult.DirectReply(interpreted.text)
-                    is AssistantApiResponse.Error -> ProcessResult.DirectReply("⚠️ ${interpreted.errorMessage}")
-                    is AssistantApiResponse.Function -> ProcessResult.DirectReply("¿Podrías indicarme con un poco más de detalle qué acción deseas realizar?")
-                }
+                ProcessResult.DirectReply("No pude interpretar esa acción en este momento. ¿Puedes reformularla de otra manera?")
             }
         }
     }
@@ -2577,7 +2674,7 @@ class ConversationalAssistantEngine(
 
     companion object {
         fun buildCatalogSummary(products: List<Product>): String {
-            return products.take(45).joinToString("\n") {
+            return products.take(8).joinToString("\n") {
                 val codeInfo = if (it.code.isNotBlank()) " | Cód: ${it.code}" else ""
                 val wholesaleInfo = if (it.wholesalePriceUsd > 0.0) " | Mayor: $${it.wholesalePriceUsd}" else ""
                 val exemptInfo = if (it.isTaxExempt) " | Exento" else ""
@@ -2586,13 +2683,13 @@ class ConversationalAssistantEngine(
         }
 
         fun buildSuppliersSummary(suppliers: List<Supplier>): String {
-            return suppliers.joinToString("\n") {
+            return suppliers.take(10).joinToString("\n") {
                 "- [ID:${it.id}] ${it.name} (RIF: ${it.documentId})"
             }
         }
 
         fun buildCustomersSummary(customers: List<Customer>): String {
-            return customers.take(30).joinToString("\n") {
+            return customers.take(10).joinToString("\n") {
                 "- [ID:${it.id}] ${it.name} | Doc: ${it.documentId} | Tel: ${it.phone}"
             }
         }

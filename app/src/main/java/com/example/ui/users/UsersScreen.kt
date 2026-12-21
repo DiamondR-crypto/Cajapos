@@ -27,6 +27,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.BuildConfig
+import com.example.assistant.AssistantGate
+import com.example.assistant.AssistantLevel
+import com.example.assistant.AssistantLicenseSpec
 import com.example.data.local.User
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -41,9 +45,45 @@ import java.util.Locale
 fun UsersScreen(viewModel: PosViewModel) {
     val users by viewModel.allUsers.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
+    val legacyPinNotice by viewModel.legacyPinNotice.collectAsStateWithLifecycle()
+    val assistantLicenseSpec by viewModel.assistantLicenseSpec.collectAsStateWithLifecycle()
     var selectedUser by remember { mutableStateOf<User?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+
+    val masterName = BuildConfig.MASTER_USER.trim()
+    val isCurrentMasterUser = isMasterAccount ||
+        (masterName.isNotBlank() && currentUser?.username?.equals(masterName, ignoreCase = true) == true) ||
+        currentUser?.username?.equals("Olivtech", ignoreCase = true) == true
+    val isCurrentAdmin = isCurrentMasterUser ||
+        currentUser?.role?.equals("ADMIN", ignoreCase = true) == true ||
+        currentUser?.role?.equals("ADMINISTRADOR", ignoreCase = true) == true
+
+    val visibleUsers = remember(users, isCurrentMasterUser) {
+        if (isCurrentMasterUser) {
+            users
+        } else {
+            users.filter { u ->
+                val isMasterRow = (masterName.isNotBlank() && u.username.equals(masterName, ignoreCase = true)) ||
+                    u.username.equals("Olivtech", ignoreCase = true)
+                !isMasterRow
+            }
+        }
+    }
+
+    if (isCurrentMasterUser && legacyPinNotice != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("PIN de administrador actualizado", fontWeight = FontWeight.Bold) },
+            text = { Text("Por seguridad se cambió el PIN del usuario maestro. El nuevo PIN es $legacyPinNotice. Actualízalo si lo deseas.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearLegacyPinNotice() }) {
+                    Text("Entendido")
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -70,7 +110,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(users, key = { it.id }) { user ->
+                items(visibleUsers, key = { it.id }) { user ->
                     val moduleSummary = remember(user) { ModulePermissions.summarizeAccess(user) }
                     Card(
                         modifier = Modifier
@@ -194,6 +234,43 @@ fun UsersScreen(viewModel: PosViewModel) {
                                     )
                                 }
                             }
+
+                            // Assistant IA level badge
+                            val userGrant = AssistantGate.grantFor(
+                                license = assistantLicenseSpec,
+                                user = user,
+                                isMasterAccount = (masterName.isNotBlank() && user.username.equals(masterName, ignoreCase = true))
+                            )
+                            val userLevelLabel = if (user.role.equals("ADMIN", ignoreCase = true) || user.role.equals("ADMINISTRADOR", ignoreCase = true)) {
+                                userGrant.level.displayLabelEs()
+                            } else {
+                                AssistantLevel.fromUserRaw(user.assistantLevel).displayLabelEs()
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (userGrant.level != AssistantLevel.OFF) Color(0xFF059669).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(1.dp, if (userGrant.level != AssistantLevel.OFF) Color(0xFF059669).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (userGrant.level != AssistantLevel.OFF) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Asistente IA: $userLevelLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (userGrant.level != AssistantLevel.OFF) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -213,6 +290,15 @@ fun UsersScreen(viewModel: PosViewModel) {
             mutableStateOf(ModulePermissions.resolveAllowedRoutes(userToEdit))
         }
         var isDeviceAuthorized by remember(userToEdit) { mutableStateOf(userToEdit.isDeviceAuthorized) }
+        var selectedAssistantLevel by remember(userToEdit) {
+            mutableStateOf(
+                when (userToEdit.assistantLevel.trim().uppercase()) {
+                    "LOCAL", "TEXT", "LIVE" -> userToEdit.assistantLevel.trim().uppercase()
+                    else -> "NONE"
+                }
+            )
+        }
+        var assistantError by remember(userToEdit) { mutableStateOf("") }
         val lockUsersForSelf = userToEdit.id == currentUser?.id &&
             selectedRole.equals("ADMIN", ignoreCase = true)
         var roleExpanded by remember { mutableStateOf(false) }
@@ -352,6 +438,19 @@ fun UsersScreen(viewModel: PosViewModel) {
                         }
                     }
 
+                    if (isCurrentAdmin) {
+                        UserAssistantLevelSelector(
+                            selectedLevel = selectedAssistantLevel,
+                            role = selectedRole,
+                            licenseSpec = assistantLicenseSpec,
+                            errorText = assistantError,
+                            onLevelSelected = { level ->
+                                selectedAssistantLevel = level
+                                assistantError = ""
+                            }
+                        )
+                    }
+
                     UserModulesSelector(
                         selectedRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes,
                         roleForPreset = selectedRole,
@@ -365,16 +464,31 @@ fun UsersScreen(viewModel: PosViewModel) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val licenseMax = assistantLicenseSpec.resolvedLevel()
+                        val chosenLevel = AssistantLevel.fromUserRaw(selectedAssistantLevel)
+                        val isTargetAdmin = selectedRole.equals("ADMIN", ignoreCase = true) || selectedRole.equals("ADMINISTRADOR", ignoreCase = true)
+                        if (isCurrentAdmin && !isTargetAdmin && chosenLevel != AssistantLevel.OFF) {
+                            if (!AssistantGate.roleAllowed(assistantLicenseSpec.rolesCsv, selectedRole, false)) {
+                                assistantError = "Tu licencia no habilita el asistente para el rol $selectedRole."
+                                return@TextButton
+                            }
+                            if (chosenLevel.ordinal > licenseMax.ordinal) {
+                                assistantError = "Tu licencia solo permite hasta ${licenseMax.displayLabelEs()}."
+                                return@TextButton
+                            }
+                        }
                         val finalAvatarUrl = if (newAvatarUrl.isNotBlank()) newAvatarUrl else userToEdit.avatarUrl
                         val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
                         val finalRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes
+                        val finalAssistantLevel = if (isCurrentAdmin) selectedAssistantLevel else userToEdit.assistantLevel
                         val updatedUser = userToEdit.copy(
                             pin = if (newPin.isNotBlank()) newPin else userToEdit.pin,
                             avatarUrl = finalAvatarUrl,
                             role = selectedRole,
                             canEarnCommission = finalCanEarn,
                             allowedModules = ModulePermissions.encodeAllowedRoutes(finalRoutes),
-                            isDeviceAuthorized = isDeviceAuthorized
+                            isDeviceAuthorized = isDeviceAuthorized,
+                            assistantLevel = finalAssistantLevel
                         )
                         viewModel.updateUser(updatedUser)
                         showEditDialog = false
@@ -403,8 +517,10 @@ fun UsersScreen(viewModel: PosViewModel) {
 
     if (showAddDialog) {
         AddUserDialog(
+            canConfigureAssistant = isCurrentAdmin,
+            licenseSpec = assistantLicenseSpec,
             onDismiss = { showAddDialog = false },
-            onConfirm = { username, pin, role, avatarUrl, canEarnCommission, isDeviceAuthorized, selectedRoutes ->
+            onConfirm = { username, pin, role, avatarUrl, canEarnCommission, isDeviceAuthorized, assistantLevel, selectedRoutes ->
                 if (username.isNotBlank() && pin.isNotBlank()) {
                     val finalCanEarn = if (role.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
                     viewModel.insertUser(
@@ -415,7 +531,8 @@ fun UsersScreen(viewModel: PosViewModel) {
                             avatarUrl = avatarUrl.trim(),
                             canEarnCommission = finalCanEarn,
                             allowedModules = ModulePermissions.encodeAllowedRoutes(selectedRoutes),
-                            isDeviceAuthorized = isDeviceAuthorized
+                            isDeviceAuthorized = isDeviceAuthorized,
+                            assistantLevel = if (isCurrentAdmin) assistantLevel else "NONE"
                         )
                     )
                     showAddDialog = false
@@ -428,6 +545,8 @@ fun UsersScreen(viewModel: PosViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddUserDialog(
+    canConfigureAssistant: Boolean = false,
+    licenseSpec: AssistantLicenseSpec = AssistantLicenseSpec(active = false, mode = "OFF"),
     onDismiss: () -> Unit,
     onConfirm: (
         username: String,
@@ -436,6 +555,7 @@ fun AddUserDialog(
         avatarUrl: String,
         canEarnCommission: Boolean,
         isDeviceAuthorized: Boolean,
+        assistantLevel: String,
         allowedRoutes: Set<String>
     ) -> Unit
 ) {
@@ -445,6 +565,8 @@ fun AddUserDialog(
     var selectedRole by remember { mutableStateOf("CASHIER") }
     var canEarnCommission by remember { mutableStateOf(true) }
     var isDeviceAuthorized by remember { mutableStateOf(false) }
+    var selectedAssistantLevel by remember { mutableStateOf("NONE") }
+    var assistantError by remember { mutableStateOf("") }
     var selectedRoutes by remember { mutableStateOf(ModulePermissions.defaultRoutesForRole("CASHIER")) }
     var hasCustomizedModules by remember { mutableStateOf(false) }
     var roleExpanded by remember { mutableStateOf(false) }
@@ -592,6 +714,19 @@ fun AddUserDialog(
                     }
                 }
 
+                if (canConfigureAssistant) {
+                    UserAssistantLevelSelector(
+                        selectedLevel = selectedAssistantLevel,
+                        role = selectedRole,
+                        licenseSpec = licenseSpec,
+                        errorText = assistantError,
+                        onLevelSelected = { level ->
+                            selectedAssistantLevel = level
+                            assistantError = ""
+                        }
+                    )
+                }
+
                 UserModulesSelector(
                     selectedRoutes = selectedRoutes,
                     roleForPreset = selectedRole,
@@ -606,7 +741,22 @@ fun AddUserDialog(
         confirmButton = {
             val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
             TextButton(
-                onClick = { onConfirm(username, pin, selectedRole, avatarUrl, finalCanEarn, isDeviceAuthorized, selectedRoutes) },
+                onClick = {
+                    val licenseMax = licenseSpec.resolvedLevel()
+                    val chosenLevel = AssistantLevel.fromUserRaw(selectedAssistantLevel)
+                    val isTargetAdmin = selectedRole.equals("ADMIN", ignoreCase = true) || selectedRole.equals("ADMINISTRADOR", ignoreCase = true)
+                    if (canConfigureAssistant && !isTargetAdmin && chosenLevel != AssistantLevel.OFF) {
+                        if (!AssistantGate.roleAllowed(licenseSpec.rolesCsv, selectedRole, false)) {
+                            assistantError = "Tu licencia no habilita el asistente para el rol $selectedRole."
+                            return@TextButton
+                        }
+                        if (chosenLevel.ordinal > licenseMax.ordinal) {
+                            assistantError = "Tu licencia solo permite hasta ${licenseMax.displayLabelEs()}."
+                            return@TextButton
+                        }
+                    }
+                    onConfirm(username, pin, selectedRole, avatarUrl, finalCanEarn, isDeviceAuthorized, selectedAssistantLevel, selectedRoutes)
+                },
                 modifier = Modifier.testTag("add_user_save_button")
             ) { Text("Guardar") }
         },
@@ -614,6 +764,106 @@ fun AddUserDialog(
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserAssistantLevelSelector(
+    selectedLevel: String,
+    role: String,
+    licenseSpec: AssistantLicenseSpec,
+    errorText: String,
+    onLevelSelected: (String) -> Unit
+) {
+    val licenseMax = licenseSpec.resolvedLevel()
+    val isTargetAdmin = role.equals("ADMIN", ignoreCase = true) || role.equals("ADMINISTRADOR", ignoreCase = true)
+    val roleAllowedByLicense = AssistantGate.roleAllowed(licenseSpec.rolesCsv, role, false)
+    val options = listOf(
+        "NONE" to "Desactivado",
+        "LOCAL" to "Solo local",
+        "TEXT" to "Texto",
+        "LIVE" to "Texto + Live"
+    )
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.firstOrNull { it.first == selectedLevel.uppercase() }?.second ?: "Desactivado"
+
+    Card(
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Asistente IA",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = if (isTargetAdmin) {
+                    "Los administradores usan el máximo de la licencia (${licenseMax.displayLabelEs()})."
+                } else if (!roleAllowedByLicense) {
+                    "Tu licencia no permite el asistente para el rol $role (máximo licencia: ${licenseMax.displayLabelEs()})."
+                } else {
+                    "Máximo permitido por tu licencia: ${licenseMax.displayLabelEs()}."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ExposedDropdownMenuBox(
+                expanded = expanded,
+                onExpandedChange = { if (!isTargetAdmin) expanded = !expanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = if (isTargetAdmin) licenseMax.displayLabelEs() else selectedLabel,
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = !isTargetAdmin,
+                    label = { Text("Nivel del asistente") },
+                    trailingIcon = {
+                        if (!isTargetAdmin) ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth()
+                        .testTag("user_assistant_level_dropdown")
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    options.forEach { (code, label) ->
+                        val lvl = AssistantLevel.fromUserRaw(code)
+                        val allowedByLicense = code == "NONE" || (roleAllowedByLicense && lvl.ordinal <= licenseMax.ordinal)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (allowedByLicense) label else "$label (no incluido)",
+                                    color = if (allowedByLicense) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                )
+                            },
+                            enabled = allowedByLicense,
+                            onClick = {
+                                onLevelSelected(code)
+                                expanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (errorText.isNotBlank()) {
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
 }
 
 @Composable

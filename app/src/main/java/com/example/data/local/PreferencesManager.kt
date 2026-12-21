@@ -188,6 +188,60 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("licensePlanLabel", "Sin Licencia") ?: "Sin Licencia"
         set(value) = prefs.edit().putString("licensePlanLabel", value).apply()
 
+    // --- ASSISTANT LICENSE MIRROR & USAGE COUNTERS ---
+
+    var assistantMode: String
+        get() = prefs.getString("assistantMode", "OFF") ?: "OFF"
+        set(value) = prefs.edit().putString("assistantMode", value).apply()
+
+    var assistantWebSearch: Boolean
+        get() = prefs.getBoolean("assistantWebSearch", false)
+        set(value) = prefs.edit().putBoolean("assistantWebSearch", value).apply()
+
+    var assistantDailyTurns: Int
+        get() = prefs.getInt("assistantDailyTurns", 0)
+        set(value) = prefs.edit().putInt("assistantDailyTurns", value).apply()
+
+    var assistantDailyLiveMinutes: Int
+        get() = prefs.getInt("assistantDailyLiveMinutes", 0)
+        set(value) = prefs.edit().putInt("assistantDailyLiveMinutes", value).apply()
+
+    var assistantTurnsPerMinute: Int
+        get() = prefs.getInt("assistantTurnsPerMinute", 6)
+        set(value) = prefs.edit().putInt("assistantTurnsPerMinute", value).apply()
+
+    var assistantRoles: String
+        get() = prefs.getString("assistantRoles", "ADMIN,SUPERVISOR") ?: "ADMIN,SUPERVISOR"
+        set(value) = prefs.edit().putString("assistantRoles", value).apply()
+
+    var assistantWhenExhausted: String
+        get() = prefs.getString("assistantWhenExhausted", "LOCAL") ?: "LOCAL"
+        set(value) = prefs.edit().putString("assistantWhenExhausted", value).apply()
+
+    var assistantUsageDayKey: String
+        get() = prefs.getString("assistantUsageDayKey", "") ?: ""
+        set(value) = prefs.edit().putString("assistantUsageDayKey", value).apply()
+
+    var assistantTurnsToday: Int
+        get() = prefs.getInt("assistantTurnsToday", 0)
+        set(value) = prefs.edit().putInt("assistantTurnsToday", value).apply()
+
+    var assistantLiveSecondsToday: Int
+        get() = prefs.getInt("assistantLiveSecondsToday", 0)
+        set(value) = prefs.edit().putInt("assistantLiveSecondsToday", value).apply()
+
+    var assistantMinuteWindowStartMs: Long
+        get() = prefs.getLong("assistantMinuteWindowStartMs", 0L)
+        set(value) = prefs.edit().putLong("assistantMinuteWindowStartMs", value).apply()
+
+    var assistantTurnsInWindow: Int
+        get() = prefs.getInt("assistantTurnsInWindow", 0)
+        set(value) = prefs.edit().putInt("assistantTurnsInWindow", value).apply()
+
+    var assistantExhaustedNoticeDayKey: String
+        get() = prefs.getString("assistantExhaustedNoticeDayKey", "") ?: ""
+        set(value) = prefs.edit().putString("assistantExhaustedNoticeDayKey", value).apply()
+
     // --- BLUETOOTH & USB THERMAL PRINTER ---
 
     var printerConnectionType: String

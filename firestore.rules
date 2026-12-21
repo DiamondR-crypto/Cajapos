@@ -276,7 +276,8 @@ service cloud.firestore {
              data.role in ['ADMIN', 'ADMINISTRADOR', 'SUPERVISOR', 'CASHIER', 'CAJERO'] &&
              data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
              data.earnCommission is bool &&
-             (!('allowedModules' in data) || (data.allowedModules is string && data.allowedModules.size() <= 500));
+             (!('allowedModules' in data) || (data.allowedModules is string && data.allowedModules.size() <= 500)) &&
+             (!('assistantLevel' in data) || data.assistantLevel in ['NONE', 'LOCAL', 'TEXT', 'LIVE']);
     }
 
     function isValidDevice(data) {
@@ -318,7 +319,14 @@ service cloud.firestore {
              (!('maxDevices' in data) || (data.maxDevices is int && data.maxDevices >= 1 && data.maxDevices <= 100)) &&
              data.fullTime is bool &&
              data.notes is string && data.notes.size() <= 300 &&
-             data.updatedByEmail is string && data.updatedByEmail.size() <= 200;
+             data.updatedByEmail is string && data.updatedByEmail.size() <= 200 &&
+             (!('assistantMode' in data) || data.assistantMode == null || data.assistantMode in ['OFF', 'LOCAL', 'TEXT', 'LIVE']) &&
+             (!('assistantWebSearch' in data) || data.assistantWebSearch == null || data.assistantWebSearch is bool) &&
+             (!('assistantDailyTurns' in data) || data.assistantDailyTurns == null || (data.assistantDailyTurns is int && data.assistantDailyTurns >= 0 && data.assistantDailyTurns <= 1000000)) &&
+             (!('assistantDailyLiveMinutes' in data) || data.assistantDailyLiveMinutes == null || (data.assistantDailyLiveMinutes is int && data.assistantDailyLiveMinutes >= 0 && data.assistantDailyLiveMinutes <= 100000)) &&
+             (!('assistantTurnsPerMinute' in data) || data.assistantTurnsPerMinute == null || (data.assistantTurnsPerMinute is int && data.assistantTurnsPerMinute >= 0 && data.assistantTurnsPerMinute <= 1000)) &&
+             (!('assistantRoles' in data) || data.assistantRoles == null || (data.assistantRoles is string && data.assistantRoles.size() <= 100)) &&
+             (!('assistantWhenExhausted' in data) || data.assistantWhenExhausted == null || data.assistantWhenExhausted in ['LOCAL', 'BLOCK']);
     }
 
     // --- GLOBAL ADMIN REGISTRY & EMAIL-BASED TIME LICENSING ---
@@ -341,7 +349,11 @@ service cloud.firestore {
                          'durationMonths', 'activatedAtMs', 'expiryTimestampMs',
                          'unlimitedInventory', 'customProductLimit',
                          'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
-                         'fullTime', 'notes', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         'fullTime', 'notes', 'updatedByEmail',
+                         'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
+                         'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
+                         'assistantRoles', 'assistantWhenExhausted',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
                          'email', 'ownerUid', 'active', 'status', 'planCode', 'planLabel',
@@ -349,7 +361,11 @@ service cloud.firestore {
                          'unlimitedInventory', 'customProductLimit',
                          'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
                          'maxDevices',
-                         'fullTime', 'notes', 'updatedByEmail', 'createdAt', 'updatedAt'
+                         'fullTime', 'notes', 'updatedByEmail',
+                         'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
+                         'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
+                         'assistantRoles', 'assistantWhenExhausted',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidServerTimestampsOnCreate(incoming()) &&
                        isValidAccountLicense(incoming()) &&
@@ -369,7 +385,14 @@ service cloud.firestore {
                            incoming().customProductLimit == 10 &&
                            incoming().unlimitedDailyInvoices == false &&
                            incoming().customDailyInvoiceLimit == 5 &&
-                           (!('maxDevices' in incoming()) || incoming().maxDevices == 1)
+                           (!('maxDevices' in incoming()) || incoming().maxDevices == 1) &&
+                           incoming().assistantMode == 'OFF' &&
+                           incoming().assistantWebSearch == false &&
+                           incoming().assistantDailyTurns == 0 &&
+                           incoming().assistantDailyLiveMinutes == 0 &&
+                           incoming().assistantTurnsPerMinute == 6 &&
+                           incoming().assistantRoles == 'ADMIN,SUPERVISOR' &&
+                           incoming().assistantWhenExhausted == 'LOCAL'
                          )
                        );
 
@@ -384,7 +407,11 @@ service cloud.firestore {
                          'unlimitedInventory', 'customProductLimit',
                          'unlimitedDailyInvoices', 'customDailyInvoiceLimit',
                          'maxDevices',
-                         'fullTime', 'notes', 'updatedByEmail', 'updatedAt'
+                         'fullTime', 'notes', 'updatedByEmail',
+                         'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
+                         'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
+                         'assistantRoles', 'assistantWhenExhausted',
+                         'updatedAt'
                        ]);
 
       allow delete: if isLicenseAdmin() && isValidId(licenseId);
@@ -814,7 +841,7 @@ service cloud.firestore {
                          isValidId(posUserId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'assistantLevel', 'createdAt', 'updatedAt']) &&
                          isValidServerTimestampsOnCreate(incoming()) &&
                          isValidPosUser(incoming());
 
@@ -823,7 +850,7 @@ service cloud.firestore {
                          isValidPosUser(incoming()) &&
                          incoming().userId == existing().userId &&
                          isValidServerTimestampsOnUpdate(incoming()) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['username', 'pin', 'role', 'avatarUrl', 'earnCommission', 'allowedModules', 'assistantLevel', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(posUserId);
       }

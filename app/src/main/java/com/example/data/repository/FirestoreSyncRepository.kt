@@ -965,7 +965,8 @@ class FirestoreSyncRepository(
                                         role = fsUser.role,
                                         avatarUrl = fsUser.avatarUrl,
                                         canEarnCommission = fsUser.earnCommission,
-                                        allowedModules = fsUser.allowedModules
+                                        allowedModules = fsUser.allowedModules,
+                                        assistantLevel = fsUser.normalizedAssistantLevel()
                                     )
                                 )
                             } else {
@@ -974,7 +975,8 @@ class FirestoreSyncRepository(
                                     role = fsUser.role,
                                     avatarUrl = fsUser.avatarUrl,
                                     canEarnCommission = fsUser.earnCommission,
-                                    allowedModules = fsUser.allowedModules
+                                    allowedModules = fsUser.allowedModules,
+                                    assistantLevel = fsUser.normalizedAssistantLevel()
                                 )
                                 if (updated != existing) {
                                     localRepository.updateUser(updated)
@@ -2164,6 +2166,13 @@ class FirestoreSyncRepository(
             prefs.licensePlanCode = license.planCode
             prefs.licensePlanLabel = planLabel
             prefs.licenseStatus = if (effExpiry == 0L) "ACTIVE ($planLabel)" else "ACTIVE ($planLabel)"
+            prefs.assistantMode = license.resolvedAssistantMode()
+            prefs.assistantWebSearch = license.resolvedAssistantWebSearch()
+            prefs.assistantDailyTurns = license.resolvedAssistantDailyTurns()
+            prefs.assistantDailyLiveMinutes = license.resolvedAssistantDailyLiveMinutes()
+            prefs.assistantTurnsPerMinute = license.resolvedAssistantTurnsPerMinute()
+            prefs.assistantRoles = license.resolvedAssistantRoles()
+            prefs.assistantWhenExhausted = license.resolvedAssistantWhenExhausted()
         } else {
             val hasOfflineMasterKey = prefs.isLicensed && (BuildConfig.MASTER_LICENSE_KEY.isNotBlank() && prefs.licenseKey.equals(BuildConfig.MASTER_LICENSE_KEY, ignoreCase = true))
             if (!(hasOfflineMasterKey && isUntouchedInitialLimited)) {
@@ -2179,6 +2188,13 @@ class FirestoreSyncRepository(
                 prefs.licensePlanCode = license.planCode
                 prefs.licensePlanLabel = planLabel
                 prefs.licenseStatus = effStatus
+                prefs.assistantMode = "OFF"
+                prefs.assistantWebSearch = false
+                prefs.assistantDailyTurns = 0
+                prefs.assistantDailyLiveMinutes = 0
+                prefs.assistantTurnsPerMinute = 6
+                prefs.assistantRoles = "ADMIN,SUPERVISOR"
+                prefs.assistantWhenExhausted = "LOCAL"
             }
         }
 
@@ -2265,7 +2281,14 @@ class FirestoreSyncRepository(
                 maxDevices = 1,
                 fullTime = false,
                 notes = "",
-                updatedByEmail = emailLower
+                updatedByEmail = emailLower,
+                assistantMode = "OFF",
+                assistantWebSearch = false,
+                assistantDailyTurns = 0,
+                assistantDailyLiveMinutes = 0,
+                assistantTurnsPerMinute = 6,
+                assistantRoles = "ADMIN,SUPERVISOR",
+                assistantWhenExhausted = "LOCAL"
             )
             applyRemoteAccountLicenseToPrefs(registered)
             Result.success(registered)
@@ -2347,7 +2370,14 @@ class FirestoreSyncRepository(
         customDailyInvoiceLimit: Int = 999999,
         maxDevices: Int = 3,
         notes: String = "",
-        existingDocId: String? = null
+        existingDocId: String? = null,
+        assistantMode: String = "OFF",
+        assistantWebSearch: Boolean = false,
+        assistantDailyTurns: Int = 0,
+        assistantDailyLiveMinutes: Int = 0,
+        assistantTurnsPerMinute: Int = 6,
+        assistantRoles: String = "ADMIN,SUPERVISOR",
+        assistantWhenExhausted: String = "LOCAL"
     ): Result<FsAccountLicense> {
         val adminEmail = currentUserEmail?.trim()?.lowercase()
         if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
@@ -2408,7 +2438,14 @@ class FirestoreSyncRepository(
                 maxDevices = if (active) maxOf(1, maxDevices) else 1,
                 fullTime = isFull,
                 notes = notes.trim().take(300),
-                updatedByEmail = adminEmail
+                updatedByEmail = adminEmail,
+                assistantMode = assistantMode.trim().uppercase().takeIf { it in listOf("OFF", "LOCAL", "TEXT", "LIVE") } ?: "OFF",
+                assistantWebSearch = assistantWebSearch,
+                assistantDailyTurns = assistantDailyTurns.coerceIn(0, 1_000_000),
+                assistantDailyLiveMinutes = assistantDailyLiveMinutes.coerceIn(0, 100_000),
+                assistantTurnsPerMinute = assistantTurnsPerMinute.coerceIn(0, 1_000),
+                assistantRoles = assistantRoles.trim().takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR",
+                assistantWhenExhausted = assistantWhenExhausted.trim().uppercase().let { if (it == "BLOCK") "BLOCK" else "LOCAL" }
             )
 
             if (existingSnap != null && existingSnap.exists()) {
@@ -2424,6 +2461,74 @@ class FirestoreSyncRepository(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "$ACCOUNT_LICENSES_COL/$targetLower")
+            _lastError.value = err
+            Result.failure(Exception(err))
+        }
+    }
+
+    suspend fun adminApplyAssistantToAllActiveLicenses(
+        assistantMode: String,
+        assistantWebSearch: Boolean,
+        assistantDailyTurns: Int,
+        assistantDailyLiveMinutes: Int,
+        assistantTurnsPerMinute: Int,
+        assistantRoles: String,
+        assistantWhenExhausted: String
+    ): Result<Int> {
+        val adminEmail = currentUserEmail?.trim()?.lowercase()
+        if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
+            return Result.failure(Exception("Solo el administrador autorizado puede actualizar licencias."))
+        }
+        val validMode = assistantMode.trim().uppercase().takeIf { it in listOf("OFF", "LOCAL", "TEXT", "LIVE") } ?: "OFF"
+        val validTurns = assistantDailyTurns.coerceIn(0, 1_000_000)
+        val validLiveMinutes = assistantDailyLiveMinutes.coerceIn(0, 100_000)
+        val validTpm = assistantTurnsPerMinute.coerceIn(0, 1_000)
+        val validRoles = assistantRoles.trim().takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+        val validExhausted = assistantWhenExhausted.trim().uppercase().let { if (it == "BLOCK") "BLOCK" else "LOCAL" }
+
+        return try {
+            val snap = firestore.collection(ACCOUNT_LICENSES_COL)
+                .whereEqualTo("active", true)
+                .get()
+                .await()
+            val now = System.currentTimeMillis()
+            var updatedCount = 0
+            val updatePayload = mapOf(
+                "assistantMode" to validMode,
+                "assistantWebSearch" to assistantWebSearch,
+                "assistantDailyTurns" to validTurns,
+                "assistantDailyLiveMinutes" to validLiveMinutes,
+                "assistantTurnsPerMinute" to validTpm,
+                "assistantRoles" to validRoles,
+                "assistantWhenExhausted" to validExhausted,
+                "updatedByEmail" to adminEmail,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            for (doc in snap.documents) {
+                val obj = doc.toObject(FsAccountLicense::class.java) ?: continue
+                if (!obj.isCurrentlyValid(now)) continue
+                doc.reference.update(updatePayload).await()
+                updatedCount++
+                if (obj.normalizedEmail() == adminEmail) {
+                    applyRemoteAccountLicenseToPrefs(
+                        obj.copy(
+                            assistantMode = validMode,
+                            assistantWebSearch = assistantWebSearch,
+                            assistantDailyTurns = validTurns,
+                            assistantDailyLiveMinutes = validLiveMinutes,
+                            assistantTurnsPerMinute = validTpm,
+                            assistantRoles = validRoles,
+                            assistantWhenExhausted = validExhausted,
+                            updatedByEmail = adminEmail
+                        )
+                    )
+                }
+            }
+            adminFetchAllAccountLicenses()
+            Result.success(updatedCount)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, ACCOUNT_LICENSES_COL)
             _lastError.value = err
             Result.failure(Exception(err))
         }
