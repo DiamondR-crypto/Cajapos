@@ -23,6 +23,41 @@ import java.util.Locale
 class ImprentaSinConexion(mensaje: String) : Exception(mensaje)
 class ImprentaRechazada(mensaje: String) : Exception(mensaje)
 class ImprentaSinConfirmar(mensaje: String) : Exception(mensaje)
+class ImprentaRechazadaFiscal(mensaje: String) : Exception(mensaje)
+
+/** Codigo del cuerpo de la respuesta: la imprenta contesta 200 con codigo distinto cuando rechaza. */
+fun codigoDeRespuesta(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val raw = resp["codigo"] ?: resp["Codigo"] ?: resp["code"]
+    return when (raw) {
+        is Number -> raw.toInt().toString()
+        is String -> raw.trim()
+        else -> ""
+    }
+}
+
+fun mensajeDeValidaciones(resp: Map<*, *>?): String {
+    if (resp == null) return ""
+    val lista = resp["validaciones"] ?: resp["Validaciones"]
+    val partes = mutableListOf<String>()
+    if (lista is List<*>) {
+        for (v in lista) {
+            when (v) {
+                is Map<*, *> -> {
+                    val txt = (v["descripcion"] ?: v["Descripcion"] ?: v["mensaje"] ?: v["Mensaje"] ?: v["detalle"]) as? String
+                    val cod = (v["codigo"] ?: v["Codigo"])?.toString()
+                    if (!txt.isNullOrBlank()) partes.add(if (cod.isNullOrBlank()) txt.trim() else "$cod: ${txt.trim()}")
+                }
+                is String -> if (v.isNotBlank()) partes.add(v.trim())
+            }
+        }
+    }
+    if (partes.isEmpty()) {
+        val mensaje = (resp["mensaje"] ?: resp["Mensaje"]) as? String
+        if (!mensaje.isNullOrBlank()) partes.add(mensaje.trim())
+    }
+    return partes.joinToString(" | ").take(400)
+}
 
 fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
     if (resp == null) return ""
@@ -182,6 +217,10 @@ class ImprentaDigitalRepository(
             val descuento = sale.discountUsd.coerceIn(0.0, baseTotal)
             val factorDescuento = if (baseTotal > 0.0001) ((baseTotal - descuento) / baseTotal).coerceIn(0.0, 1.0) else 1.0
 
+            var baseGravadaBs = 0.0
+            var baseExentaBs = 0.0
+            var ivaTotalBs = 0.0
+            var totalLineasBs = 0.0
             val itemsList = items.mapIndexed { idx, item ->
                 val lineNum = (idx + 1).toString()
                 val isExempt = item.isTaxExempt
@@ -194,6 +233,18 @@ class ImprentaDigitalRepository(
                 val valorIva = if (isExempt) 0.0 else baseNeta * 0.16
                 val totalItem = baseNeta + valorIva
 
+                // La imprenta exige los renglones en bolivares, igual que los totales del encabezado.
+                val tasa = sale.rateBcv
+                val baseUnitariaBs = baseUnitaria * tasa
+                val baseLineaBs = baseLinea * tasa
+                val baseNetaBs = baseNeta * tasa
+                val descuentoLineaBs = descuentoLinea * tasa
+                val valorIvaBs = valorIva * tasa
+                val totalItemBs = totalItem * tasa
+                if (isExempt) baseExentaBs += baseNetaBs else baseGravadaBs += baseNetaBs
+                ivaTotalBs += valorIvaBs
+                totalLineasBs += totalItemBs
+
                 mapOf(
                     "NumeroLinea" to lineNum,
                     "CodigoCIIU" to "0000",
@@ -202,20 +253,20 @@ class ImprentaDigitalRepository(
                     "Descripcion" to item.productName.take(200),
                     "Cantidad" to item.quantity.toString(),
                     "UnidadMedida" to "UNT",
-                    "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitaria),
-                    "DescuentoMonto" to String.format(Locale.US, "%.2f", descuentoLinea),
+                    "PrecioUnitario" to String.format(Locale.US, "%.4f", baseUnitariaBs),
+                    "DescuentoMonto" to String.format(Locale.US, "%.2f", descuentoLineaBs),
                     "RecargoMonto" to "0.00",
-                    "PrecioItem" to String.format(Locale.US, "%.2f", baseLinea),
-                    "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", baseLinea),
+                    "PrecioItem" to String.format(Locale.US, "%.2f", baseLineaBs),
+                    "PrecioAntesDescuento" to String.format(Locale.US, "%.2f", baseLineaBs),
                     "CodigoImpuesto" to taxCode,
                     "TasaIVA" to tasaIva,
-                    "ValorIVA" to String.format(Locale.US, "%.2f", valorIva),
-                    "ValorTotalItem" to String.format(Locale.US, "%.2f", totalItem),
+                    "ValorIVA" to String.format(Locale.US, "%.2f", valorIvaBs),
+                    "ValorTotalItem" to String.format(Locale.US, "%.2f", totalItemBs),
                     "InfoAdicionalItem" to emptyList<Any>()
                 )
             }
 
-            val totalFiscalBs = (sale.baseTaxableUsd + sale.baseExemptUsd + sale.ivaUsd) * sale.rateBcv
+            val totalFiscalBs = totalLineasBs
 
             val formasPago = mutableListOf<Map<String, Any>>()
             if (sale.paymentCashUsd > 0.001) {
@@ -298,12 +349,12 @@ class ImprentaDigitalRepository(
                         ),
                         "Totales" to mapOf(
                             "NroItems" to items.size.toString(),
-                            "MontoGravadoTotal" to String.format(Locale.US, "%.2f", sale.baseTaxableUsd * sale.rateBcv),
-                            "MontoExentoTotal" to String.format(Locale.US, "%.2f", sale.baseExemptUsd * sale.rateBcv),
+                            "MontoGravadoTotal" to String.format(Locale.US, "%.2f", baseGravadaBs),
+                            "MontoExentoTotal" to String.format(Locale.US, "%.2f", baseExentaBs),
                             "MontoPercibidoTotal" to "0.00",
-                            "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
-                            "Subtotal" to String.format(Locale.US, "%.2f", (sale.baseTaxableUsd + sale.baseExemptUsd) * sale.rateBcv),
-                            "TotalIVA" to String.format(Locale.US, "%.2f", sale.ivaUsd * sale.rateBcv),
+                            "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
+                            "Subtotal" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
+                            "TotalIVA" to String.format(Locale.US, "%.2f", ivaTotalBs),
                             "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "TotalAPagar" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "MontoEnLetras" to "Total en bolívares según factura fiscal",
@@ -311,8 +362,8 @@ class ImprentaDigitalRepository(
                                 mapOf(
                                     "CodigoTotalImp" to "G",
                                     "AlicuotaImp" to "16.00",
-                                    "BaseImponibleImp" to String.format(Locale.US, "%.2f", sale.baseTaxableUsd * sale.rateBcv),
-                                    "ValorTotalImp" to String.format(Locale.US, "%.2f", sale.ivaUsd * sale.rateBcv)
+                                    "BaseImponibleImp" to String.format(Locale.US, "%.2f", baseGravadaBs),
+                                    "ValorTotalImp" to String.format(Locale.US, "%.2f", ivaTotalBs)
                                 )
                             ),
                             "FormasPago" to formasPago
@@ -332,8 +383,15 @@ class ImprentaDigitalRepository(
             val response = service.emitirDocumento(authHeader, payloadCamel)
             if (response.isSuccessful) {
                 val body = response.body() ?: emptyMap()
-                Log.i(TAG, "Documento fiscal emitido exitosamente en Imprenta Digital: $body")
-                Result.success(body)
+                val codigo = codigoDeRespuesta(body)
+                if (codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00") {
+                    val detalle = mensajeDeValidaciones(body)
+                    Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
+                    Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
+                } else {
+                    Log.i(TAG, "Documento fiscal emitido exitosamente en Imprenta Digital: $body")
+                    Result.success(body)
+                }
             } else {
                 val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
                 Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
