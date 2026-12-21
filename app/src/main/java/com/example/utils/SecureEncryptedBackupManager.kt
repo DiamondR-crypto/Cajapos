@@ -210,11 +210,9 @@ class SecureEncryptedBackupManager(
 
             // Respaldo nuevo: SIEMPRE con la contraseña del dueño. Sin ella no se sube nada.
             val effectivePassphrase = customPassphrase?.takeIf { it.isNotBlank() }
-                ?: return Result.failure(
-                    IllegalStateException(
-                        "Define la contraseña de respaldo de tu cuenta antes de respaldar. " +
-                            "Sin esa contraseña el respaldo no se puede abrir."
-                    )
+                ?: throw IllegalStateException(
+                    "Define la contraseña de respaldo de tu cuenta antes de respaldar. " +
+                        "Sin esa contraseña el respaldo no se puede abrir."
                 )
             val secretKey = deriveAesKey(effectivePassphrase, salt)
 
