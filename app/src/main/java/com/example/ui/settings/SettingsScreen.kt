@@ -170,6 +170,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val isAdmin = currentUser == null || currentUser?.role == "ADMIN" || (BuildConfig.MASTER_USER.isNotBlank() && currentUser?.username.equals(BuildConfig.MASTER_USER, ignoreCase = true))
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
     var showEncryptedImportDialog by remember { mutableStateOf(false) }
+    var nuevaClaveRespaldo by remember { mutableStateOf("") }
     var encryptedPassphrase by remember { mutableStateOf("") }
     var useCustomPassphrase by remember { mutableStateOf(false) }
     var importAppendMode by remember { mutableStateOf(true) }
@@ -203,7 +204,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     ) { uri: Uri? ->
         uri?.let {
             isProcessingEncrypted = true
-            val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else null
+            val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else viewModel.currentBackupPassphrase()
             viewModel.exportEncryptedBackup(context, it, pass) { success, msg ->
                 isProcessingEncrypted = false
                 showEncryptedExportDialog = false
@@ -217,7 +218,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     ) { uri: Uri? ->
         uri?.let {
             isProcessingEncrypted = true
-            val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else null
+            val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else viewModel.currentBackupPassphrase()
             viewModel.importEncryptedBackup(context, it, importAppendMode, pass) { result ->
                 isProcessingEncrypted = false
                 showEncryptedImportDialog = false
@@ -2560,6 +2561,44 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Text("• Cifrado simétrico AES-256 con modo de autenticación GCM (Tag 128-bit).", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("• Inmodificable: Si alguien edita el archivo externamente, el sistema rechaza la importación automáticamente.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("• Interoperable: Abre y anexa la información en cualquier otro dispositivo con la aplicación.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "Contraseña de respaldo: " + if (viewModel.backupPassphraseIsSet()) "definida en este teléfono" else "sin definir",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                "Sin esta contraseña el respaldo no se puede abrir, y no es la misma con la que entras a la app. Guárdala aparte: no se puede recuperar.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = nuevaClaveRespaldo,
+                                onValueChange = { nuevaClaveRespaldo = it },
+                                label = { Text("Nueva contraseña de respaldo") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    viewModel.saveBackupPassphrase(nuevaClaveRespaldo) { _, msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        nuevaClaveRespaldo = ""
+                                    }
+                                },
+                                enabled = nuevaClaveRespaldo.isNotBlank(),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Guardar contraseña de respaldo", fontSize = 12.sp)
+                            }
                         }
                     }
 
