@@ -149,6 +149,11 @@ class PreferencesManager(context: Context) {
         get() = prefs.getInt("maxDevices", 3)
         set(value) = prefs.edit().putInt("maxDevices", value).apply()
 
+    /** Tope de productos publicados en el catálogo (0 = sin límite). */
+    var catalogProductLimit: Int
+        get() = prefs.getInt("catalogProductLimit", 0)
+        set(value) = prefs.edit().putInt("catalogProductLimit", value).apply()
+
     var isFullTimeLicense: Boolean
         get() = prefs.getBoolean("isFullTimeLicense", false)
         set(value) = prefs.edit().putBoolean("isFullTimeLicense", value).apply()
