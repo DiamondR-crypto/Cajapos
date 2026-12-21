@@ -43,7 +43,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) viewModel.forceVerifyBcvRateOnEntry(applicationContext)
+        if (savedInstanceState == null) {
+            viewModel.forceVerifyBcvRateOnEntry(applicationContext)
+            viewModel.restoreOrRetrySupabaseSessionOnLaunch(applicationContext)
+        }
         setContent {
             val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
             MyApplicationTheme(darkTheme = (appTheme == "DARK")) {

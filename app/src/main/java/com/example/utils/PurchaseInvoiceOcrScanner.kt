@@ -161,16 +161,16 @@ object PurchaseInvoiceOcrScanner {
         return reconstructed.ifBlank { visionText.text.trim() }
     }
 
-    private fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
+    internal fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int = 1600): Bitmap? {
         return try {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, boundsOpts)
             }
-            val maxDim = 1600
             var sampleSize = 1
             val w = boundsOpts.outWidth
             val h = boundsOpts.outHeight
+            if (w <= 0 || h <= 0) return null
             if (w > maxDim || h > maxDim) {
                 val halfW = w / 2
                 val halfH = h / 2
@@ -182,7 +182,7 @@ object PurchaseInvoiceOcrScanner {
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decodedBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return ""
+            } ?: return null
 
             val rotationDegrees = try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -205,15 +205,48 @@ object PurchaseInvoiceOcrScanner {
                 decodedBitmap
             }
 
-            try {
-                val out = ByteArrayOutputStream()
-                orientedBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
-                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            } finally {
-                orientedBitmap.recycle()
+            val maxCurrent = maxOf(orientedBitmap.width, orientedBitmap.height)
+            if (maxCurrent > maxDim && maxDim > 0) {
+                val scale = maxDim.toFloat() / maxCurrent.toFloat()
+                val targetW = (orientedBitmap.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (orientedBitmap.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(orientedBitmap, targetW, targetH, true)
+                    .also { if (it !== orientedBitmap) orientedBitmap.recycle() }
+            } else {
+                orientedBitmap
             }
         } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun compressBitmapToJpegBytes(
+        bitmap: Bitmap,
+        quality: Int = 85,
+        targetMaxBytes: Int = 0
+    ): ByteArray {
+        var currentQuality = quality.coerceIn(30, 95)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, currentQuality, out)
+        if (targetMaxBytes > 0) {
+            while (out.size() > targetMaxBytes && currentQuality > 50) {
+                out.reset()
+                currentQuality -= 10
+                bitmap.compress(Bitmap.CompressFormat.JPEG, currentQuality, out)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun encodeUriToJpegBase64(context: Context, uri: Uri): String {
+        val orientedBitmap = decodeOrientedBitmap(context, uri, maxDim = 1600) ?: return ""
+        return try {
+            val bytes = compressBitmapToJpegBytes(orientedBitmap, quality = 84)
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (_: Exception) {
             ""
+        } finally {
+            orientedBitmap.recycle()
         }
     }
 }

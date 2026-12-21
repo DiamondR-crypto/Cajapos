@@ -2,7 +2,7 @@ package com.example.assistant
 
 import com.example.data.local.PreferencesManager
 import com.example.data.local.User
-import com.example.data.remote.FsAccountLicense
+import com.example.data.local.UserLicenseRecord
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -84,7 +84,7 @@ data class AssistantLicenseSpec(
             whenExhausted = prefs.assistantWhenExhausted
         )
 
-        fun fromFirestore(license: FsAccountLicense): AssistantLicenseSpec = AssistantLicenseSpec(
+        fun fromUserLicenseRecord(license: UserLicenseRecord): AssistantLicenseSpec = AssistantLicenseSpec(
             active = license.isCurrentlyValid(),
             mode = license.resolvedAssistantMode(),
             webSearch = license.resolvedAssistantWebSearch(),

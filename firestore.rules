@@ -111,6 +111,31 @@ service cloud.firestore {
              (!('lowStockAlertEnabled' in data) || data.lowStockAlertEnabled is bool);
     }
 
+    function catalogKeys() {
+      return ['v', 'slug', 'negocioId', 'pub', 'createdAt', 'updatedAt'];
+    }
+
+    function isValidCatalogState(data) {
+      return data.v is int && data.v >= 1 &&
+             data.slug is string && data.slug.size() <= 80 &&
+             data.negocioId is string && data.negocioId.size() <= 64 &&
+             data.pub is map && data.pub.size() <= 400;
+    }
+
+    function isValidCatalogCreate(data) {
+      return data.keys().hasAll(catalogKeys()) &&
+             data.keys().hasOnly(catalogKeys()) &&
+             isValidServerTimestampsOnCreate(data) &&
+             isValidCatalogState(data);
+    }
+
+    function isValidCatalogUpdate(data, prev) {
+      return isValidCatalogState(data) &&
+             isValidServerTimestampsOnUpdate(data) &&
+             data.diff(prev).affectedKeys()
+                 .hasOnly(['v', 'slug', 'negocioId', 'pub', 'updatedAt']);
+    }
+
     function isValidSale(data) {
       return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
              data.customerName is string && data.customerName.size() <= 160 &&
@@ -273,11 +298,65 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
              data.username is string && data.username.size() >= 1 && data.username.size() <= 80 &&
              data.pin is string && data.pin.size() >= 1 && data.pin.size() <= 40 &&
-             data.role in ['ADMIN', 'ADMINISTRADOR', 'SUPERVISOR', 'CASHIER', 'CAJERO'] &&
+             data.role in ['ADMIN', 'ADMINISTRADOR', 'SUPERVISOR', 'CASHIER', 'CAJERO', 'ORDERS'] &&
              data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
              data.earnCommission is bool &&
              (!('allowedModules' in data) || (data.allowedModules is string && data.allowedModules.size() <= 500)) &&
              (!('assistantLevel' in data) || data.assistantLevel in ['NONE', 'LOCAL', 'TEXT', 'LIVE']);
+    }
+
+    function isValidOrder(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.orderNumber is int && data.orderNumber >= 0 &&
+             data.saleCloudId is string && data.saleCloudId.size() <= 128 &&
+             data.saleLocalId is int && data.saleLocalId >= 0 &&
+             data.customerName is string && data.customerName.size() <= 160 &&
+             data.customerDocument is string && data.customerDocument.size() <= 60 &&
+             data.tableLabel is string && data.tableLabel.size() <= 60 &&
+             data.origin in ['CAJA', 'CATALOGO', 'MANUAL'] &&
+             data.status in ['PENDIENTE', 'EN_REVISION', 'ENTREGADO', 'CANCELADO'] &&
+             data.paymentStatus in ['POR_COBRAR', 'COBRADO'] &&
+             data.linesCount is int && data.linesCount >= 0 &&
+             data.totalUsd is number && data.totalUsd >= 0 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.createdAtMs is number && data.createdAtMs >= 0 &&
+             data.updatedAtMs is number && data.updatedAtMs >= 0 &&
+             data.createdByUsername is string && data.createdByUsername.size() <= 80 &&
+             data.createdByRole is string && data.createdByRole.size() <= 30 &&
+             data.statusChangedAtMs is number && data.statusChangedAtMs >= 0 &&
+             data.statusChangedBy is string && data.statusChangedBy.size() <= 80 &&
+             data.deliveredAtMs is number && data.deliveredAtMs >= 0 &&
+             data.cancelledAtMs is number && data.cancelledAtMs >= 0 &&
+             data.cancelledBy is string && data.cancelledBy.size() <= 80 &&
+             data.cancelReason is string && data.cancelReason.size() <= 300 &&
+             data.chargedAtMs is number && data.chargedAtMs >= 0 &&
+             data.chargedBy is string && data.chargedBy.size() <= 80 &&
+             data.stockShortageAtCharge is bool &&
+             data.readyNotifiedAtMs is number && data.readyNotifiedAtMs >= 0;
+    }
+
+    function isValidOrderTransition(prev, next) {
+      return (
+               next.status == prev.status ||
+               (prev.status == 'PENDIENTE' && next.status in ['EN_REVISION', 'CANCELADO']) ||
+               (prev.status == 'EN_REVISION' && next.status in ['ENTREGADO', 'CANCELADO'])
+             ) &&
+             (
+               next.paymentStatus == prev.paymentStatus ||
+               (prev.paymentStatus == 'POR_COBRAR' && next.paymentStatus == 'COBRADO')
+             );
+    }
+
+    function isValidOrderItem(data) {
+      return data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.orderCloudId is string && data.orderCloudId.size() >= 1 && data.orderCloudId.size() <= 128 &&
+             data.productCloudId is string && data.productCloudId.size() <= 128 &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200 &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.priceUsd is number && data.priceUsd >= 0 &&
+             data.taxExempt is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.position is int && data.position >= 0;
     }
 
     function isValidDevice(data) {
@@ -326,7 +405,13 @@ service cloud.firestore {
              (!('assistantDailyLiveMinutes' in data) || data.assistantDailyLiveMinutes == null || (data.assistantDailyLiveMinutes is int && data.assistantDailyLiveMinutes >= 0 && data.assistantDailyLiveMinutes <= 100000)) &&
              (!('assistantTurnsPerMinute' in data) || data.assistantTurnsPerMinute == null || (data.assistantTurnsPerMinute is int && data.assistantTurnsPerMinute >= 0 && data.assistantTurnsPerMinute <= 1000)) &&
              (!('assistantRoles' in data) || data.assistantRoles == null || (data.assistantRoles is string && data.assistantRoles.size() <= 100)) &&
-             (!('assistantWhenExhausted' in data) || data.assistantWhenExhausted == null || data.assistantWhenExhausted in ['LOCAL', 'BLOCK']);
+             (!('assistantWhenExhausted' in data) || data.assistantWhenExhausted == null || data.assistantWhenExhausted in ['LOCAL', 'BLOCK']) &&
+             (!('ordersEnabled' in data) || data.ordersEnabled == null || data.ordersEnabled is bool) &&
+             (!('ordersLabel' in data) || data.ordersLabel == null || (data.ordersLabel is string && data.ordersLabel.size() >= 1 && data.ordersLabel.size() <= 40)) &&
+             (!('ordersRoles' in data) || data.ordersRoles == null || (data.ordersRoles is string && data.ordersRoles.size() <= 100)) &&
+             (!('catalogEnabled' in data) || data.catalogEnabled == null || data.catalogEnabled is bool) &&
+             (!('catalogLabel' in data) || data.catalogLabel == null || (data.catalogLabel is string && data.catalogLabel.size() >= 1 && data.catalogLabel.size() <= 40)) &&
+             (!('catalogRoles' in data) || data.catalogRoles == null || (data.catalogRoles is string && data.catalogRoles.size() <= 100));
     }
 
     // --- GLOBAL ADMIN REGISTRY & EMAIL-BASED TIME LICENSING ---
@@ -353,6 +438,7 @@ service cloud.firestore {
                          'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
                          'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
                          'assistantRoles', 'assistantWhenExhausted',
+                         'ordersEnabled', 'ordersLabel', 'ordersRoles',
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
@@ -365,6 +451,8 @@ service cloud.firestore {
                          'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
                          'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
                          'assistantRoles', 'assistantWhenExhausted',
+                         'ordersEnabled', 'ordersLabel', 'ordersRoles',
+                         'catalogEnabled', 'catalogLabel', 'catalogRoles',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidServerTimestampsOnCreate(incoming()) &&
@@ -392,7 +480,13 @@ service cloud.firestore {
                            incoming().assistantDailyLiveMinutes == 0 &&
                            incoming().assistantTurnsPerMinute == 6 &&
                            incoming().assistantRoles == 'ADMIN,SUPERVISOR' &&
-                           incoming().assistantWhenExhausted == 'LOCAL'
+                           incoming().assistantWhenExhausted == 'LOCAL' &&
+                           incoming().ordersEnabled == false &&
+                           incoming().ordersLabel == 'Pedidos' &&
+                           incoming().ordersRoles == 'ADMIN,SUPERVISOR,CASHIER' &&
+                           (!('catalogEnabled' in incoming()) || incoming().catalogEnabled == false) &&
+                           (!('catalogLabel' in incoming()) || incoming().catalogLabel == 'SmartList286') &&
+                           (!('catalogRoles' in incoming()) || incoming().catalogRoles == 'ADMIN,SUPERVISOR')
                          )
                        );
 
@@ -411,6 +505,8 @@ service cloud.firestore {
                          'assistantMode', 'assistantWebSearch', 'assistantDailyTurns',
                          'assistantDailyLiveMinutes', 'assistantTurnsPerMinute',
                          'assistantRoles', 'assistantWhenExhausted',
+                         'ordersEnabled', 'ordersLabel', 'ordersRoles',
+                         'catalogEnabled', 'catalogLabel', 'catalogRoles',
                          'updatedAt'
                        ]);
 
@@ -511,6 +607,17 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(productId);
+      }
+
+      // Catálogo: índice pequeño, sin fotos
+      match /catalog/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId)
+                        && isValidCatalogCreate(incoming());
+        allow update: if isOwner(userId)
+                        && isValidCatalogUpdate(incoming(), existing());
+        allow delete: if isOwner(userId) && isValidId(docId);
       }
 
       // 3. Real-Time POS Sales
@@ -876,6 +983,87 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['deviceModel', 'googleEmail', 'lastActiveAt', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      // 16. Orders (Pedidos)
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderNumber', 'saleCloudId', 'saleLocalId',
+                           'customerName', 'customerDocument', 'tableLabel', 'origin',
+                           'status', 'paymentStatus', 'linesCount', 'totalUsd', 'notes',
+                           'createdAtMs', 'updatedAtMs', 'createdByUsername', 'createdByRole',
+                           'statusChangedAtMs', 'statusChangedBy', 'deliveredAtMs',
+                           'cancelledAtMs', 'cancelledBy', 'cancelReason',
+                           'chargedAtMs', 'chargedBy', 'stockShortageAtCharge',
+                           'readyNotifiedAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderNumber', 'saleCloudId', 'saleLocalId',
+                           'customerName', 'customerDocument', 'tableLabel', 'origin',
+                           'status', 'paymentStatus', 'linesCount', 'totalUsd', 'notes',
+                           'createdAtMs', 'updatedAtMs', 'createdByUsername', 'createdByRole',
+                           'statusChangedAtMs', 'statusChangedBy', 'deliveredAtMs',
+                           'cancelledAtMs', 'cancelledBy', 'cancelReason',
+                           'chargedAtMs', 'chargedBy', 'stockShortageAtCharge',
+                           'readyNotifiedAtMs', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidServerTimestampsOnCreate(incoming()) &&
+                         isValidOrder(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming()) &&
+                         isValidOrderTransition(existing(), incoming()) &&
+                         incoming().userId == existing().userId &&
+                         isValidServerTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'status', 'paymentStatus', 'saleCloudId', 'saleLocalId',
+                           'statusChangedAtMs', 'statusChangedBy', 'deliveredAtMs',
+                           'cancelledAtMs', 'cancelledBy', 'cancelReason',
+                           'chargedAtMs', 'chargedBy', 'stockShortageAtCharge',
+                           'readyNotifiedAtMs', 'updatedAtMs', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      // 17. Order Line Items
+      match /order_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderCloudId', 'productCloudId', 'productName',
+                           'quantity', 'priceUsd', 'taxExempt', 'notes', 'position',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderCloudId', 'productCloudId', 'productName',
+                           'quantity', 'priceUsd', 'taxExempt', 'notes', 'position',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidServerTimestampsOnCreate(incoming()) &&
+                         isValidOrderItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidOrderItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         isValidServerTimestampsOnUpdate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'quantity', 'priceUsd', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
       }
 
       // 15. Encrypted JSON Cloud Backup (Overwritten every 20 minutes at doc 'latest')

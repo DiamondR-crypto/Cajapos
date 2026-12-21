@@ -57,6 +57,7 @@ import com.example.ui.invoices.InvoicesScreen
 import com.example.ui.navigation.MainModuleGroup
 import com.example.ui.navigation.ModulePermissions
 import com.example.ui.navigation.Screen
+import com.example.ui.orders.OrdersScreen
 import com.example.ui.pos.PosScreen
 import com.example.ui.theme.WinBackground
 import com.example.ui.theme.WinSkyBackground
@@ -67,6 +68,7 @@ import com.example.ui.summary.SummaryScreen
 import com.example.ui.suppliers.SuppliersScreen
 import com.example.ui.users.UsersScreen
 import com.example.ui.withholding.WithholdingsScreen
+import com.example.utils.OrderNotificationHelper
 import com.example.utils.StockAlertNotificationHelper
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -169,6 +171,7 @@ fun MainApp(viewModel: PosViewModel) {
 
     LaunchedEffect(currentUser?.id) {
         StockAlertNotificationHelper.ensureChannel(context)
+        OrderNotificationHelper.ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !StockAlertNotificationHelper.hasPostNotificationPermission(context)
         ) {
@@ -213,22 +216,63 @@ fun MainApp(viewModel: PosViewModel) {
     val storeName by viewModel.storeName.collectAsStateWithLifecycle()
     val cleanStoreName = storeName.ifBlank { "Mi Negocio" }
 
-    val allowedRoutes = remember(currentUser) {
-        ModulePermissions.resolveAllowedRoutes(currentUser!!)
+    val ordersEnabled by viewModel.ordersEnabled.collectAsStateWithLifecycle()
+    val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
+    val ordersRoles by viewModel.ordersRoles.collectAsStateWithLifecycle()
+    val catalogEnabled by viewModel.catalogEnabled.collectAsStateWithLifecycle()
+    val catalogLabel by viewModel.catalogLabel.collectAsStateWithLifecycle()
+    val catalogRoles by viewModel.catalogRoles.collectAsStateWithLifecycle()
+    val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
+    val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
+    val pendingNavigationRoute by viewModel.pendingNavigationRoute.collectAsStateWithLifecycle()
+    val orderReadyAlertOrder by viewModel.orderReadyAlertOrder.collectAsStateWithLifecycle()
+    var readyBannerOrder by remember { mutableStateOf<com.example.data.local.Order?>(null) }
+
+    val isOrdersOnlyRole = currentUser?.role?.trim()?.uppercase(Locale.ROOT) == "ORDERS"
+
+    LaunchedEffect(orderReadyAlertOrder) {
+        val ready = orderReadyAlertOrder ?: return@LaunchedEffect
+        readyBannerOrder = ready
+        OrderNotificationHelper.notifyOrderReady(context, ready, ordersLabel)
+        viewModel.consumeOrderReadyAlert()
+    }
+
+    LaunchedEffect(readyBannerOrder) {
+        if (readyBannerOrder != null) {
+            delay(7500L)
+            readyBannerOrder = null
+        }
+    }
+
+    val allowedRoutes = remember(currentUser, ordersEnabled, ordersRoles, catalogEnabled, catalogRoles, isLicensed, isMasterAccount) {
+        ModulePermissions.resolveAllowedRoutes(
+            user = currentUser!!,
+            ordersEnabled = ordersEnabled,
+            ordersRoles = ordersRoles,
+            catalogEnabled = catalogEnabled,
+            catalogRoles = catalogRoles,
+            isLicensed = isLicensed,
+            isMasterAccount = isMasterAccount
+        )
     }
 
     val items = remember(allowedRoutes) {
         Screen.allSubModules.filter { it.route in allowedRoutes }
     }
 
-    val startDest = Screen.Home.route
+    val startDest = if (isOrdersOnlyRole && ordersEnabled) Screen.Orders.route else Screen.Home.route
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isPosScreen = currentRoute == Screen.Pos.route
 
     val navigateToRoute: (String) -> Unit = { targetRoute ->
-        if (targetRoute == Screen.Home.route || targetRoute in allowedRoutes) {
+        val canOpen = if (isOrdersOnlyRole) {
+            ordersEnabled && targetRoute == Screen.Orders.route
+        } else {
+            targetRoute == Screen.Home.route || targetRoute in allowedRoutes
+        }
+        if (canOpen) {
             isSidebarVisible = false
             navController.navigate(targetRoute) {
                 popUpTo(navController.graph.findStartDestination().id) {
@@ -240,9 +284,26 @@ fun MainApp(viewModel: PosViewModel) {
         }
     }
 
-    // Redirect back to Home if permissions changed and current route is no longer allowed
-    LaunchedEffect(currentRoute, allowedRoutes) {
-        if (currentRoute != null && currentRoute != Screen.Home.route && currentRoute !in allowedRoutes) {
+    LaunchedEffect(pendingNavigationRoute, allowedRoutes) {
+        val target = pendingNavigationRoute ?: return@LaunchedEffect
+        viewModel.consumePendingNavigationRoute()
+        if (target in allowedRoutes) {
+            navigateToRoute(target)
+        }
+    }
+
+    // Redirect back to Home (or Orders for ORDERS-only role) if permissions changed
+    LaunchedEffect(currentRoute, allowedRoutes, isOrdersOnlyRole, ordersEnabled) {
+        if (isOrdersOnlyRole && ordersEnabled) {
+            if (currentRoute != null && currentRoute != Screen.Orders.route) {
+                navController.navigate(Screen.Orders.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        inclusive = false
+                    }
+                    launchSingleTop = true
+                }
+            }
+        } else if (currentRoute != null && currentRoute != Screen.Home.route && currentRoute !in allowedRoutes) {
             navController.navigate(Screen.Home.route) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     inclusive = false
@@ -269,6 +330,8 @@ fun MainApp(viewModel: PosViewModel) {
         Screen.Pos.route -> "SmartPOS286 de \"$cleanStoreName\""
         Screen.Quotes.route -> "Presupuestos de \"$cleanStoreName\""
         Screen.DeliveryNotes.route -> "Notas de Entrega de \"$cleanStoreName\""
+        Screen.Orders.route -> "$ordersLabel de \"$cleanStoreName\""
+        Screen.SmartList.route -> "$catalogLabel de \"$cleanStoreName\""
         else -> items.find { it.route == currentRoute }?.title ?: "SmartPOS286"
     }
 
@@ -382,7 +445,7 @@ fun MainApp(viewModel: PosViewModel) {
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            "${currentUser!!.username} • ${currentUser!!.role}",
+                                            "${currentUser!!.username} • ${if (isOrdersOnlyRole) ordersLabel else currentUser!!.role}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -533,14 +596,19 @@ fun MainApp(viewModel: PosViewModel) {
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                     ) {
+                                                        val displayLabel = when (screen.route) {
+                                                            Screen.Orders.route -> ordersLabel
+                                                            Screen.SmartList.route -> catalogLabel
+                                                            else -> screen.title
+                                                        }
                                                         Icon(
                                                             imageVector = screen.icon,
-                                                            contentDescription = screen.title,
+                                                            contentDescription = displayLabel,
                                                             tint = if (selected) group.accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                         Text(
-                                                            text = screen.title,
+                                                            text = displayLabel,
                                                             style = MaterialTheme.typography.bodySmall,
                                                             fontSize = 12.5.sp,
                                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -610,13 +678,18 @@ fun MainApp(viewModel: PosViewModel) {
                                     )
                                     groupSubModules.forEach { screen ->
                                         val selected = currentRoute == screen.route
+                                        val displayLabel = when (screen.route) {
+                                            Screen.Orders.route -> ordersLabel
+                                            Screen.SmartList.route -> catalogLabel
+                                            else -> screen.title
+                                        }
                                         NavigationRailItem(
                                             selected = selected,
                                             onClick = { navigateToRoute(screen.route) },
-                                            icon = { Icon(screen.icon, contentDescription = screen.title) },
+                                            icon = { Icon(screen.icon, contentDescription = displayLabel) },
                                             label = {
                                                 Text(
-                                                    screen.title,
+                                                    displayLabel,
                                                     maxLines = 1,
                                                     fontSize = 10.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
@@ -676,7 +749,7 @@ fun MainApp(viewModel: PosViewModel) {
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    if (currentRoute != Screen.Home.route) {
+                                    if (currentRoute != Screen.Home.route && !isOrdersOnlyRole) {
                                         IconButton(
                                             onClick = { navigateToRoute(Screen.Home.route) },
                                             modifier = Modifier.testTag("topbar_home_button")
@@ -727,9 +800,10 @@ fun MainApp(viewModel: PosViewModel) {
                                 }
 
                                 // Backup Mode status pill
+                                val isCloudSyncActive = backupMode == "SUPABASE" || backupMode == "GOOGLE_CLOUD"
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = if (backupMode == "GOOGLE_CLOUD")
+                                    color = if (isCloudSyncActive)
                                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                                     else
                                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -741,13 +815,17 @@ fun MainApp(viewModel: PosViewModel) {
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            if (backupMode == "GOOGLE_CLOUD") Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                            if (isCloudSyncActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                                             contentDescription = null,
-                                            tint = if (backupMode == "GOOGLE_CLOUD") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                            tint = if (isCloudSyncActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = if (backupMode == "GOOGLE_CLOUD") "Nube Google" else "Offline",
+                                            text = when (backupMode) {
+                                                "SUPABASE" -> "Nube Supabase"
+                                                "GOOGLE_CLOUD" -> "Nube Google"
+                                                else -> "Offline"
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -780,7 +858,9 @@ fun MainApp(viewModel: PosViewModel) {
                             bcvRate = bcvRate,
                             allowedRoutes = allowedRoutes,
                             onNavigateToSubModule = { route -> navigateToRoute(route) },
-                            onLogout = { viewModel.logout() }
+                            onLogout = { viewModel.logout() },
+                            ordersLabel = ordersLabel,
+                            catalogLabel = catalogLabel
                         )
                     }
                     composable(Screen.Pos.route) {
@@ -789,6 +869,16 @@ fun MainApp(viewModel: PosViewModel) {
                             isSidebarVisible = isSidebarVisible,
                             onToggleMenu = { isSidebarVisible = !isSidebarVisible },
                             onNavigateHome = { navigateToRoute(Screen.Home.route) }
+                        )
+                    }
+                    composable(Screen.Orders.route) {
+                        OrdersScreen(
+                            viewModel = viewModel,
+                            onNavigateToPos = {
+                                if (Screen.Pos.route in allowedRoutes) {
+                                    navigateToRoute(Screen.Pos.route)
+                                }
+                            }
                         )
                     }
                     composable(Screen.Quotes.route) {
@@ -823,6 +913,19 @@ fun MainApp(viewModel: PosViewModel) {
                     composable(Screen.Suppliers.route) { SuppliersScreen(viewModel) }
                     composable(Screen.Users.route) { UsersScreen(viewModel) }
                     composable(Screen.Settings.route) { SettingsScreen(viewModel) }
+                    composable(Screen.SmartList.route) {
+                        val canOpenCatalog = Screen.SmartList.route in allowedRoutes
+                        if (canOpenCatalog) {
+                            com.example.ui.catalog.CatalogScreen(
+                                viewModel = viewModel,
+                                catalogLabel = catalogLabel
+                            )
+                        } else {
+                            LaunchedEffect(Unit) {
+                                navigateToRoute(Screen.Home.route)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -892,6 +995,76 @@ fun MainApp(viewModel: PosViewModel) {
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(Icons.Filled.Close, contentDescription = "Ocultar alerta", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating in-app banner when an order transitions to ENTREGADO
+        AnimatedVisibility(
+            visible = readyBannerOrder != null,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            val readyOrder = readyBannerOrder
+            if (readyOrder != null) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .testTag("order_ready_floating_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "$ordersLabel: Pedido #${readyOrder.orderNumber} entregado",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = buildString {
+                                    append(readyOrder.customerName.ifBlank { "Cliente General" })
+                                    if (readyOrder.tableLabel.isNotBlank()) append(" • ${readyOrder.tableLabel}")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (Screen.Orders.route in allowedRoutes) {
+                            TextButton(
+                                onClick = {
+                                    readyBannerOrder = null
+                                    navigateToRoute(Screen.Orders.route)
+                                }
+                            ) {
+                                Text("Ver", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        IconButton(
+                            onClick = { readyBannerOrder = null },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Ocultar aviso", modifier = Modifier.size(18.dp))
                         }
                     }
                 }

@@ -79,7 +79,9 @@ fun HomeModulesScreen(
     bcvRate: Double,
     allowedRoutes: Set<String>,
     onNavigateToSubModule: (String) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    ordersLabel: String = "Pedidos",
+    catalogLabel: String = "SmartList286"
 ) {
     val sections = remember(allowedRoutes) {
         MainModuleGroup.entries.mapNotNull { group ->
@@ -372,7 +374,11 @@ fun HomeModulesScreen(
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                     ) {
                                         Text(
-                                            text = sub.title,
+                                            text = when (sub.route) {
+                                                Screen.Orders.route -> ordersLabel
+                                                Screen.SmartList.route -> catalogLabel
+                                                else -> sub.title
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -442,7 +448,11 @@ fun HomeModulesScreen(
                                                         )
                                                     } else if (subScreen != null) {
                                                         SubModuleTile(
-                                                            title = subScreen.title,
+                                                            title = when (subScreen.route) {
+                                                                Screen.Orders.route -> ordersLabel
+                                                                Screen.SmartList.route -> catalogLabel
+                                                                else -> subScreen.title
+                                                            },
                                                             subtitle = group.title,
                                                             icon = subScreen.icon,
                                                             accentColor = group.accentColor,

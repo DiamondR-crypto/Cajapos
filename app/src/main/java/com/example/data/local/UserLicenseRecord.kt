@@ -17,13 +17,28 @@ data class UserLicenseRecord(
     val storeRif: String = "",
     val deviceModel: String = "",
     val lastCheckedAt: Long = System.currentTimeMillis(),
+    val planCode: String? = null,
+    val planLabel: String? = null,
+    val unlimitedInventory: Boolean? = null,
+    val customProductLimit: Int? = null,
+    val unlimitedDailyInvoices: Boolean? = null,
+    val customDailyInvoiceLimit: Int? = null,
+    val maxDevices: Int? = null,
+    val fullTime: Boolean? = null,
+    val active: Boolean? = null,
     val assistantMode: String? = null,
     val assistantWebSearch: Boolean? = null,
     val assistantDailyTurns: Int? = null,
     val assistantDailyLiveMinutes: Int? = null,
     val assistantTurnsPerMinute: Int? = null,
     val assistantRoles: String? = null,
-    val assistantWhenExhausted: String? = null
+    val assistantWhenExhausted: String? = null,
+    val ordersEnabled: Boolean? = null,
+    val ordersLabel: String? = null,
+    val ordersRoles: String? = null,
+    val catalogEnabled: Boolean? = null,
+    val catalogLabel: String? = null,
+    val catalogRoles: String? = null
 ) {
     fun resolvedAssistantMode(): String {
         val raw = assistantMode?.trim()?.uppercase()
@@ -39,5 +54,37 @@ data class UserLicenseRecord(
     fun resolvedAssistantWhenExhausted(): String {
         val raw = assistantWhenExhausted?.trim()?.uppercase()
         return if (raw == "BLOCK") "BLOCK" else "LOCAL"
+    }
+
+    fun resolvedOrdersEnabled(): Boolean = ordersEnabled ?: false
+    fun resolvedOrdersLabel(): String =
+        ordersLabel?.trim()?.take(40)?.takeIf { it.isNotBlank() } ?: "Pedidos"
+    fun resolvedOrdersRoles(): String =
+        ordersRoles?.trim()?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+
+    fun resolvedCatalogEnabled(): Boolean = catalogEnabled ?: false
+    fun resolvedCatalogLabel(): String =
+        catalogLabel?.trim()?.takeIf { it.isNotBlank() }?.take(40) ?: "SmartList286"
+    fun resolvedCatalogRoles(): String =
+        catalogRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+
+    fun isCurrentlyValid(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (active == false) return false
+        if (status.equals("DISABLED", ignoreCase = true) ||
+            status.equals("LIMITED", ignoreCase = true) ||
+            status.equals("EXPIRED", ignoreCase = true)
+        ) return false
+        if (!status.equals("ACTIVE", ignoreCase = true)) return false
+        return expiryTimestamp == 0L || nowMs < expiryTimestamp
+    }
+
+    fun effectiveStatus(nowMs: Long = System.currentTimeMillis()): String {
+        if (active == false || status.equals("DISABLED", ignoreCase = true)) {
+            return if (status.equals("LIMITED", ignoreCase = true)) "LIMITED" else "DISABLED"
+        }
+        if (status.equals("LIMITED", ignoreCase = true)) return "LIMITED"
+        if (status.equals("EXPIRED", ignoreCase = true)) return "EXPIRED"
+        if (expiryTimestamp > 0L && nowMs >= expiryTimestamp) return "EXPIRED"
+        return if (status.equals("ACTIVE", ignoreCase = true)) "ACTIVE" else status.uppercase()
     }
 }

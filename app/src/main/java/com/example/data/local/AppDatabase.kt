@@ -24,9 +24,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Quote::class,
         QuoteItem::class,
         CasheaSettlement::class,
-        PosTerminalRecord::class
+        PosTerminalRecord::class,
+        Order::class,
+        OrderItem::class,
+        PendingWrite::class,
+        CloudIdMapping::class
     ],
-    version = 31,
+    version = 33,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +46,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun quoteDao(): QuoteDao
     abstract fun casheaSettlementDao(): CasheaSettlementDao
     abstract fun posTerminalRecordDao(): PosTerminalRecordDao
+    abstract fun orderDao(): OrderDao
+    abstract fun pendingWriteDao(): PendingWriteDao
+    abstract fun cloudIdMappingDao(): CloudIdMappingDao
 
     companion object {
         @Volatile
@@ -216,6 +223,105 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `orders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `cloudId` TEXT NOT NULL,
+                        `orderNumber` INTEGER NOT NULL,
+                        `saleCloudId` TEXT NOT NULL,
+                        `saleLocalId` INTEGER NOT NULL,
+                        `customerName` TEXT NOT NULL,
+                        `customerDocument` TEXT NOT NULL,
+                        `tableLabel` TEXT NOT NULL,
+                        `origin` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `paymentStatus` TEXT NOT NULL,
+                        `linesCount` INTEGER NOT NULL,
+                        `totalUsd` REAL NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `createdByUsername` TEXT NOT NULL,
+                        `createdByRole` TEXT NOT NULL,
+                        `statusChangedAtMs` INTEGER NOT NULL,
+                        `statusChangedBy` TEXT NOT NULL,
+                        `deliveredAtMs` INTEGER NOT NULL,
+                        `cancelledAtMs` INTEGER NOT NULL,
+                        `cancelledBy` TEXT NOT NULL,
+                        `cancelReason` TEXT NOT NULL,
+                        `chargedAtMs` INTEGER NOT NULL,
+                        `chargedBy` TEXT NOT NULL,
+                        `stockShortageAtCharge` INTEGER NOT NULL,
+                        `readyNotifiedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `order_items` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `cloudId` TEXT NOT NULL,
+                        `orderLocalId` INTEGER NOT NULL,
+                        `orderCloudId` TEXT NOT NULL,
+                        `productCloudId` TEXT NOT NULL,
+                        `productName` TEXT NOT NULL,
+                        `quantity` REAL NOT NULL,
+                        `priceUsd` REAL NOT NULL,
+                        `taxExempt` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `position` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_writes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `tableName` TEXT NOT NULL,
+                        `operation` TEXT NOT NULL,
+                        `recordId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `attempts` INTEGER NOT NULL,
+                        `lastError` TEXT NOT NULL,
+                        `nextAttemptAtMs` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_pending_writes_nextAttemptAtMs_createdAt` ON `pending_writes` (`nextAttemptAtMs`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_pending_writes_tableName_recordId` ON `pending_writes` (`tableName`, `recordId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cloud_id_mappings` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `localId` INTEGER NOT NULL,
+                        `cloudId` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_cloud_id_mappings_entityType_localId` ON `cloud_id_mappings` (`entityType`, `localId`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_cloud_id_mappings_entityType_cloudId` ON `cloud_id_mappings` (`entityType`, `cloudId`)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -231,7 +337,9 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_27_28,
                     MIGRATION_28_29,
                     MIGRATION_29_30,
-                    MIGRATION_30_31
+                    MIGRATION_30_31,
+                    MIGRATION_31_32,
+                    MIGRATION_32_33
                 )
                 .fallbackToDestructiveMigration()
                 .build()

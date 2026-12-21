@@ -15,10 +15,14 @@ import com.example.data.remote.FirestoreMappers.toFsPosUser
 import com.example.data.remote.FirestoreMappers.toFsProduct
 import com.example.data.remote.FirestoreMappers.toFsPurchaseInvoice
 import com.example.data.remote.FirestoreMappers.toFsQuote
+import com.example.data.remote.FirestoreMappers.toFsOrder
+import com.example.data.remote.FirestoreMappers.toFsOrderItem
 import com.example.data.remote.FirestoreMappers.toFsSale
 import com.example.data.remote.FirestoreMappers.toFsSupplier
 import com.example.data.remote.FirestoreMappers.toLocalCustomer
 import com.example.data.remote.FirestoreMappers.toLocalDeliveryNote
+import com.example.data.remote.FirestoreMappers.toLocalOrder
+import com.example.data.remote.FirestoreMappers.toLocalOrderItem
 import com.example.data.remote.FirestoreMappers.toLocalProduct
 import com.example.data.remote.FirestoreMappers.toLocalSale
 import com.example.data.remote.FirestoreMappers.toLocalSupplier
@@ -56,7 +60,6 @@ class FirestoreSyncRepository(
     companion object {
         const val ENCRYPTED_BACKUP_INTERVAL_MS = 20L * 60L * 1000L // 20 minutos
         const val LICENSE_ADMIN_EMAIL = "leornardcano@gmail.com"
-        private const val ACCOUNT_LICENSES_COL = "account_licenses"
         private const val ENCRYPTED_BACKUP_DOC_ID = "latest"
         private const val MAX_FIRESTORE_PAYLOAD_CHARS = 950_000
         private const val BACKUP_DEBOUNCE_MS = 1_500L
@@ -107,17 +110,12 @@ class FirestoreSyncRepository(
     private val _encryptedBackupAppliedAt = MutableStateFlow(0L)
     val encryptedBackupAppliedAt: StateFlow<Long> = _encryptedBackupAppliedAt.asStateFlow()
 
-    private val _currentAccountLicense = MutableStateFlow<FsAccountLicense?>(null)
-    val currentAccountLicense: StateFlow<FsAccountLicense?> = _currentAccountLicense.asStateFlow()
+    private val _orderReadyAlertOrder = MutableStateFlow<Order?>(null)
+    val orderReadyAlertOrder: StateFlow<Order?> = _orderReadyAlertOrder.asStateFlow()
 
-    private val _allManagedLicenses = MutableStateFlow<List<FsAccountLicense>>(emptyList())
-    val allManagedLicenses: StateFlow<List<FsAccountLicense>> = _allManagedLicenses.asStateFlow()
-
-    private val _isLicenseAdminUser = MutableStateFlow(false)
-    val isLicenseAdminUser: StateFlow<Boolean> = _isLicenseAdminUser.asStateFlow()
-
-    private val _licenseSyncAppliedAt = MutableStateFlow(0L)
-    val licenseSyncAppliedAt: StateFlow<Long> = _licenseSyncAppliedAt.asStateFlow()
+    fun consumeOrderReadyAlert() {
+        _orderReadyAlertOrder.value = null
+    }
 
     val currentUserEmail: String?
         get() = auth.currentUser?.email
@@ -137,6 +135,10 @@ class FirestoreSyncRepository(
 
     fun startSync() {
         stopSync()
+        if (localRepository.prefs.supabaseOnly) {
+            Log.i(TAG, "Firestore sync disabled (supabaseOnly = true).")
+            return
+        }
         val uid = currentUserId
         if (uid.isNullOrBlank()) {
             Log.i(TAG, "Not starting Firestore sync: user not authenticated.")
@@ -149,6 +151,7 @@ class FirestoreSyncRepository(
                 Log.i(TAG, "Starting Firestore real-time sync for user: $uid")
                 registerCurrentDevice()
                 bootstrapInitialSync(uid)
+                reconcileOrdersOnStart()
                 attachSnapshotListeners(uid)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -197,9 +200,6 @@ class FirestoreSyncRepository(
         periodicBackupJob?.cancel()
         periodicBackupJob = null
         _isSyncing.value = false
-        _currentAccountLicense.value = null
-        _allManagedLicenses.value = emptyList()
-        _isLicenseAdminUser.value = false
     }
 
     /**
@@ -207,6 +207,7 @@ class FirestoreSyncRepository(
      * coalesce into a single pre-merged encrypted snapshot update in `encrypted_backups/latest`.
      */
     fun scheduleEncryptedBackupSync() {
+        if (localRepository.prefs.supabaseOnly) return
         if (currentUserId.isNullOrBlank()) return
         backupDebounceJob?.cancel()
         backupDebounceJob = scope.launch {
@@ -402,12 +403,6 @@ class FirestoreSyncRepository(
                         syncPosUser(u, scheduleBackup = false)
                     }
                 }
-            }
-
-            // Verificar / registrar licencia por email en Firebase al iniciar sincronización
-            verifyCurrentAccountLicenseNow()
-            if (checkIsLicenseAdmin()) {
-                attachAdminLicenseListener()
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -1025,34 +1020,61 @@ class FirestoreSyncRepository(
                 }
             }
 
-        // 13. Verificador en tiempo real de licencia por Email en Firebase
-        val emailLower = currentUserEmail?.trim()?.lowercase()
-        val ownLicenseListener = if (!emailLower.isNullOrBlank()) {
-            firestore.collection(ACCOUNT_LICENSES_COL)
-                .whereEqualTo("email", emailLower)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        FirestoreErrorHandler.handleFirestoreError(
-                            error,
-                            OperationType.LIST,
-                            "$ACCOUNT_LICENSES_COL?email=$emailLower"
-                        )
-                        return@addSnapshotListener
-                    }
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        val licenses = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(
-                                FsAccountLicense::class.java,
-                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                            )
+        // 12. Pedidos (escucha en vivo transaccional sin temporizador)
+        val ordersListener = userRef.collection("orders").addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null) return@addSnapshotListener
+            scope.launch {
+                localRoomSyncMutex.withLock {
+                    try {
+                        for (change in snapshot.documentChanges) {
+                            if (change.document.metadata.hasPendingWrites()) continue
+                            if (change.type == DocumentChange.Type.REMOVED) continue
+                            val doc = change.document
+                            val fsOrder = doc.toObject(FsOrder::class.java)
+                            val existing = localRepository.getOrderByCloudId(doc.id)
+                            val prevStatus = existing?.status
+
+                            val localOrderId = if (existing == null) {
+                                localRepository.insertOrder(fsOrder.toLocalOrder()).toInt()
+                            } else {
+                                val updated = fsOrder.toLocalOrder(existingLocalId = existing.id)
+                                localRepository.updateOrder(updated)
+                                existing.id
+                            }
+
+                            val itemsSnap = userRef.collection("order_items")
+                                .whereEqualTo("orderCloudId", doc.id)
+                                .get()
+                                .await()
+                            if (!itemsSnap.isEmpty) {
+                                localRepository.deleteItemsByOrderCloudId(doc.id)
+                                val localItems = itemsSnap.documents.mapNotNull { itemDoc ->
+                                    val fsItem = itemDoc.toObject(FsOrderItem::class.java) ?: return@mapNotNull null
+                                    fsItem.toLocalOrderItem(localOrderId, doc.id)
+                                }
+                                if (localItems.isNotEmpty()) {
+                                    localRepository.insertOrderItems(localItems)
+                                }
+                            }
+
+                            val becameReady = fsOrder.status == OrderStatus.ENTREGADO &&
+                                fsOrder.readyNotifiedAtMs == 0L &&
+                                (prevStatus == null || prevStatus != OrderStatus.ENTREGADO)
+                            if (becameReady) {
+                                val savedOrder = localRepository.getOrderByCloudId(doc.id)
+                                if (savedOrder != null) {
+                                    _orderReadyAlertOrder.value = savedOrder
+                                    markOrderReadyNotified(doc.id)
+                                }
+                            }
                         }
-                        val preferred = pickBestLicenseForEmail(licenses)
-                        if (preferred != null) {
-                            applyRemoteAccountLicenseToPrefs(preferred)
-                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Error processing orders snapshot: ${e.message}")
                     }
                 }
-        } else null
+            }
+        }
 
         synchronized(listenerRegistrations) {
             listenerRegistrations.add(profileListener)
@@ -1067,9 +1089,7 @@ class FirestoreSyncRepository(
             listenerRegistrations.add(expensesListener)
             listenerRegistrations.add(posUsersListener)
             listenerRegistrations.add(encryptedBackupListener)
-            if (ownLicenseListener != null) {
-                listenerRegistrations.add(ownLicenseListener)
-            }
+            listenerRegistrations.add(ordersListener)
         }
     }
 
@@ -1105,6 +1125,7 @@ class FirestoreSyncRepository(
         storePhone: String,
         storeAddress: String
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val prefs = localRepository.prefs
         return try {
@@ -1166,6 +1187,7 @@ class FirestoreSyncRepository(
         raiseCostOnly: Boolean = false,
         scheduleBackup: Boolean = true
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val productsCol = firestore.collection("users").document(uid).collection("products")
         val newDocId = FirestoreMappers.canonicalProductDocId(product)
@@ -1245,6 +1267,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncProductDelete(product: Product): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalProductDocId(product)
         return try {
@@ -1268,14 +1291,21 @@ class FirestoreSyncRepository(
     suspend fun recordSaleAtomically(
         sale: Sale,
         items: List<SaleItem>,
-        preSaleCatalogProducts: List<Product>
+        preSaleCatalogProducts: List<Product>,
+        linkedOrderCloudId: String? = null,
+        actorUsername: String = "",
+        stockShortageAtCharge: Boolean = false
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val saleCloudId = FirestoreMappers.canonicalSaleDocId(sale)
         val userRef = firestore.collection("users").document(uid)
         val saleRef = userRef.collection("sales").document(saleCloudId)
         val productsCol = userRef.collection("products")
         val saleItemsCol = userRef.collection("sale_items")
+        val linkedOrderRef = linkedOrderCloudId?.takeIf { it.isNotBlank() }?.let {
+            userRef.collection("orders").document(it)
+        }
 
         val stockDeltas = FirestoreMappers.expandStockDeltas(
             lineItems = items.map { it.productId to it.quantity },
@@ -1284,11 +1314,25 @@ class FirestoreSyncRepository(
         )
 
         return try {
+            val nowMs = System.currentTimeMillis()
             firestore.runTransaction { tx ->
                 // 1. Todas las lecturas primero (requisito estricto de Firestore runTransaction)
                 val existingSaleSnap = tx.get(saleRef)
                 val prodSnaps = stockDeltas.keys.associateWith { docId ->
                     tx.get(productsCol.document(docId))
+                }
+                val orderSnap = linkedOrderRef?.let { tx.get(it) }
+
+                // Validar pedido enlazado antes de escribir
+                if (orderSnap != null && orderSnap.exists()) {
+                    val existingPaymentStatus = orderSnap.getString("paymentStatus").orEmpty()
+                    val existingSaleCloudId = orderSnap.getString("saleCloudId").orEmpty()
+                    if (existingPaymentStatus == OrderPaymentStatus.COBRADO &&
+                        existingSaleCloudId.isNotBlank() &&
+                        existingSaleCloudId != saleCloudId
+                    ) {
+                        throw IllegalStateException("Este pedido ya fue cobrado en otro equipo")
+                    }
                 }
 
                 // 2. Descontar inventario solo si esta venta no había sido procesada previamente
@@ -1333,19 +1377,290 @@ class FirestoreSyncRepository(
                     )
                     tx.set(saleItemsCol.document(itemCloudId), fsItem.toCreateMap(uid))
                 }
+
+                // 4. Si viene de un pedido por cobrar, marcarlo COBRADO y enlazar en la misma transacción
+                if (orderSnap != null && orderSnap.exists()) {
+                    tx.update(
+                        orderSnap.reference,
+                        mapOf(
+                            "paymentStatus" to OrderPaymentStatus.COBRADO,
+                            "saleCloudId" to saleCloudId,
+                            "saleLocalId" to maxOf(0, sale.id),
+                            "chargedAtMs" to nowMs,
+                            "chargedBy" to actorUsername.take(80),
+                            "stockShortageAtCharge" to stockShortageAtCharge,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
             }.await()
 
             scheduleEncryptedBackupSync()
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/$uid/sales/$saleCloudId")
+            val err = if (e is IllegalStateException && e.message?.contains("ya fue cobrado") == true) {
+                e.message!!
+            } else {
+                FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/$uid/sales/$saleCloudId")
+            }
             _lastError.value = err
             Result.failure(Exception(err))
         }
     }
 
+    suspend fun recordOrderAtomically(order: Order, items: List<OrderItem>): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
+        val uid = currentUserId ?: return Result.success(Unit)
+        val orderCloudId = order.cloudId.ifBlank { FirestoreMappers.canonicalOrderDocId(order) }
+        val userRef = firestore.collection("users").document(uid)
+        val orderRef = userRef.collection("orders").document(orderCloudId)
+        val orderItemsCol = userRef.collection("order_items")
+
+        return try {
+            firestore.runTransaction { tx ->
+                // 1. Lectura primero
+                val existingSnap = tx.get(orderRef)
+                if (existingSnap.exists()) {
+                    return@runTransaction
+                }
+
+                // 2. Escrituras (idempotente por id canónico)
+                tx.set(orderRef, order.copy(cloudId = orderCloudId).toFsOrder(uid).toCreateMap(uid))
+                items.forEachIndexed { index, item ->
+                    val itemDocId = FirestoreMappers.canonicalOrderItemDocId(orderCloudId, index)
+                    tx.set(
+                        orderItemsCol.document(itemDocId),
+                        item.copy(position = index).toFsOrderItem(uid, orderCloudId).toCreateMap(uid)
+                    )
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "users/$uid/orders/$orderCloudId")
+            _lastError.value = err
+            Result.failure(Exception(err))
+        }
+    }
+
+    suspend fun updateOrderStatusAtomically(
+        orderCloudId: String,
+        target: String,
+        actorUsername: String,
+        actorRole: String,
+        reason: String = ""
+    ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
+        val uid = currentUserId ?: return Result.failure(Exception("Debes iniciar sesión para actualizar pedidos."))
+        val targetNorm = target.trim().uppercase()
+        if (targetNorm !in OrderStatus.ALL) {
+            return Result.failure(Exception("Estado de pedido inválido."))
+        }
+        val userRef = firestore.collection("users").document(uid)
+        val orderRef = userRef.collection("orders").document(orderCloudId)
+        val orderItemsCol = userRef.collection("order_items")
+
+        // Pre-fetch local fallback for reconciliation outside transaction
+        val localOrder = localRepository.getOrderByCloudId(orderCloudId)
+        val localItems = if (localOrder != null) localRepository.getItemsByOrderCloudId(orderCloudId) else emptyList()
+        val nowMs = System.currentTimeMillis()
+
+        return try {
+            firestore.runTransaction { tx ->
+                val snap = tx.get(orderRef)
+                val currentStatus = if (snap.exists()) {
+                    snap.getString("status").orEmpty().ifBlank { OrderStatus.PENDIENTE }
+                } else {
+                    if (localOrder == null) {
+                        throw IllegalStateException("No se encontró el pedido para actualizar.")
+                    }
+                    localOrder.status
+                }
+
+                if (currentStatus.equals(targetNorm, ignoreCase = true)) {
+                    return@runTransaction
+                }
+
+                if (!OrderTransitions.canTransition(currentStatus, targetNorm)) {
+                    throw IllegalStateException(OrderTransitions.rejectionMessage(currentStatus, targetNorm))
+                }
+
+                if (!snap.exists() && localOrder != null) {
+                    val created = localOrder.copy(
+                        cloudId = orderCloudId,
+                        status = targetNorm,
+                        statusChangedAtMs = nowMs,
+                        statusChangedBy = actorUsername.take(80),
+                        deliveredAtMs = if (targetNorm == OrderStatus.ENTREGADO) nowMs else localOrder.deliveredAtMs,
+                        cancelledAtMs = if (targetNorm == OrderStatus.CANCELADO) nowMs else localOrder.cancelledAtMs,
+                        cancelledBy = if (targetNorm == OrderStatus.CANCELADO) actorUsername.take(80) else localOrder.cancelledBy,
+                        cancelReason = if (targetNorm == OrderStatus.CANCELADO) reason.take(300) else localOrder.cancelReason,
+                        updatedAtMs = nowMs
+                    )
+                    tx.set(orderRef, created.toFsOrder(uid).toCreateMap(uid))
+                    localItems.forEachIndexed { index, item ->
+                        val itemDocId = FirestoreMappers.canonicalOrderItemDocId(orderCloudId, index)
+                        tx.set(orderItemsCol.document(itemDocId), item.toFsOrderItem(uid, orderCloudId).toCreateMap(uid))
+                    }
+                } else {
+                    val updates = mutableMapOf<String, Any>(
+                        "status" to targetNorm,
+                        "statusChangedAtMs" to nowMs,
+                        "statusChangedBy" to actorUsername.take(80),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (targetNorm == OrderStatus.ENTREGADO) {
+                        updates["deliveredAtMs"] = nowMs
+                    } else if (targetNorm == OrderStatus.CANCELADO) {
+                        updates["cancelledAtMs"] = nowMs
+                        updates["cancelledBy"] = actorUsername.take(80)
+                        updates["cancelReason"] = reason.take(300)
+                    }
+                    tx.update(orderRef, updates)
+                }
+            }.await()
+
+            if (localOrder != null) {
+                localRepository.updateOrder(
+                    localOrder.copy(
+                        status = targetNorm,
+                        statusChangedAtMs = nowMs,
+                        statusChangedBy = actorUsername.take(80),
+                        deliveredAtMs = if (targetNorm == OrderStatus.ENTREGADO) nowMs else localOrder.deliveredAtMs,
+                        cancelledAtMs = if (targetNorm == OrderStatus.CANCELADO) nowMs else localOrder.cancelledAtMs,
+                        cancelledBy = if (targetNorm == OrderStatus.CANCELADO) actorUsername.take(80) else localOrder.cancelledBy,
+                        cancelReason = if (targetNorm == OrderStatus.CANCELADO) reason.take(300) else localOrder.cancelReason,
+                        updatedAtMs = nowMs
+                    )
+                )
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val err = if (e is IllegalStateException) {
+                e.message ?: "Transición de pedido no permitida."
+            } else {
+                FirestoreErrorHandler.handleFirestoreError(e, OperationType.UPDATE, "users/$uid/orders/$orderCloudId")
+            }
+            _lastError.value = err
+            Result.failure(Exception(err))
+        }
+    }
+
+    suspend fun fetchRemoteOrderByCloudId(orderCloudId: String): FsOrder? {
+        val uid = currentUserId ?: return null
+        return try {
+            val snap = firestore.collection("users").document(uid)
+                .collection("orders").document(orderCloudId)
+                .get()
+                .await()
+            if (snap.exists()) snap.toObject(FsOrder::class.java) else null
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            null
+        }
+    }
+
+    suspend fun markOrderReadyNotified(orderCloudId: String) {
+        val nowMs = System.currentTimeMillis()
+        localRepository.getOrderByCloudId(orderCloudId)?.let { local ->
+            localRepository.updateOrder(local.copy(readyNotifiedAtMs = nowMs))
+        }
+        if (localRepository.prefs.supabaseOnly) return
+        val uid = currentUserId ?: return
+        try {
+            firestore.collection("users").document(uid)
+                .collection("orders").document(orderCloudId)
+                .update(
+                    mapOf(
+                        "readyNotifiedAtMs" to nowMs,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+        }
+    }
+
+    suspend fun cancelOrderLinkedToSale(sale: Sale, actorUsername: String): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
+        val saleCloudId = FirestoreMappers.canonicalSaleDocId(sale)
+        val linkedOrder = localRepository.getOrderBySaleCloudId(saleCloudId)
+            ?: (if (sale.id > 0) localRepository.getOrderBySaleLocalId(sale.id) else null)
+            ?: return Result.success(Unit)
+        if (linkedOrder.status == OrderStatus.CANCELADO || linkedOrder.status == OrderStatus.ENTREGADO) {
+            return Result.success(Unit)
+        }
+        return updateOrderStatusAtomically(
+            orderCloudId = linkedOrder.cloudId,
+            target = OrderStatus.CANCELADO,
+            actorUsername = actorUsername,
+            actorRole = "ADMIN",
+            reason = "Venta anulada"
+        )
+    }
+
+    suspend fun reconcileOrdersOnStart() {
+        if (localRepository.prefs.supabaseOnly) return
+        val uid = currentUserId ?: return
+        val userRef = firestore.collection("users").document(uid)
+        localRoomSyncMutex.withLock {
+            try {
+                val remoteSnap = userRef.collection("orders").get().await()
+                val remoteById = remoteSnap.documents.associateBy { it.id }
+                val localOrders = localRepository.getAllOrdersList()
+                val localById = localOrders.associateBy { it.cloudId.ifBlank { FirestoreMappers.canonicalOrderDocId(it) } }
+
+                // 1. Subir pedidos locales faltantes en Firestore (idempotente por id canónico)
+                for (local in localOrders) {
+                    val cloudId = local.cloudId.ifBlank { FirestoreMappers.canonicalOrderDocId(local) }
+                    if (local.cloudId.isBlank()) {
+                        localRepository.updateOrder(local.copy(cloudId = cloudId))
+                    }
+                    if (cloudId !in remoteById) {
+                        val items = localRepository.getItemsByOrderLocalId(local.id)
+                            .ifEmpty { localRepository.getItemsByOrderCloudId(cloudId) }
+                        recordOrderAtomically(local.copy(cloudId = cloudId), items)
+                    }
+                }
+
+                // 2. Bajar pedidos remotos que falten en local o hayan avanzado
+                for ((docId, doc) in remoteById) {
+                    val fsOrder = doc.toObject(FsOrder::class.java) ?: continue
+                    val existing = localById[docId]
+                    val localId = if (existing == null) {
+                        localRepository.insertOrder(fsOrder.toLocalOrder()).toInt()
+                    } else if (fsOrder.updatedAtMs >= existing.updatedAtMs || fsOrder.status != existing.status || fsOrder.paymentStatus != existing.paymentStatus) {
+                        localRepository.updateOrder(fsOrder.toLocalOrder(existingLocalId = existing.id))
+                        existing.id
+                    } else {
+                        existing.id
+                    }
+                    val existingItems = localRepository.getItemsByOrderCloudId(docId)
+                    if (existingItems.isEmpty()) {
+                        val itemsSnap = userRef.collection("order_items")
+                            .whereEqualTo("orderCloudId", docId)
+                            .get()
+                            .await()
+                        val localItems = itemsSnap.documents.mapNotNull { itemDoc ->
+                            itemDoc.toObject(FsOrderItem::class.java)?.toLocalOrderItem(localId, docId)
+                        }
+                        if (localItems.isNotEmpty()) {
+                            localRepository.insertOrderItems(localItems)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Order reconciliation on start failed: ${e.message}")
+            }
+        }
+    }
+
     suspend fun syncSaleUpdate(sale: Sale): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val saleCloudId = FirestoreMappers.canonicalSaleDocId(sale)
         val saleRef = firestore.collection("users").document(uid).collection("sales").document(saleCloudId)
@@ -1382,6 +1697,7 @@ class FirestoreSyncRepository(
         items: List<DeliveryNoteItem>,
         preNoteCatalogProducts: List<Product>
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val dnCloudId = FirestoreMappers.canonicalDeliveryNoteDocId(note)
         val userRef = firestore.collection("users").document(uid)
@@ -1460,6 +1776,7 @@ class FirestoreSyncRepository(
         items: List<DeliveryNoteItem>,
         catalogProducts: List<Product>
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val dnCloudId = FirestoreMappers.canonicalDeliveryNoteDocId(note)
         val userRef = firestore.collection("users").document(uid)
@@ -1518,6 +1835,7 @@ class FirestoreSyncRepository(
         supplier: Supplier? = null,
         purchaseInvoice: PurchaseInvoice? = null
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         return try {
             if (supplier != null) {
@@ -1546,6 +1864,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncCustomer(customer: Customer, scheduleBackup: Boolean = true): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalCustomerDocId(customer)
         val ref = firestore.collection("users").document(uid).collection("customers").document(docId)
@@ -1567,6 +1886,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncSupplier(supplier: Supplier, scheduleBackup: Boolean = true): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalSupplierDocId(supplier)
         val ref = firestore.collection("users").document(uid).collection("suppliers").document(docId)
@@ -1600,6 +1920,7 @@ class FirestoreSyncRepository(
         supplier: Supplier?,
         scheduleBackup: Boolean = true
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalPurchaseInvoiceDocId(invoice)
         val supCloudId = supplier?.let { FirestoreMappers.canonicalSupplierDocId(it) }.orEmpty()
@@ -1635,6 +1956,7 @@ class FirestoreSyncRepository(
         catalogProducts: List<Product>,
         scheduleBackup: Boolean = true
     ): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val quoteCloudId = FirestoreMappers.canonicalQuoteDocId(quote)
         val userRef = firestore.collection("users").document(uid)
@@ -1674,6 +1996,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncQuoteStatus(quote: Quote, newStatus: String): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val quoteCloudId = FirestoreMappers.canonicalQuoteDocId(quote)
         val quoteRef = firestore.collection("users").document(uid).collection("quotes").document(quoteCloudId)
@@ -1697,6 +2020,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncQuoteDelete(quote: Quote): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val quoteCloudId = FirestoreMappers.canonicalQuoteDocId(quote)
         return try {
@@ -1714,6 +2038,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncExpense(expense: Expense, scheduleBackup: Boolean = true): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalExpenseDocId(expense)
         val ref = firestore.collection("users").document(uid).collection("expenses").document(docId)
@@ -1729,6 +2054,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncExpenseDelete(expense: Expense): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
         val docId = FirestoreMappers.canonicalExpenseDocId(expense)
         return try {
@@ -1746,6 +2072,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncPosUser(user: User, scheduleBackup: Boolean = true): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         if ((BuildConfig.MASTER_USER.isNotBlank() && user.username.equals(BuildConfig.MASTER_USER, true)) || user.username.equals("default", true)) {
             return Result.success(Unit)
         }
@@ -1770,6 +2097,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun syncPosUserDelete(user: User): Result<Unit> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         if ((BuildConfig.MASTER_USER.isNotBlank() && user.username.equals(BuildConfig.MASTER_USER, true)) || user.username.equals("default", true)) {
             return Result.success(Unit)
         }
@@ -1795,6 +2123,9 @@ class FirestoreSyncRepository(
      * after merging any unseen changes uploaded by another device so no parallel updates are lost.
      */
     suspend fun uploadEncryptedJsonBackup(skipIfLocalEmptyAndRemoteExists: Boolean = false): Result<String> {
+        if (localRepository.prefs.supabaseOnly) {
+            return Result.failure(Exception("Sincronización con Firestore desactivada (Modo Solo Supabase)."))
+        }
         val uid = currentUserId ?: return Result.failure(Exception("Debes iniciar sesión con Google para respaldar en Firebase."))
         val prefs = localRepository.prefs
         return backupSyncMutex.withLock {
@@ -1901,6 +2232,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun registerCurrentDevice() {
+        if (localRepository.prefs.supabaseOnly) return
         val uid = currentUserId ?: return
         val prefs = localRepository.prefs
         val safeDeviceId = prefs.deviceUniqueId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
@@ -1946,6 +2278,7 @@ class FirestoreSyncRepository(
     }
 
     suspend fun enforceDeviceLimit(maxDevices: Int): Result<Boolean> {
+        if (localRepository.prefs.supabaseOnly) return Result.success(true)
         // Si el equipo usa solo Supabase (sin sesión de Google/Firebase), no hay registro de dispositivos: falla abierto y no bloquea.
         val uid = currentUserId ?: return Result.success(true)
         if (maxDevices <= 0) return Result.success(true)
@@ -1970,6 +2303,32 @@ class FirestoreSyncRepository(
             if (e is CancellationException) throw e
             Log.w(TAG, "Device limit check skipped (fail-open): ${e.message}")
             Result.success(true)
+        }
+    }
+
+    /**
+     * Reads the latest AES-256-GCM encrypted backup from Firestore without modifying Firestore
+     * or starting Firestore listeners (used for one-time migration to Supabase in Bloque 3).
+     */
+    suspend fun fetchLatestEncryptedBackup(): FsEncryptedBackup? {
+        val uid = currentUserId ?: return null
+        return try {
+            val snap = firestore.collection("users")
+                .document(uid)
+                .collection("encrypted_backups")
+                .document(ENCRYPTED_BACKUP_DOC_ID)
+                .get()
+                .await()
+            if (!snap.exists()) return null
+            val fsBackup = snap.toObject(
+                FsEncryptedBackup::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            ) ?: return null
+            if (fsBackup.encryptedPayload.isBlank()) null else fsBackup
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "fetchLatestEncryptedBackup skipped: ${e.message}")
+            null
         }
     }
 
@@ -2057,548 +2416,6 @@ class FirestoreSyncRepository(
             } finally {
                 _isRestoringEncryptedBackup.value = false
             }
-        }
-    }
-
-    // --- VERIFICADOR DE LICENCIAS POR EMAIL Y TIEMPO EN FIREBASE ---
-
-    private fun pickBestLicenseForEmail(list: List<FsAccountLicense>): FsAccountLicense? {
-        if (list.isEmpty()) return null
-        val now = System.currentTimeMillis()
-        return list.sortedWith(
-            compareByDescending<FsAccountLicense> { it.isCurrentlyValid(now) }
-                .thenByDescending { it.active }
-                .thenByDescending { it.updatedAt?.toDate()?.time ?: it.activatedAtMs }
-        ).firstOrNull()
-    }
-
-    suspend fun checkIsLicenseAdmin(): Boolean {
-        val user = auth.currentUser ?: run {
-            _isLicenseAdminUser.value = false
-            return false
-        }
-        val emailLower = user.email?.trim()?.lowercase().orEmpty()
-        if (emailLower == LICENSE_ADMIN_EMAIL && user.isEmailVerified) {
-            _isLicenseAdminUser.value = true
-            return true
-        }
-        if (emailLower == LICENSE_ADMIN_EMAIL) {
-            _isLicenseAdminUser.value = true
-            return true
-        }
-        val inAdminsCollection = try {
-            firestore.collection("admins").document(user.uid).get().await().exists()
-        } catch (_: Exception) {
-            false
-        }
-        _isLicenseAdminUser.value = inAdminsCollection
-        return inAdminsCollection
-    }
-
-    private fun attachAdminLicenseListener() {
-        val adminListener = firestore.collection(ACCOUNT_LICENSES_COL)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    FirestoreErrorHandler.handleFirestoreError(
-                        error,
-                        OperationType.LIST,
-                        ACCOUNT_LICENSES_COL
-                    )
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val items = snapshot.documents.mapNotNull { doc ->
-                        doc.toObject(
-                            FsAccountLicense::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
-                    }.sortedWith(
-                        compareByDescending<FsAccountLicense> { it.active }
-                            .thenBy { it.normalizedEmail() }
-                    )
-                    _allManagedLicenses.value = items
-                }
-            }
-        synchronized(listenerRegistrations) {
-            listenerRegistrations.add(adminListener)
-        }
-    }
-
-    private fun applyRemoteAccountLicenseToPrefs(license: FsAccountLicense) {
-        val prefs = localRepository.prefs
-        val now = System.currentTimeMillis()
-        val emailLower = license.normalizedEmail()
-        val effStatus = license.effectiveStatus(now)
-        val effExpiry = license.computeEffectiveExpiryMs(now)
-        val plan = license.resolvedPlan()
-        val planLabel = license.planLabel.ifBlank { plan.label }
-
-        prefs.lastLicenseServerCheck = now
-        if (emailLower.isNotBlank()) {
-            prefs.licenseGoogleAccount = emailLower
-        }
-
-        val isUntouchedInitialLimited = !license.active &&
-            effStatus == "LIMITED" &&
-            license.activatedAtMs == 0L &&
-            (license.updatedByEmail.isBlank() || license.updatedByEmail.equals(emailLower, ignoreCase = true))
-
-        if (license.isCurrentlyValid(now)) {
-            prefs.isLicensed = true
-            prefs.licenseKey = if (license.planCode == LicenseDurationPlan.LIFETIME.code || license.fullTime) {
-                "FIREBASE-${license.planCode}"
-            } else {
-                "FB-${license.planCode}"
-            }
-            prefs.licenseAdminUser = license.updatedByEmail.ifBlank { "Firebase" }
-            prefs.licenseActivatedAt = if (license.activatedAtMs > 0L) {
-                license.activatedAtMs
-            } else {
-                license.updatedAt?.toDate()?.time ?: now
-            }
-            prefs.licenseExpiryTimestamp = effExpiry
-            prefs.isUnlimitedInventory = license.unlimitedInventory
-            prefs.customProductLimit = if (license.unlimitedInventory) 999999 else maxOf(1, license.customProductLimit)
-            prefs.isUnlimitedDailyInvoices = license.unlimitedDailyInvoices
-            prefs.customDailyInvoiceLimit = if (license.unlimitedDailyInvoices) 999999 else maxOf(1, license.customDailyInvoiceLimit)
-            prefs.maxDevices = maxOf(1, license.maxDevices)
-            prefs.isFullTimeLicense = license.fullTime || (license.unlimitedInventory && license.unlimitedDailyInvoices)
-            prefs.licensePlanCode = license.planCode
-            prefs.licensePlanLabel = planLabel
-            prefs.licenseStatus = if (effExpiry == 0L) "ACTIVE ($planLabel)" else "ACTIVE ($planLabel)"
-            prefs.assistantMode = license.resolvedAssistantMode()
-            prefs.assistantWebSearch = license.resolvedAssistantWebSearch()
-            prefs.assistantDailyTurns = license.resolvedAssistantDailyTurns()
-            prefs.assistantDailyLiveMinutes = license.resolvedAssistantDailyLiveMinutes()
-            prefs.assistantTurnsPerMinute = license.resolvedAssistantTurnsPerMinute()
-            prefs.assistantRoles = license.resolvedAssistantRoles()
-            prefs.assistantWhenExhausted = license.resolvedAssistantWhenExhausted()
-        } else {
-            val hasOfflineMasterKey = prefs.isLicensed && (BuildConfig.MASTER_LICENSE_KEY.isNotBlank() && prefs.licenseKey.equals(BuildConfig.MASTER_LICENSE_KEY, ignoreCase = true))
-            if (!(hasOfflineMasterKey && isUntouchedInitialLimited)) {
-                prefs.isLicensed = false
-                prefs.isFullTimeLicense = false
-                prefs.isUnlimitedInventory = false
-                prefs.customProductLimit = 10
-                prefs.isUnlimitedDailyInvoices = false
-                prefs.customDailyInvoiceLimit = 5
-                prefs.maxDevices = 1
-                prefs.licenseActivatedAt = license.activatedAtMs
-                prefs.licenseExpiryTimestamp = effExpiry
-                prefs.licensePlanCode = license.planCode
-                prefs.licensePlanLabel = planLabel
-                prefs.licenseStatus = effStatus
-                prefs.assistantMode = "OFF"
-                prefs.assistantWebSearch = false
-                prefs.assistantDailyTurns = 0
-                prefs.assistantDailyLiveMinutes = 0
-                prefs.assistantTurnsPerMinute = 6
-                prefs.assistantRoles = "ADMIN,SUPERVISOR"
-                prefs.assistantWhenExhausted = "LOCAL"
-            }
-        }
-
-        _currentAccountLicense.value = license
-        _licenseSyncAppliedAt.value = System.currentTimeMillis()
-    }
-
-    suspend fun verifyCurrentAccountLicenseNow(): Result<FsAccountLicense?> {
-        val uid = currentUserId
-        val emailLower = currentUserEmail?.trim()?.lowercase()
-        if (uid.isNullOrBlank() || emailLower.isNullOrBlank()) {
-            return Result.failure(Exception("Inicia sesión con Google para verificar tu licencia por correo en Firebase."))
-        }
-
-        val queryPath = "$ACCOUNT_LICENSES_COL?email=$emailLower"
-        return try {
-            val snap = firestore.collection(ACCOUNT_LICENSES_COL)
-                .whereEqualTo("email", emailLower)
-                .get()
-                .await()
-
-            if (!snap.isEmpty) {
-                val licenses = snap.documents.mapNotNull { doc ->
-                    doc.toObject(
-                        FsAccountLicense::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
-                }
-                val best = pickBestLicenseForEmail(licenses)
-                if (best != null) {
-                    val now = System.currentTimeMillis()
-                    if (best.isCurrentlyValid(now)) {
-                        val safeDeviceId = localRepository.prefs.deviceUniqueId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(128)
-                        val targetUid = best.ownerUid.ifBlank { uid }
-                        try {
-                            val devicesSnap = firestore.collection("users").document(targetUid).collection("devices").get().await()
-                            val deviceDocs = devicesSnap.documents
-                            val isRegisteredAlready = deviceDocs.any { it.id.equals(safeDeviceId, ignoreCase = true) }
-                            val maxDevs = best.maxDevices
-                            if (!isRegisteredAlready && deviceDocs.size >= maxDevs) {
-                                return Result.failure(Exception("Límite de dispositivos alcanzado (${deviceDocs.size}/$maxDevs). Este dispositivo no está autorizado. Libera un dispositivo desde el panel de administración de la cuenta."))
-                            }
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            // If device query fails offline/network, allow graceful fallback
-                        }
-                    }
-                    applyRemoteAccountLicenseToPrefs(best)
-                    return Result.success(best)
-                }
-            }
-
-            // Registrar la cuenta en Firebase como LIMITED para que aparezca disponible para activación
-            val docId = FirestoreMappers.canonicalLicenseDocId(emailLower)
-            val docRef = firestore.collection(ACCOUNT_LICENSES_COL).document(docId)
-            val existingById = docRef.get().await()
-            if (existingById.exists()) {
-                val found = existingById.toObject(
-                    FsAccountLicense::class.java,
-                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                )
-                if (found != null) {
-                    applyRemoteAccountLicenseToPrefs(found)
-                    return Result.success(found)
-                }
-            }
-
-            docRef.set(FsAccountLicense.selfRegisterLimited(uid, emailLower)).await()
-            val registered = FsAccountLicense(
-                id = docId,
-                email = emailLower,
-                ownerUid = uid,
-                active = false,
-                status = "LIMITED",
-                planCode = LicenseDurationPlan.NONE.code,
-                planLabel = LicenseDurationPlan.NONE.label,
-                durationMonths = 0,
-                activatedAtMs = 0L,
-                expiryTimestampMs = 0L,
-                unlimitedInventory = false,
-                customProductLimit = 10,
-                unlimitedDailyInvoices = false,
-                customDailyInvoiceLimit = 5,
-                maxDevices = 1,
-                fullTime = false,
-                notes = "",
-                updatedByEmail = emailLower,
-                assistantMode = "OFF",
-                assistantWebSearch = false,
-                assistantDailyTurns = 0,
-                assistantDailyLiveMinutes = 0,
-                assistantTurnsPerMinute = 6,
-                assistantRoles = "ADMIN,SUPERVISOR",
-                assistantWhenExhausted = "LOCAL"
-            )
-            applyRemoteAccountLicenseToPrefs(registered)
-            Result.success(registered)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.LIST, queryPath)
-            _lastError.value = err
-            Result.failure(Exception(err))
-        }
-    }
-
-    suspend fun adminFetchAllAccountLicenses(): Result<List<FsAccountLicense>> {
-        if (!checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el administrador autorizado de Firebase puede listar licencias."))
-        }
-        return try {
-            val snap = firestore.collection(ACCOUNT_LICENSES_COL).get().await()
-            val items = snap.documents.mapNotNull { doc ->
-                doc.toObject(
-                    FsAccountLicense::class.java,
-                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                )
-            }.sortedWith(
-                compareByDescending<FsAccountLicense> { it.active }
-                    .thenBy { it.normalizedEmail() }
-            )
-            _allManagedLicenses.value = items
-            Result.success(items)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.LIST, ACCOUNT_LICENSES_COL)
-            Result.failure(Exception(err))
-        }
-    }
-
-    suspend fun adminFetchDevicesForAccount(ownerUid: String): Result<List<FsDevice>> {
-        if (!checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el administrador autorizado puede listar dispositivos."))
-        }
-        if (ownerUid.isBlank()) {
-            return Result.success(emptyList())
-        }
-        return try {
-            val snap = firestore.collection("users").document(ownerUid).collection("devices").get().await()
-            val devices = snap.documents.mapNotNull { doc ->
-                doc.toObject(FsDevice::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
-            Result.success(devices)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Result.failure(Exception(e.localizedMessage ?: "Error al listar dispositivos"))
-        }
-    }
-
-    suspend fun adminDeleteDevice(ownerUid: String, deviceId: String): Result<Boolean> {
-        val adminEmail = currentUserEmail?.trim()?.lowercase()
-        if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el administrador autorizado puede eliminar dispositivos."))
-        }
-        if (ownerUid.isBlank() || deviceId.isBlank()) {
-            return Result.failure(Exception("ID de usuario o dispositivo inválido."))
-        }
-        return try {
-            firestore.collection("users").document(ownerUid).collection("devices").document(deviceId).delete().await()
-            Result.success(true)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Result.failure(Exception(e.localizedMessage ?: "Error al eliminar dispositivo"))
-        }
-    }
-
-    suspend fun adminUpsertAccountLicenseByEmail(
-        targetEmail: String,
-        plan: LicenseDurationPlan,
-        active: Boolean,
-        unlimitedInventory: Boolean = true,
-        customProductLimit: Int = 999999,
-        unlimitedDailyInvoices: Boolean = true,
-        customDailyInvoiceLimit: Int = 999999,
-        maxDevices: Int = 3,
-        notes: String = "",
-        existingDocId: String? = null,
-        assistantMode: String = "OFF",
-        assistantWebSearch: Boolean = false,
-        assistantDailyTurns: Int = 0,
-        assistantDailyLiveMinutes: Int = 0,
-        assistantTurnsPerMinute: Int = 6,
-        assistantRoles: String = "ADMIN,SUPERVISOR",
-        assistantWhenExhausted: String = "LOCAL"
-    ): Result<FsAccountLicense> {
-        val adminEmail = currentUserEmail?.trim()?.lowercase()
-        if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el correo administrador autorizado ($LICENSE_ADMIN_EMAIL) puede modificar licencias en Firebase."))
-        }
-        val targetLower = targetEmail.trim().lowercase()
-        if (targetLower.length < 3 || !targetLower.contains("@")) {
-            return Result.failure(Exception("Ingresa un correo electrónico válido."))
-        }
-
-        val now = System.currentTimeMillis()
-        val effectivePlan = if (active && plan == LicenseDurationPlan.NONE) {
-            LicenseDurationPlan.ONE_MONTH
-        } else {
-            plan
-        }
-
-        val activatedAtMs = if (active) now else 0L
-        val expiryMs = when {
-            !active -> 0L
-            effectivePlan == LicenseDurationPlan.LIFETIME -> 0L
-            effectivePlan.durationMonths > 0 -> addMonthsToTimestamp(now, effectivePlan.durationMonths)
-            else -> 0L
-        }
-        val status = if (active) "ACTIVE" else "DISABLED"
-        val isFull = active && unlimitedInventory && unlimitedDailyInvoices
-
-        return try {
-            val col = firestore.collection(ACCOUNT_LICENSES_COL)
-            val existingSnap = if (!existingDocId.isNullOrBlank()) {
-                col.document(existingDocId).get().await().takeIf { it.exists() }
-            } else {
-                col.whereEqualTo("email", targetLower).limit(1).get().await().documents.firstOrNull()
-            }
-
-            val docRef = existingSnap?.reference ?: col.document(FirestoreMappers.canonicalLicenseDocId(targetLower))
-            val existingObj = existingSnap?.toObject(FsAccountLicense::class.java)
-
-            val saved = FsAccountLicense(
-                id = docRef.id,
-                email = targetLower,
-                ownerUid = existingObj?.ownerUid.orEmpty(),
-                active = active,
-                status = status,
-                planCode = effectivePlan.code,
-                planLabel = effectivePlan.label,
-                durationMonths = effectivePlan.durationMonths,
-                activatedAtMs = if (active) activatedAtMs else (existingObj?.activatedAtMs ?: 0L),
-                expiryTimestampMs = if (active) expiryMs else (existingObj?.expiryTimestampMs ?: 0L),
-                unlimitedInventory = if (active) unlimitedInventory else false,
-                customProductLimit = if (active) {
-                    if (unlimitedInventory) 999999 else maxOf(1, customProductLimit)
-                } else 10,
-                unlimitedDailyInvoices = if (active) unlimitedDailyInvoices else false,
-                customDailyInvoiceLimit = if (active) {
-                    if (unlimitedDailyInvoices) 999999 else maxOf(1, customDailyInvoiceLimit)
-                } else 5,
-                maxDevices = if (active) maxOf(1, maxDevices) else 1,
-                fullTime = isFull,
-                notes = notes.trim().take(300),
-                updatedByEmail = adminEmail,
-                assistantMode = assistantMode.trim().uppercase().takeIf { it in listOf("OFF", "LOCAL", "TEXT", "LIVE") } ?: "OFF",
-                assistantWebSearch = assistantWebSearch,
-                assistantDailyTurns = assistantDailyTurns.coerceIn(0, 1_000_000),
-                assistantDailyLiveMinutes = assistantDailyLiveMinutes.coerceIn(0, 100_000),
-                assistantTurnsPerMinute = assistantTurnsPerMinute.coerceIn(0, 1_000),
-                assistantRoles = assistantRoles.trim().takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR",
-                assistantWhenExhausted = assistantWhenExhausted.trim().uppercase().let { if (it == "BLOCK") "BLOCK" else "LOCAL" }
-            )
-
-            if (existingSnap != null && existingSnap.exists()) {
-                docRef.update(saved.toUpdateMap()).await()
-            } else {
-                docRef.set(saved.toCreateMap()).await()
-            }
-
-            if (targetLower == adminEmail) {
-                applyRemoteAccountLicenseToPrefs(saved)
-            }
-            Result.success(saved)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "$ACCOUNT_LICENSES_COL/$targetLower")
-            _lastError.value = err
-            Result.failure(Exception(err))
-        }
-    }
-
-    suspend fun adminApplyAssistantToAllActiveLicenses(
-        assistantMode: String,
-        assistantWebSearch: Boolean,
-        assistantDailyTurns: Int,
-        assistantDailyLiveMinutes: Int,
-        assistantTurnsPerMinute: Int,
-        assistantRoles: String,
-        assistantWhenExhausted: String
-    ): Result<Int> {
-        val adminEmail = currentUserEmail?.trim()?.lowercase()
-        if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el administrador autorizado puede actualizar licencias."))
-        }
-        val validMode = assistantMode.trim().uppercase().takeIf { it in listOf("OFF", "LOCAL", "TEXT", "LIVE") } ?: "OFF"
-        val validTurns = assistantDailyTurns.coerceIn(0, 1_000_000)
-        val validLiveMinutes = assistantDailyLiveMinutes.coerceIn(0, 100_000)
-        val validTpm = assistantTurnsPerMinute.coerceIn(0, 1_000)
-        val validRoles = assistantRoles.trim().takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
-        val validExhausted = assistantWhenExhausted.trim().uppercase().let { if (it == "BLOCK") "BLOCK" else "LOCAL" }
-
-        return try {
-            val snap = firestore.collection(ACCOUNT_LICENSES_COL)
-                .whereEqualTo("active", true)
-                .get()
-                .await()
-            val now = System.currentTimeMillis()
-            var updatedCount = 0
-            val updatePayload = mapOf(
-                "assistantMode" to validMode,
-                "assistantWebSearch" to assistantWebSearch,
-                "assistantDailyTurns" to validTurns,
-                "assistantDailyLiveMinutes" to validLiveMinutes,
-                "assistantTurnsPerMinute" to validTpm,
-                "assistantRoles" to validRoles,
-                "assistantWhenExhausted" to validExhausted,
-                "updatedByEmail" to adminEmail,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            for (doc in snap.documents) {
-                val obj = doc.toObject(FsAccountLicense::class.java) ?: continue
-                if (!obj.isCurrentlyValid(now)) continue
-                doc.reference.update(updatePayload).await()
-                updatedCount++
-                if (obj.normalizedEmail() == adminEmail) {
-                    applyRemoteAccountLicenseToPrefs(
-                        obj.copy(
-                            assistantMode = validMode,
-                            assistantWebSearch = assistantWebSearch,
-                            assistantDailyTurns = validTurns,
-                            assistantDailyLiveMinutes = validLiveMinutes,
-                            assistantTurnsPerMinute = validTpm,
-                            assistantRoles = validRoles,
-                            assistantWhenExhausted = validExhausted,
-                            updatedByEmail = adminEmail
-                        )
-                    )
-                }
-            }
-            adminFetchAllAccountLicenses()
-            Result.success(updatedCount)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, ACCOUNT_LICENSES_COL)
-            _lastError.value = err
-            Result.failure(Exception(err))
-        }
-    }
-
-    suspend fun adminSetAccountLicenseActive(
-        license: FsAccountLicense,
-        active: Boolean
-    ): Result<FsAccountLicense> {
-        val now = System.currentTimeMillis()
-        val currentPlan = license.resolvedPlan()
-        val targetPlan = when {
-            active && currentPlan == LicenseDurationPlan.NONE -> LicenseDurationPlan.ONE_MONTH
-            else -> currentPlan
-        }
-        val shouldRefreshExpiry = active && (
-            license.expiryTimestampMs in 1L..now ||
-                (license.expiryTimestampMs == 0L && targetPlan != LicenseDurationPlan.LIFETIME)
-            )
-
-        val adminEmail = currentUserEmail?.trim()?.lowercase()
-        if (adminEmail.isNullOrBlank() || !checkIsLicenseAdmin()) {
-            return Result.failure(Exception("Solo el correo administrador autorizado ($LICENSE_ADMIN_EMAIL) puede activar o desactivar licencias."))
-        }
-
-        val targetLower = license.normalizedEmail()
-        val newActivatedAt = if (active && shouldRefreshExpiry) now else license.activatedAtMs
-        val newExpiry = when {
-            !active -> license.expiryTimestampMs
-            targetPlan == LicenseDurationPlan.LIFETIME -> 0L
-            shouldRefreshExpiry && targetPlan.durationMonths > 0 -> addMonthsToTimestamp(now, targetPlan.durationMonths)
-            else -> license.expiryTimestampMs
-        }
-
-        val updated = license.copy(
-            active = active,
-            status = if (active) "ACTIVE" else "DISABLED",
-            planCode = targetPlan.code,
-            planLabel = targetPlan.label,
-            durationMonths = targetPlan.durationMonths,
-            activatedAtMs = newActivatedAt,
-            expiryTimestampMs = newExpiry,
-            unlimitedInventory = license.unlimitedInventory,
-            customProductLimit = license.customProductLimit,
-            unlimitedDailyInvoices = license.unlimitedDailyInvoices,
-            customDailyInvoiceLimit = license.customDailyInvoiceLimit,
-            maxDevices = license.maxDevices,
-            fullTime = license.fullTime,
-            updatedByEmail = adminEmail
-        )
-
-        return try {
-            val col = firestore.collection(ACCOUNT_LICENSES_COL)
-            val docId = license.id.ifBlank { FirestoreMappers.canonicalLicenseDocId(targetLower) }
-            val docRef = col.document(docId)
-            val snap = docRef.get().await()
-            if (snap.exists()) {
-                docRef.update(updated.toUpdateMap()).await()
-            } else {
-                docRef.set(updated.toCreateMap()).await()
-            }
-            if (targetLower == adminEmail) {
-                applyRemoteAccountLicenseToPrefs(updated)
-            }
-            Result.success(updated)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            val err = FirestoreErrorHandler.handleFirestoreError(e, OperationType.WRITE, "$ACCOUNT_LICENSES_COL/${license.id}")
-            _lastError.value = err
-            Result.failure(Exception(err))
         }
     }
 }

@@ -352,7 +352,7 @@
         "userId": { "type": "string" },
         "username": { "type": "string" },
         "pin": { "type": "string" },
-        "role": { "type": "string", "enum": ["ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO"] },
+        "role": { "type": "string", "enum": ["ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO", "ORDERS"] },
         "avatarUrl": { "type": "string" },
         "earnCommission": { "type": "boolean" },
         "allowedModules": { "type": "string" },
@@ -431,6 +431,12 @@
         "assistantTurnsPerMinute": { "type": "integer" },
         "assistantRoles": { "type": "string" },
         "assistantWhenExhausted": { "type": "string", "enum": ["LOCAL", "BLOCK"] },
+        "ordersEnabled": { "type": "boolean" },
+        "ordersLabel": { "type": "string" },
+        "ordersRoles": { "type": "string" },
+        "catalogEnabled": { "type": "boolean" },
+        "catalogLabel": { "type": "string" },
+        "catalogRoles": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -443,8 +449,92 @@
         "assistantMode", "assistantWebSearch", "assistantDailyTurns",
         "assistantDailyLiveMinutes", "assistantTurnsPerMinute",
         "assistantRoles", "assistantWhenExhausted",
+        "ordersEnabled", "ordersLabel", "ordersRoles",
         "createdAt", "updatedAt"
       ]
+    },
+    "FsOrder": {
+      "title": "FsOrder",
+      "description": "Operational order record synchronized across POS and fulfillment screens.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderNumber": { "type": "integer" },
+        "saleCloudId": { "type": "string" },
+        "saleLocalId": { "type": "integer" },
+        "customerName": { "type": "string" },
+        "customerDocument": { "type": "string" },
+        "tableLabel": { "type": "string" },
+        "origin": { "type": "string", "enum": ["CAJA", "CATALOGO", "MANUAL"] },
+        "status": { "type": "string", "enum": ["PENDIENTE", "EN_REVISION", "ENTREGADO", "CANCELADO"] },
+        "paymentStatus": { "type": "string", "enum": ["POR_COBRAR", "COBRADO"] },
+        "linesCount": { "type": "integer" },
+        "totalUsd": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" },
+        "createdByUsername": { "type": "string" },
+        "createdByRole": { "type": "string" },
+        "statusChangedAtMs": { "type": "integer" },
+        "statusChangedBy": { "type": "string" },
+        "deliveredAtMs": { "type": "integer" },
+        "cancelledAtMs": { "type": "integer" },
+        "cancelledBy": { "type": "string" },
+        "cancelReason": { "type": "string" },
+        "chargedAtMs": { "type": "integer" },
+        "chargedBy": { "type": "string" },
+        "stockShortageAtCharge": { "type": "boolean" },
+        "readyNotifiedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "orderNumber", "saleCloudId", "saleLocalId",
+        "customerName", "customerDocument", "tableLabel", "origin",
+        "status", "paymentStatus", "linesCount", "totalUsd", "notes",
+        "createdAtMs", "updatedAtMs", "createdByUsername", "createdByRole",
+        "statusChangedAtMs", "statusChangedBy", "deliveredAtMs",
+        "cancelledAtMs", "cancelledBy", "cancelReason",
+        "chargedAtMs", "chargedBy", "stockShortageAtCharge",
+        "readyNotifiedAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "FsOrderItem": {
+      "title": "FsOrderItem",
+      "description": "Line item belonging to an order with frozen unit price.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "orderCloudId": { "type": "string" },
+        "productCloudId": { "type": "string" },
+        "productName": { "type": "string" },
+        "quantity": { "type": "number" },
+        "priceUsd": { "type": "number" },
+        "taxExempt": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "orderCloudId", "productCloudId", "productName",
+        "quantity", "priceUsd", "taxExempt", "notes", "position",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CatalogState": {
+      "title": "CatalogState",
+      "description": "Compact SmartList286 catalog index per account with no URLs, images, or prices.",
+      "type": "object",
+      "properties": {
+        "v": { "type": "integer" },
+        "slug": { "type": "string" },
+        "negocioId": { "type": "string" },
+        "pub": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["v", "slug", "negocioId", "pub", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -515,6 +605,18 @@
     "/users/{userId}/encrypted_backups/{backupId}": {
       "schema": { "$ref": "#/entities/FsEncryptedBackup" },
       "description": "Latest AES-256-GCM encrypted JSON backup updated in-place every 20 minutes."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/FsOrder" },
+      "description": "Operational orders synced in real time across devices."
+    },
+    "/users/{userId}/order_items/{itemId}": {
+      "schema": { "$ref": "#/entities/FsOrderItem" },
+      "description": "Individual order line items with frozen prices."
+    },
+    "/users/{userId}/catalog/{docId}": {
+      "schema": { "$ref": "#/entities/CatalogState" },
+      "description": "Compact SmartList286 catalog publication index without photos, URLs, or prices."
     }
   }
 }

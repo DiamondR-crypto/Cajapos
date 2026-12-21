@@ -22,6 +22,9 @@ interface ProductDao {
     suspend fun insertProduct(product: Product)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertProductAndGetId(product: Product): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProducts(products: List<Product>)
 
     @Query("SELECT * FROM products WHERE code = :code LIMIT 1")

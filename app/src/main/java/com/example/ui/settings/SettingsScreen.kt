@@ -108,13 +108,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val isRequirePinToRemoveProduct by viewModel.isRequirePinToRemoveProduct.collectAsStateWithLifecycle()
     var editRequirePinToRemoveProduct by remember(isRequirePinToRemoveProduct) { mutableStateOf(isRequirePinToRemoveProduct) }
 
-    val cloudUsername by viewModel.cloudUsername.collectAsStateWithLifecycle()
-    val cloudPassword by viewModel.cloudPassword.collectAsStateWithLifecycle()
-    val isCloudConnected by viewModel.isCloudConnected.collectAsStateWithLifecycle()
-
-    var inputCloudUsername by remember(cloudUsername) { mutableStateOf(cloudUsername) }
-    var inputCloudPassword by remember(cloudPassword) { mutableStateOf(cloudPassword) }
-    var isConnectingCloud by remember { mutableStateOf(false) }
+    val supabaseOnly by viewModel.supabaseOnly.collectAsStateWithLifecycle()
+    val isSupabaseSessionActive by viewModel.isSupabaseSessionActive.collectAsStateWithLifecycle()
+    val supabaseEmail by viewModel.supabaseEmail.collectAsStateWithLifecycle()
+    val pendingWritesCount by viewModel.pendingWritesCount.collectAsStateWithLifecycle()
+    val lastSupabaseBackupTimestamp by viewModel.lastSupabaseBackupTimestamp.collectAsStateWithLifecycle()
+    val lastLicenseServerCheck by viewModel.lastLicenseServerCheck.collectAsStateWithLifecycle()
+    var isUploadingSupabaseBackup by remember { mutableStateOf(false) }
 
     var editCashRegisterCommissionEnabled by remember(isCashRegisterCommissionEnabled) { mutableStateOf(isCashRegisterCommissionEnabled) }
     var editCommissionEnabledRegisters by remember(commissionEnabledRegisters) { mutableStateOf(commissionEnabledRegisters) }
@@ -413,7 +413,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Column {
                                 Text(
                                     text = if (isLicensed) "Licencia Registrada Activa ($licensePlanLabel)"
-                                    else if (licenseStatus.equals("DISABLED", true)) "Licencia Desactivada en Firebase"
+                                    else if (licenseStatus.equals("DISABLED", true)) "Licencia Desactivada en la nube"
                                     else if (licenseStatus.equals("EXPIRED", true)) "Licencia Vencida ($licensePlanLabel)"
                                     else "Versión Sin Licencia (Límites Activos)",
                                     fontWeight = FontWeight.Bold,
@@ -450,6 +450,31 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         }
                     }
                 )
+
+                val thirtyDaysMs = 30L * 24L * 60L * 60L * 1000L
+                val isLicenseCheckStale = lastLicenseServerCheck > 0L &&
+                    (System.currentTimeMillis() - lastLicenseServerCheck) > thirtyDaysMs
+                if (isLicenseCheckStale) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFFEF3C7),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.WifiOff, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(18.dp))
+                            Text(
+                                "Llevas más de 30 días sin validar tu licencia en línea. Conéctate a internet y presiona Gestionar → Verificar Licencia.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF92400E)
+                            )
+                        }
+                    }
+                }
 
                 OutlinedButton(
                     onClick = { showTermsDialog = true },
@@ -1772,9 +1797,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
-        // --- GOOGLE FIREBASE ENCRYPTED JSON CLOUD BACKUP (20 MIN AUTO-UPDATE & RESTORE) ---
+        // --- GOOGLE SIGN-IN & CLOUD BACKUP / RESTORE ---
         Text(
-            "Respaldo en la Nube de Google (Firebase)",
+            if (supabaseOnly) "Cuenta Google y Respaldo en la Nube" else "Respaldo en la Nube de Google (Firebase)",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -1814,21 +1839,24 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             ) {
                                 Icon(
                                     if (isFirebaseGoogleActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                    contentDescription = "Estado de Google Firebase",
+                                    contentDescription = "Estado de cuenta Google",
                                     tint = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(26.dp)
                                 )
                                 Column {
                                     Text(
-                                        text = if (isFirebaseGoogleActive) "Google Firebase Activo (Cada 20 min)"
-                                        else "Cuenta de Google no vinculada",
+                                        text = when {
+                                            !isFirebaseGoogleActive -> "Cuenta de Google no vinculada"
+                                            supabaseOnly -> "Google + Supabase Activo (Tiempo Real)"
+                                            else -> "Google Firebase Activo (Cada 20 min)"
+                                        },
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = if (isFirebaseGoogleActive) "Cuenta: $googleAuthUserEmail"
-                                        else "Inicia sesión con Google para activar el respaldo encriptado automático en la nube.",
+                                        else "Inicia sesión con Google para activar la sincronización y respaldos en la nube.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1865,7 +1893,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 Text(
-                    "Cada 20 minutos se actualiza y sobrescribe el mismo archivo encriptado (AES-256 GCM) en Firebase bajo tu cuenta de Google para mantener todos tus dispositivos sincronizados.",
+                    if (supabaseOnly) {
+                        "La sincronización incremental con Supabase está activa en Modo Solo Supabase. Puedes restaurar tu último respaldo cifrado de Google cuando cambies de dispositivo."
+                    } else {
+                        "Cada 20 minutos se actualiza y sobrescribe el mismo archivo encriptado (AES-256 GCM) en Firebase bajo tu cuenta de Google para mantener todos tus dispositivos sincronizados."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1877,8 +1909,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val fbSdf = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault())
-                        val fbTimeText = if (lastFirebaseBackupTimestamp > 0L) {
-                            fbSdf.format(Date(lastFirebaseBackupTimestamp))
+                        val activeBackupTs = if (supabaseOnly) lastSupabaseBackupTimestamp else lastFirebaseBackupTimestamp
+                        val fbTimeText = if (activeBackupTs > 0L) {
+                            fbSdf.format(Date(activeBackupTs))
                         } else {
                             "Aún sin respaldo en la nube"
                         }
@@ -1956,13 +1989,19 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         onClick = {
                             if (!isFirebaseGoogleActive) {
                                 Toast.makeText(context, "Primero conecta tu cuenta de Google.", Toast.LENGTH_SHORT).show()
+                            } else if (supabaseOnly) {
+                                isUploadingSupabaseBackup = true
+                                viewModel.backupEncryptedToSupabaseNow { _, msg ->
+                                    isUploadingSupabaseBackup = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
                             } else {
                                 viewModel.backupEncryptedJsonToFirebaseNow { _, msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                 }
                             }
                         },
-                        enabled = !isUploadingFirebaseBackup && !isRestoringFirebaseBackup && isFirebaseGoogleActive,
+                        enabled = !isUploadingFirebaseBackup && !isUploadingSupabaseBackup && !isRestoringFirebaseBackup && isFirebaseGoogleActive,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -1970,14 +2009,18 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.5f))
                     ) {
-                        if (isUploadingFirebaseBackup) {
+                        if (isUploadingFirebaseBackup || isUploadingSupabaseBackup) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Actualizando respaldo en Firebase...")
+                            Text(if (supabaseOnly) "Subiendo respaldo a Supabase..." else "Actualizando respaldo en Firebase...")
                         } else {
                             Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Actualizar Respaldo Encriptado Ahora", color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (supabaseOnly) "Respaldar Cifrado en Supabase" else "Actualizar Respaldo Encriptado Ahora",
+                                color = Color(0xFF0284C7),
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -2201,9 +2244,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
-        // --- BACKUP & RED SUPABASE SECTION ---
+        // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---
         Text(
-            "Conexión a la Red Supabase y Respaldos",
+            "Sincronización Supabase y Respaldos",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -2212,15 +2255,20 @@ fun SettingsScreen(viewModel: PosViewModel) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
-            border = BorderStroke(1.dp, if (isCloudConnected) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+            border = BorderStroke(
+                1.dp,
+                if (isSupabaseSessionActive) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+            ),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Connection Status Header
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isCloudConnected) Color(0xFF059669).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, if (isCloudConnected) Color(0xFF059669).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                    color = if (isSupabaseSessionActive) Color(0xFF059669).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSupabaseSessionActive) Color(0xFF059669).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ResponsiveActionRow(
@@ -2233,20 +2281,21 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    if (isCloudConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                    if (isSupabaseSessionActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                                     contentDescription = null,
-                                    tint = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (isSupabaseSessionActive) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Column {
                                     Text(
-                                        text = if (isCloudConnected) "Conectado a la Red Supabase" else "Modo Offline (Solo Local)",
+                                        text = if (isSupabaseSessionActive) "Sesión Supabase Activa" else "Modo Offline (Cola Automática)",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
+                                        color = if (isSupabaseSessionActive) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
                                     )
+                                    val activeMail = supabaseEmail ?: googleAuthUserEmail ?: googleAccount
                                     Text(
-                                        text = if (isCloudConnected) "Usuario: $cloudUsername" else "Sin conexión a la red de nube",
+                                        text = if (activeMail.isNotBlank()) "Cuenta: $activeMail" else "Inicia sesión con Google para sincronizar entre cajas",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2254,108 +2303,61 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             }
                         },
                         action = {
-                            if (isCloudConnected) {
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.disconnectCloudNetwork()
-                                        Toast.makeText(context, "Desconectado de la red (Modo Offline)", Toast.LENGTH_SHORT).show()
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            if (pendingWritesCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFFEF3C7),
+                                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
                                 ) {
-                                    Text("Desconectar", fontSize = 12.sp)
+                                    Text(
+                                        text = "$pendingWritesCount en cola",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
                                 }
                             }
                         }
                     )
                 }
 
-                // Supabase Credentials Form
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Configuración de Credenciales de Red Supabase",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Ingrese su usuario y clave de red para conectarse a la nube de Supabase y sincronizar ventas, inventario y configuración en tiempo real entre múltiples cajas.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    OutlinedTextField(
-                        value = inputCloudUsername,
-                        onValueChange = { inputCloudUsername = it },
-                        label = { Text("Usuario de Red Supabase") },
-                        placeholder = { Text("Ej. usuario_empresa") },
-                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    OutlinedTextField(
-                        value = inputCloudPassword,
-                        onValueChange = { inputCloudPassword = it },
-                        label = { Text("Clave / Token de Red") },
-                        placeholder = { Text("Clave de red") },
-                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    ResponsivePair(
-                        breakpoint = 400.dp,
-                        horizontalSpacing = 10.dp,
-                        verticalSpacing = 10.dp,
-                        first = { mod ->
-                            Button(
-                                onClick = {
-                                    if (inputCloudUsername.isBlank() || inputCloudPassword.isBlank()) {
-                                        Toast.makeText(context, "Por favor complete usuario y clave de red", Toast.LENGTH_SHORT).show()
-                                        return@Button
-                                    }
-                                    isConnectingCloud = true
-                                    viewModel.saveAndConnectCloudNetwork(inputCloudUsername, inputCloudPassword) { success, msg ->
-                                        isConnectingCloud = false
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    }
-                                },
-                                enabled = !isConnectingCloud,
-                                modifier = mod.defaultMinSize(minHeight = 48.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                if (isConnectingCloud) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Validando...")
-                                } else {
-                                    Icon(Icons.Filled.CloudSync, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Guardar / Conectar")
-                                }
-                            }
-                        },
-                        second = { mod ->
-                            OutlinedButton(
-                                onClick = { showChangePasswordDialog = true },
-                                modifier = mod.defaultMinSize(minHeight = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                            ) {
-                                Icon(Icons.Filled.LockReset, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Cambiar Clave", fontWeight = FontWeight.SemiBold)
-                            }
+                // Bloque 7 toggle: Modo Solo Supabase (Desactivar Firestore)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                "Modo Solo Supabase (Desactivar Firestore)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                if (supabaseOnly) "Activo: Firestore está apagado; solo se lee tu respaldo previo si solicitas restaurarlo."
+                                else "Desactivado: Firestore mantiene sincronización secundaria activa.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    )
+                        Switch(
+                            checked = supabaseOnly,
+                            onCheckedChange = { enabled ->
+                                viewModel.setSupabaseOnly(enabled)
+                            },
+                            modifier = Modifier.testTag("supabase_only_switch")
+                        )
+                    }
                 }
 
-                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                // Streaming / Device Info
+                // Streaming / Device / Outbox Info
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -2382,49 +2384,68 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             verticalSpacing = 2.dp,
                             stackedActionAlignment = Alignment.Start,
                             content = {
-                                Text("Estado de Sincronización:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Cambios Pendientes (Outbox):", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
                             action = {
                                 Text(
-                                    if (isCloudConnected) "Sincronización en Vivo Multi-Caja (Supabase)" else "Local / Sin Sincronización",
+                                    if (pendingWritesCount == 0) "Al día (0 pendientes)" else "$pendingWritesCount operación(es) por enviar",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (pendingWritesCount == 0) Color(0xFF059669) else Color(0xFFD97706)
                                 )
                             }
                         )
 
                         val backupSdf = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault())
-                        val backupTimeStr = if (lastPartialBackupTimestamp > 0) backupSdf.format(Date(lastPartialBackupTimestamp)) else "Registrado en inicio"
+                        val supaTimeStr = if (lastSupabaseBackupTimestamp > 0L) backupSdf.format(Date(lastSupabaseBackupTimestamp)) else "Sin respaldo manual aún"
                         ResponsiveActionRow(
                             breakpoint = 360.dp,
                             verticalSpacing = 2.dp,
                             stackedActionAlignment = Alignment.Start,
                             content = {
-                                Text("Última Sincronización:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Respaldo Cifrado Supabase:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
                             action = {
-                                Text(backupTimeStr, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(supaTimeStr, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         )
                     }
                 }
 
-                if (isCloudConnected) {
-                    Button(
-                        onClick = {
-                            viewModel.performPartialBackup()
-                            Toast.makeText(context, "Sincronización enviada a Supabase exitosamente", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                    ) {
-                        Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Forzar Sincronización Inmediata", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        Button(
+                            onClick = {
+                                viewModel.syncSupabaseNow { ok, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+                        ) {
+                            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sincronizar Ahora", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    second = { mod ->
+                        OutlinedButton(
+                            onClick = { showChangePasswordDialog = true },
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        ) {
+                            Icon(Icons.Filled.LockReset, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Cambiar Clave", fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                }
+                )
+
 
                 ResponsivePair(
                     breakpoint = 380.dp,
@@ -2917,7 +2938,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Se descargará el último respaldo encriptado desde Firebase para la cuenta ${googleAuthUserEmail.orEmpty()}, se verificará su integridad AES-256 GCM y se sincronizará este dispositivo.",
+                        "Se descargará el último respaldo encriptado desde la nube de Google para la cuenta ${googleAuthUserEmail.orEmpty()}, se verificará su integridad AES-256 GCM y se sincronizará este dispositivo.",
                         style = MaterialTheme.typography.bodyMedium
                     )
 
@@ -3008,7 +3029,7 @@ fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
 
                 TermSection(
                     title = "1. Acceso a la Cuenta de Google y Almacenamiento de Datos",
-                    body = "La aplicación accede de manera segura a su cuenta de Google (a través de Credential Manager) para la autenticación de usuarios y el almacenamiento o respaldo sincronizado de los datos comerciales en la nube (Google Cloud / Firebase Firestore), garantizando la integridad y respaldo de su información."
+                    body = "La aplicación accede de manera segura a su cuenta de Google (a través de Credential Manager) para la autenticación de usuarios y el almacenamiento o respaldo sincronizado de los datos comerciales en la nube (Supabase / Google Cloud), garantizando la integridad y respaldo de su información."
                 )
 
                 TermSection(

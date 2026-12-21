@@ -707,6 +707,9 @@ function makeAccountLicense(email, ts = pastDate(), overrides = {}) {
     assistantTurnsPerMinute: 6,
     assistantRoles: "ADMIN,SUPERVISOR",
     assistantWhenExhausted: "LOCAL",
+    ordersEnabled: false,
+    ordersLabel: "Pedidos",
+    ordersRoles: "ADMIN,SUPERVISOR,CASHIER",
     createdAt: ts,
     updatedAt: ts,
     ...overrides,
@@ -982,3 +985,351 @@ test("Account licenses: rejects invalid enum values for assistantMode and assist
     })
   );
 });
+
+function makeOrder(uid, ts = pastDate(), overrides = {}) {
+  const nowMs = Date.now() - 1000;
+  return {
+    userId: uid,
+    orderNumber: 1,
+    saleCloudId: "",
+    saleLocalId: 0,
+    customerName: "Cliente Pedido",
+    customerDocument: "V-12345678",
+    tableLabel: "Mesa 4",
+    origin: "MANUAL",
+    status: "PENDIENTE",
+    paymentStatus: "POR_COBRAR",
+    linesCount: 2,
+    totalUsd: 12.5,
+    notes: "Sin cebolla",
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    createdByUsername: "Cajero 1",
+    createdByRole: "CASHIER",
+    statusChangedAtMs: nowMs,
+    statusChangedBy: "Cajero 1",
+    deliveredAtMs: 0,
+    cancelledAtMs: 0,
+    cancelledBy: "",
+    cancelReason: "",
+    chargedAtMs: 0,
+    chargedBy: "",
+    stockShortageAtCharge: false,
+    readyNotifiedAtMs: 0,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+function makeOrderItem(uid, orderCloudId = "ord_1_123456", ts = pastDate(), overrides = {}) {
+  return {
+    userId: uid,
+    orderCloudId,
+    productCloudId: "prod_1",
+    productName: "Hamburguesa",
+    quantity: 2.0,
+    priceUsd: 6.25,
+    taxExempt: false,
+    notes: "",
+    position: 0,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+test("Account licenses: ordersEnabled, ordersLabel, and ordersRoles create/update and validation", async () => {
+  const adminUid = "admin_leornard";
+  const adminEmail = "leornardcano@gmail.com";
+  const docId = "lic_tienda_pedidos_0001";
+
+  const adminDb = testEnv.authenticatedContext(adminUid, {
+    email: adminEmail,
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(docId).set(
+      makeAccountLicense("pedidos@gmail.com", pastDate(), {
+        active: true,
+        status: "ACTIVE",
+        planCode: "1_MONTH",
+        planLabel: "1 Mes",
+        durationMonths: 1,
+        updatedByEmail: adminEmail,
+        ordersEnabled: true,
+        ordersLabel: "Comandas",
+        ordersRoles: "ADMIN,SUPERVISOR,CASHIER",
+      })
+    )
+  );
+
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc(docId).update({
+      ordersEnabled: false,
+      ordersLabel: "Pedidos",
+      ordersRoles: "ADMIN,SUPERVISOR",
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // Reject label longer than 40 chars
+  await assertFails(
+    adminDb.collection("account_licenses").doc(docId).update({
+      ordersLabel: "A".repeat(41),
+      updatedByEmail: adminEmail,
+      updatedAt: pastDate(40),
+    })
+  );
+});
+
+test("Orders and order_items: create, valid transitions, charge linking, rejections, and isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceRef = aliceDb.collection("users").doc(ALICE_UID);
+  const orderId = "ord_1_123456";
+
+  // Create order + item as owner
+  await assertSucceeds(aliceRef.collection("orders").doc(orderId).set(makeOrder(ALICE_UID)));
+  await assertSucceeds(aliceRef.collection("order_items").doc(`${orderId}_0`).set(makeOrderItem(ALICE_UID, orderId)));
+
+  // Cross-user isolation
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("orders").doc(orderId).get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("orders").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("order_items").get());
+
+  // Reject invalid status on create
+  await assertFails(
+    aliceRef.collection("orders").doc("ord_bad").set(makeOrder(ALICE_UID, pastDate(), { status: "COCINANDO" }))
+  );
+
+  // Reject skipping PENDIENTE -> ENTREGADO directly
+  await assertFails(
+    aliceRef.collection("orders").doc(orderId).update({
+      status: "ENTREGADO",
+      statusChangedAtMs: Date.now(),
+      statusChangedBy: "Cocina",
+      updatedAt: pastDate(80),
+    })
+  );
+
+  // Valid transition: PENDIENTE -> EN_REVISION
+  await assertSucceeds(
+    aliceRef.collection("orders").doc(orderId).update({
+      status: "EN_REVISION",
+      statusChangedAtMs: Date.now(),
+      statusChangedBy: "Cocina",
+      updatedAt: pastDate(70),
+    })
+  );
+
+  // Valid atomic charge update: POR_COBRAR -> COBRADO
+  await assertSucceeds(
+    aliceRef.collection("orders").doc(orderId).update({
+      paymentStatus: "COBRADO",
+      saleCloudId: "sale_100",
+      saleLocalId: 100,
+      chargedAtMs: Date.now(),
+      chargedBy: "Cajero 1",
+      stockShortageAtCharge: false,
+      updatedAt: pastDate(60),
+    })
+  );
+
+  // Reject reverting COBRADO -> POR_COBRAR
+  await assertFails(
+    aliceRef.collection("orders").doc(orderId).update({
+      paymentStatus: "POR_COBRAR",
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // Valid transition: EN_REVISION -> ENTREGADO
+  await assertSucceeds(
+    aliceRef.collection("orders").doc(orderId).update({
+      status: "ENTREGADO",
+      deliveredAtMs: Date.now(),
+      statusChangedAtMs: Date.now(),
+      statusChangedBy: "Cocina",
+      updatedAt: pastDate(40),
+    })
+  );
+
+  // Terminal state: ENTREGADO -> PENDIENTE rejected
+  await assertFails(
+    aliceRef.collection("orders").doc(orderId).update({
+      status: "PENDIENTE",
+      updatedAt: pastDate(30),
+    })
+  );
+
+  // Valid POS user with ORDERS role
+  await assertSucceeds(
+    aliceRef.collection("pos_users").doc("pu_orders").set({
+      ...makePosUser(ALICE_UID),
+      role: "ORDERS",
+      allowedModules: "orders",
+    })
+  );
+});
+
+test("SmartList286: optional catalog* license fields and compact catalog/state index rules", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", {
+      email: "leornardcano@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  // 1) Admin can create a license WITH optional catalog* fields
+  const licRef = adminDb.collection("account_licenses").doc("lic_smartlist_test");
+  await assertSucceeds(
+    licRef.set({
+      email: "catalogo@gmail.com",
+      ownerUid: ALICE_UID,
+      active: true,
+      status: "ACTIVE",
+      planCode: "1_MONTH",
+      planLabel: "1 Mes",
+      durationMonths: 1,
+      activatedAtMs: Date.now() - 1000,
+      expiryTimestampMs: Date.now() + 86400000,
+      unlimitedInventory: true,
+      customProductLimit: 999999,
+      unlimitedDailyInvoices: true,
+      customDailyInvoiceLimit: 999999,
+      maxDevices: 3,
+      fullTime: true,
+      notes: "",
+      updatedByEmail: "leornardcano@gmail.com",
+      assistantMode: "OFF",
+      assistantWebSearch: false,
+      assistantDailyTurns: 0,
+      assistantDailyLiveMinutes: 0,
+      assistantTurnsPerMinute: 6,
+      assistantRoles: "ADMIN,SUPERVISOR",
+      assistantWhenExhausted: "LOCAL",
+      ordersEnabled: false,
+      ordersLabel: "Pedidos",
+      ordersRoles: "ADMIN,SUPERVISOR,CASHIER",
+      catalogEnabled: true,
+      catalogLabel: "Catálogo",
+      catalogRoles: "ADMIN,SUPERVISOR",
+      createdAt: pastDate(100),
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // 2) Admin can create a license WITHOUT catalog* fields (proves they are NOT in hasAll)
+  await assertSucceeds(
+    adminDb.collection("account_licenses").doc("lic_legacy_writer").set({
+      email: "legacy@gmail.com",
+      ownerUid: ALICE_UID,
+      active: true,
+      status: "ACTIVE",
+      planCode: "1_MONTH",
+      planLabel: "1 Mes",
+      durationMonths: 1,
+      activatedAtMs: Date.now() - 1000,
+      expiryTimestampMs: Date.now() + 86400000,
+      unlimitedInventory: true,
+      customProductLimit: 999999,
+      unlimitedDailyInvoices: true,
+      customDailyInvoiceLimit: 999999,
+      maxDevices: 3,
+      fullTime: true,
+      notes: "",
+      updatedByEmail: "leornardcano@gmail.com",
+      assistantMode: "OFF",
+      assistantWebSearch: false,
+      assistantDailyTurns: 0,
+      assistantDailyLiveMinutes: 0,
+      assistantTurnsPerMinute: 6,
+      assistantRoles: "ADMIN,SUPERVISOR",
+      assistantWhenExhausted: "LOCAL",
+      ordersEnabled: false,
+      ordersLabel: "Pedidos",
+      ordersRoles: "ADMIN,SUPERVISOR,CASHIER",
+      createdAt: pastDate(100),
+      updatedAt: pastDate(100),
+    })
+  );
+
+  // 3) Admin can update catalog* fields
+  await assertSucceeds(
+    licRef.update({
+      catalogEnabled: false,
+      catalogLabel: "Tienda",
+      catalogRoles: "ADMIN,SUPERVISOR,CASHIER",
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // 4) Owner can create & update compact users/{uid}/catalog/state
+  const stateRef = aliceDb.collection("users").doc(ALICE_UID).collection("catalog").doc("state");
+  await assertSucceeds(
+    stateRef.set({
+      v: 1,
+      slug: "bodega-la-esquina",
+      negocioId: "0d6f3a2e-9c1b-4f7a-8e55-1c2d3e4f5a6b",
+      pub: {
+        A001: { p: true, f: 1766300000, s: 1 },
+      },
+      createdAt: pastDate(100),
+      updatedAt: pastDate(100),
+    })
+  );
+  await assertSucceeds(
+    stateRef.update({
+      pub: {
+        A001: { p: false, f: 1766300001, s: 1 },
+      },
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // 5) Cross-user access denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("catalog").doc("state").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("catalog").doc("state").set({
+      v: 1,
+      slug: "hack",
+      negocioId: "hack",
+      pub: {},
+      createdAt: pastDate(50),
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // 6) Reject extra keys (e.g., fotoUrl)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("catalog").doc("bad_extra").set({
+      v: 1,
+      slug: "ok",
+      negocioId: "ok",
+      pub: {},
+      fotoUrl: "https://forbidden",
+      createdAt: pastDate(50),
+      updatedAt: pastDate(50),
+    })
+  );
+
+  // 7) Reject > 400 pub entries
+  const bigPub = {};
+  for (let i = 0; i < 401; i++) bigPub[`P${i}`] = { p: true, f: 0, s: i };
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("catalog").doc("bad_big").set({
+      v: 1,
+      slug: "ok",
+      negocioId: "ok",
+      pub: bigPub,
+      createdAt: pastDate(50),
+      updatedAt: pastDate(50),
+    })
+  );
+});
+

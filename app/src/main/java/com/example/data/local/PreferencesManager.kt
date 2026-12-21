@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 class PreferencesManager(context: Context) {
+    val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
 
     var storeName: String
@@ -83,6 +84,14 @@ class PreferencesManager(context: Context) {
     var googleAccount: String
         get() = prefs.getString("googleAccount", "") ?: ""
         set(value) = prefs.edit().putString("googleAccount", value).apply()
+
+    var ownerEmail: String
+        get() = (prefs.getString("ownerEmail", "") ?: "").trim().lowercase()
+        set(value) = prefs.edit().putString("ownerEmail", value.trim().lowercase()).apply()
+
+    var ownerUid: String
+        get() = (prefs.getString("ownerUid", "") ?: "").trim()
+        set(value) = prefs.edit().putString("ownerUid", value.trim()).apply()
 
     // --- COMPANY PROFILE (REGISTRO ÚNICO) ---
 
@@ -242,6 +251,58 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("assistantExhaustedNoticeDayKey", "") ?: ""
         set(value) = prefs.edit().putString("assistantExhaustedNoticeDayKey", value).apply()
 
+    // --- ORDERS LICENSE MIRROR ---
+
+    var ordersEnabled: Boolean
+        get() = prefs.getBoolean("ordersEnabled", false)
+        set(value) = prefs.edit().putBoolean("ordersEnabled", value).apply()
+
+    var ordersLabel: String
+        get() = prefs.getString("ordersLabel", "Pedidos")?.takeIf { it.isNotBlank() } ?: "Pedidos"
+        set(value) = prefs.edit().putString("ordersLabel", value.trim().take(40).ifBlank { "Pedidos" }).apply()
+
+    var ordersRoles: String
+        get() = prefs.getString("ordersRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+        set(value) = prefs.edit().putString("ordersRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
+
+    // --- SMARTLIST286 CATALOG LICENSE MIRROR & LOCAL STATE ---
+
+    var catalogEnabled: Boolean
+        get() = prefs.getBoolean("catalogEnabled", false)
+        set(value) = prefs.edit().putBoolean("catalogEnabled", value).apply()
+
+    var catalogLabel: String
+        get() = prefs.getString("catalogLabel", "SmartList286")?.takeIf { it.isNotBlank() } ?: "SmartList286"
+        set(value) = prefs.edit().putString("catalogLabel", value.trim().take(40).ifBlank { "SmartList286" }).apply()
+
+    var catalogRoles: String
+        get() = prefs.getString("catalogRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
+        set(value) = prefs.edit().putString("catalogRoles", value.trim().take(100).ifBlank { "ADMIN,SUPERVISOR" }).apply()
+
+    var catalogoNegocioId: String
+        get() = prefs.getString("catalogoNegocioId", "") ?: ""
+        set(value) = prefs.edit().putString("catalogoNegocioId", value).apply()
+
+    var catalogoSlug: String
+        get() = prefs.getString("catalogoSlug", "") ?: ""
+        set(value) = prefs.edit().putString("catalogoSlug", value).apply()
+
+    var catalogoBorrador: String
+        get() = prefs.getString("catalogoBorrador", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("catalogoBorrador", value).apply()
+
+    var catalogoFotosPendientes: String
+        get() = prefs.getString("catalogoFotosPendientes", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("catalogoFotosPendientes", value).apply()
+
+    var catalogoPendientes: String
+        get() = prefs.getString("catalogoPendientes", "{}") ?: "{}"
+        set(value) = prefs.edit().putString("catalogoPendientes", value).apply()
+
+    var catalogoBcvPromptShown: Boolean
+        get() = prefs.getBoolean("catalogoBcvPromptShown", false)
+        set(value) = prefs.edit().putBoolean("catalogoBcvPromptShown", value).apply()
+
     // --- BLUETOOTH & USB THERMAL PRINTER ---
 
     var printerConnectionType: String
@@ -394,4 +455,17 @@ class PreferencesManager(context: Context) {
     var isWelcomeSetupCompleted: Boolean
         get() = prefs.getBoolean("isWelcomeSetupCompleted", false)
         set(value) = prefs.edit().putBoolean("isWelcomeSetupCompleted", value).apply()
+
+    // --- SUPABASE-ONLY MIGRATION & BACKUP TRACKING (BLOQUES 3, 4, 7) ---
+    var supabaseOnly: Boolean
+        get() = prefs.getBoolean("supabaseOnly", true)
+        set(value) = prefs.edit().putBoolean("supabaseOnly", value).apply()
+
+    var lastSupabaseBackupTimestamp: Long
+        get() = prefs.getLong("lastSupabaseBackupTimestamp", 0L)
+        set(value) = prefs.edit().putLong("lastSupabaseBackupTimestamp", value).apply()
+
+    var lastSupabaseMigrationId: String
+        get() = prefs.getString("lastSupabaseMigrationId", "") ?: ""
+        set(value) = prefs.edit().putString("lastSupabaseMigrationId", value).apply()
 }

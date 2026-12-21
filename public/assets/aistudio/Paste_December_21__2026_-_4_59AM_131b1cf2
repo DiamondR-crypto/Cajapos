@@ -1,0 +1,303 @@
+Vas a agregar a la app Android Cajapos (https://github.com/DiamondR-crypto/Cajapos) un módulo de catálogo llamado SmartList286, que publica productos en el catálogo web que ya existe. La app se llama SmartPOS286 por dentro: es Kotlin + Jetpack Compose, Room para lo local, Firestore para lo compartido, Retrofit + Moshi para la tasa BCV y Coil para imágenes.
+
+Cambio de arquitectura respecto a la versión anterior de este prompt: los productos publicados y las fotos viven en SUPABASE, no en el teléfono. Firestore guarda solo un JSON pequeño por cuenta. El inventario de la caja (productos, ventas, stock) NO se mueve: sigue en Room y Firestore como está.
+
+Dos repos, dos papeles:
+- La app: https://github.com/DiamondR-crypto/Cajapos — es donde trabajas.
+- El catálogo web: https://github.com/DiamondR-crypto/cajapos-licencias, carpeta catalogo. Es de solo lectura para ti: no lo modifiques. De ahí salen el esquema ya aplicado (catalogo/esquema.sql), el catálogo que ve el cliente (catalogo/index.html) y el panel del dueño (catalogo/dueno.html), que hoy hace a mano lo mismo que vas a hacer desde el teléfono.
+
+Antes de escribir código, lee estos archivos del repo de la app y no reescribas lo que ya funciona. Las referencias "archivo:línea" son del commit 1cf82f4: verifica el número antes de editar, porque puede haberse movido unas líneas.
+
+Reglas de trabajo:
+- Todo el texto de interfaz va en español, con el mismo tono y formato que ya usa la app. Los identificadores y rutas van en inglés.
+- Una sola dependencia nueva permitida: supabase-storage (storage-kt), que sale del BOM de Supabase 3.1.4 que el proyecto ya tiene (gradle/libs.versions.toml:45 y 109-112; app/build.gradle.kts:119-122). Nada más.
+- El inventario no se toca: no agregues columnas a Room, no hagas migración de Room, no modifiques FsProduct ni las reglas de products.
+- No toques el catálogo web ni el panel de licencias web.
+- No pongas la clave service_role ni ninguna clave secreta en el APK. Solo la clave pública que ya viene en BuildConfig.SUPABASE_URL y BuildConfig.SUPABASE_KEY (las genera el plugin de secrets desde .env; .env.example ya las tiene).
+- Al terminar, ./gradlew assembleDebug tiene que compilar sin errores.
+
+Orden de trabajo: licencia, conexión, datos en Supabase, fotos, Firestore, tasa, precios, pantalla, trampas, verificación.
+
+BLOQUE 1 — LICENCIA: ENCENDER EL MÓDULO
+
+Sin licencia activa no hay módulo, no hay tarjeta en Inicio y la ruta no abre. Tres campos nuevos, con el mismo patrón que los del asistente:
+
+- catalogEnabled: booleano. Sin valor por defecto: null se lee como apagado.
+- catalogLabel: texto, máximo 40. Por defecto "SmartList286".
+- catalogRoles: CSV de roles con acceso. Por defecto "ADMIN,SUPERVISOR".
+
+1.1 Supabase. Crea supabase/migrations/20261221_add_catalog_license_fields.sql con el mismo patrón de supabase/migrations/20261220_add_assistant_license_fields.sql:4-16, pero sin DEFAULT, para que las licencias actuales queden en NULL y se lean como apagadas:
+
+ALTER TABLE public.user_licenses
+    ADD COLUMN IF NOT EXISTS "catalogEnabled" BOOLEAN,
+    ADD COLUMN IF NOT EXISTS "catalogLabel" TEXT,
+    ADD COLUMN IF NOT EXISTS "catalogRoles" TEXT;
+
+1.2 Modelo Firestore. En data/remote/FirestoreModels.kt:737 (FsAccountLicense) agrega los tres campos nullable junto a los del asistente. Junto a los resolvedores agrega:
+
+- resolvedCatalogEnabled(): Boolean = catalogEnabled ?: false
+- resolvedCatalogLabel(): String = catalogLabel?.trim()?.takeIf { it.isNotBlank() }?.take(40) ?: "SmartList286"
+- resolvedCatalogRoles(): String = catalogRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+
+Agrégalos a toCreateMap, a toUpdateMap y a selfRegisterLimited con false, "SmartList286" y "ADMIN,SUPERVISOR".
+
+1.3 Reglas de Firestore (firestore.rules). Cuatro cambios y una advertencia:
+
+- isValidAccountLicense (305-330): agrega las tres validaciones opcionales, por ejemplo (!('catalogEnabled' in data) || data.catalogEnabled == null || data.catalogEnabled is bool), catalogLabel string de máximo 40 y catalogRoles string de máximo 100.
+- create: agrégalos a hasOnly (358-369).
+- update: agrégalos a la lista de affectedKeys (404-414). Si no lo haces, el panel no podrá guardarlos nunca.
+- Auto-registro limitado (389-395): tolera los campos con (!('catalogEnabled' in incoming()) || incoming().catalogEnabled == false) y equivalentes.
+- Advertencia: NO los pongas en hasAll (347-357). Eso obligaría a todos los escritores, incluido el panel web que ya está publicado, a mandar los tres campos, y rompería la creación de licencias.
+
+1.4 Espejo en preferencias. En data/local/PreferencesManager.kt, después del bloque del asistente, agrega catalogEnabled (false), catalogLabel ("SmartList286") y catalogRoles ("ADMIN,SUPERVISOR") con el mismo formato var + get + set.
+
+1.5 Aplicar la licencia. En data/repository/FirestoreSyncRepository.kt, bloque de licencia activa: escribe los tres valores desde la licencia. En el bloque inactivo (donde ya pone assistantMode = "OFF"): catalogEnabled = false, catalogLabel = "SmartList286", catalogRoles = "ADMIN,SUPERVISOR".
+
+1.6 Registro en Supabase. Agrega los tres campos nullable a data/local/UserLicenseRecord.kt:19-27, junto a los del asistente, con sus resolvedores al lado (28-40). CloudSyncRepository.registerOrSyncAccountLicense (data/repository/CloudSyncRepository.kt:1011) ya serializa el data class: no hay que tocar nada más.
+
+1.7 Panel y documentación. En ui/components/LicenseDialog.kt agrega una sección "SmartList286" con interruptor, nombre visible (máximo 40, con ejemplos "Catálogo", "Tienda", "Lista de precios") y roles CSV, siguiendo la tarjeta del asistente que ya está ahí. En FirestoreSyncRepository.kt incluye los tres campos en adminUpsertAccountLicenseByEmail y en adminApplyAssistantToAllActiveLicenses. Agrega los campos al esquema FsAccountLicense en firebase-blueprint.json y crea docs/licencias-smartlist286.md con el mismo formato de docs/licencias-asistente.md.
+
+BLOQUE 2 — CONECTAR EL CATÁLOGO: SESIÓN, NEGOCIO Y ENLACE
+
+Por qué existe este bloque: en Supabase la escritura está protegida por RLS. En negocios y productos la condición es dueno = auth.uid(); en Storage es que la primera carpeta de la ruta sea el uid. La app ya tiene una sesión de Supabase con Google (data/repository/CloudSyncRepository.kt:157-186), pero esa sesión puede no ser el usuario dueño del negocio: el dueño es la cuenta con correo y contraseña que crea el panel de licencias y con la que se entra al panel del catálogo (catalogo/dueno.html). Si escribes con la sesión equivocada, Supabase responde 42501 y no se publica nada. No desactives RLS para evitar esto.
+
+2.1 Un segundo cliente de Supabase, solo para el catálogo: data/remote/CatalogoSupabase.kt.
+
+- createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) con install(Postgrest), install(Storage) y install(Auth) con su propio almacén de sesión, para no pisar la sesión de Google que usa el resto de la app: SettingsSessionManager con un SharedPreferences propio (por ejemplo "catalogo_auth") y su propia clave ("sesion"). Verifica la firma de SettingsSessionManager en la versión 3.1.4 antes de escribirlo.
+- Expón: sesionActual(), entrarConCorreo(email, password), salir(), usuarioId().
+- Nada de esta clase puede tocar la sesión del cliente principal.
+
+2.2 Pantalla "Conectar catálogo" (ui/catalog/CatalogConnectScreen.kt), que aparece la primera vez y cuando no hay sesión:
+
+- Si la sesión del catálogo ya existe y el negocio está en prefs, salta directo a la pantalla del módulo.
+- Si no, pide correo y contraseña de la cuenta del catálogo, con el mismo texto del panel web: es la cuenta con la que se entra a dueno.html.
+- Al entrar, consulta: select id, slug, nombre, moneda, mostrar_usd, tasa_modo, publicado from negocios where dueno = auth.uid() limit 1.
+- Si hay negocio: guarda negocioId y slug en prefs (claves nuevas catalogoNegocioId y catalogoSlug) y sigue.
+- Si no hay negocio, pregunta "¿Ya tienes catálogo web?":
+  - Sí: explica que debe entrar con la cuenta dueña de ese catálogo, la del panel, y deja reintentar. No crees nada.
+  - No: crea el negocio con insert into negocios (dueno = auth.uid(), nombre = prefs.storeName, slug generado, whatsapp = prefs.storePhone sin guiones, moneda 'USD', mostrar_usd true, tasa_modo 'auto', publicado false). El slug: minúsculas, sin acentos, guiones, máximo 40 caracteres, más "-" y 4 caracteres aleatorios; si choca con el unique, reintenta con otros 4.
+- Muestra el enlace del catálogo: https://diamondr-crypto.github.io/cajapos-licencias/catalogo/index.html?t=<slug>, con botón Copiar y botón Abrir. Si negocios.publicado es false, avisa "El catálogo no es visible para el público" y ofrece el interruptor.
+- Un botón "Desconectar" que cierra la sesión del catálogo y borra catalogoNegocioId y catalogoSlug.
+
+2.3 Errores que hay que traducir, no esconder:
+
+- 42501 o "row-level security" → "Esta cuenta no es la dueña del catálogo. Entra con la cuenta del panel del catálogo."
+- 401 o sesión vencida → vuelve a la pantalla de conexión.
+- Sin internet → "Sin conexión: no se puede publicar ahora", y no marques nada como publicado.
+
+BLOQUE 3 — DATOS: LO QUE SE ESCRIBE EN SUPABASE
+
+Tablas y columnas exactas (catalogo/esquema.sql, ya aplicado). No crees tablas ni columnas nuevas y no cambies las políticas.
+
+- negocios: id uuid, dueno uuid, slug text unique, nombre, lema, logo_url, whatsapp, moneda ('VES' o 'USD'), tasa numeric(14,2), tasa_modo ('auto' o 'manual'), tasa_fecha, tasa_fuente, mostrar_usd bool, publicado bool, color_principal, color_acento, color_fondo.
+- productos: id uuid, negocio_id uuid, nombre text, categoria text (por defecto 'Otros'), precio numeric(14,2) >= 0, foto_url text, publicado bool (por defecto true), orden int, origen_id text, creado timestamptz.
+- pedidos: no la uses en este módulo.
+
+3.1 El identificador que evita duplicados: origen_id. Es el mismo id que usa el panel web para no duplicar al importar. Se calcula con FirestoreMappers.canonicalProductDocId(product) (data/remote/FirestoreMappers.kt:24-34): el código limpio si es alfanumérico, o "p_" más el nombre normalizado. Úsalo siempre; nunca el id de Room.
+
+3.2 Modelo Kotlin (data/remote/CatalogoModels.kt) con @Serializable y @SerialName para las columnas con guion bajo: id, negocioId ("negocio_id"), nombre, categoria, precio (Double), fotoUrl ("foto_url", String?), publicado, orden, origenId ("origen_id"). Y un modelo NegocioCatalogo para negocios.
+
+3.3 Publicar un producto (por producto o en lote):
+
+- Si ya hay fila con ese origen_id en el negocio: update de nombre, categoria, precio, orden y publicado. No toques foto_url.
+- Si no hay: insert con negocio_id, nombre (máximo 200), categoria (máximo 80), precio = priceUsd, foto_url null, publicado true, orden = el máximo orden del negocio más 1, origen_id.
+- Antes de insertar, vuelve a leer por origen_id: la tabla no tiene índice único y dos teléfonos pueden duplicar. Lee y solo inserta si sigue sin existir.
+- Despublicar: update publicado = false. La fila y la foto se quedan.
+- Quitar del catálogo: delete de la fila y borra la foto de Storage.
+- Recetas y combos no se publican: si isRecipe o isCombo, muestra "No aplica" y no dejes publicarlos.
+
+3.4 Precio y moneda, la parte que hace que se actualice solo:
+
+- productos.precio guarda dólares, tal cual priceUsd. No conviertas a bolívares al escribir.
+- Para que el catálogo muestre bolívares calculados con la tasa del día, el negocio tiene que estar en dólares: moneda 'USD', mostrar_usd true y tasa_modo 'auto'. Así index.html muestra el precio en dólares y debajo los bolívares con la tasa del BCV del momento (catalogo/index.html:399-414).
+- Por eso, al publicar por primera vez, escribe en negocios: moneda 'USD', mostrar_usd true, tasa_modo 'auto', tasa = última tasa buena, tasa_fecha y tasa_fuente = "cajapos-android". Hazlo visible en pantalla: "El catálogo muestra los precios en dólares y los convierte a bolívares con la tasa del día".
+- Si el negocio ya estaba en moneda 'VES', avisa antes de cambiarla y deja decidir con un interruptor. Si dice que no, escribe precio = priceUsd * tasa en el momento de publicar y adviértele que esos bolívares no se actualizan solos.
+
+3.5 Los precios no se quedan viejos: al abrir el módulo y con un botón "Actualizar precios", compara el precio de cada fila publicada con priceUsd del inventario y actualiza las que difieran. Muestra cuántas cambió.
+
+BLOQUE 4 — FOTOS EN SUPABASE STORAGE
+
+4.1 Bucket "catalogo": lectura pública, límite 5 MB por archivo (esquema.sql). Ruta obligatoria <uid>/<algo>.jpg, porque la política solo deja escribir dentro de la carpeta del propio uid.
+
+- Nombre: "p-" + origenId normalizado a [a-zA-Z0-9_-] + "-" + epoch en segundos + ".jpg". Nombre nuevo en cada subida: así no hay caché vieja ni hay que pelear con el CDN.
+- Content-Type image/jpeg y cacheControl "3600", lo mismo que usa el panel web (dueno.html:587-592).
+
+4.2 Antes de subir, achica la imagen en el teléfono: lado máximo 1024 px, JPEG calidad 85, apunta a menos de 400 KB. Con android.graphics y ByteArrayOutputStream, sin librerías nuevas. Reutiliza la decodificación con rotación EXIF que ya existe en utils/PurchaseInvoiceOcrScanner.kt:164-218, extraída a una función interna.
+
+4.3 Subir y guardar:
+
+- upload al bucket; si falla, no escribas foto_url y muestra el error.
+- publicUrl(ruta) y update productos.foto_url con esa URL.
+- Borra la foto anterior si la había y era de este uid: saca la ruta de la URL vieja (lo que va después de "/object/public/catalogo/") y remove().
+- Guarda la marca de tiempo de la última foto para el JSON del bloque 5.
+
+4.4 Cámara y galería: el mismo camino probado del OCR de facturas.
+
+- Cámara: ActivityResultContracts.TakePicture con el FileProvider de la app (ui/assistant/InvoiceOcrImportDialog.kt:213-239, utils/PurchaseInvoiceOcrScanner.kt:30-33, AndroidManifest.xml:63-71, res/xml/provider_paths.xml:3-4).
+- Galería: ActivityResultContracts.PickVisualMedia (InvoiceOcrImportDialog.kt:205-211).
+- Permiso de cámara: InvoiceOcrImportDialog.kt:241-261.
+- Recorte cuadrado en Compose con detectTransformGestures y Bitmap.createBitmap, sin librerías.
+
+4.5 Si una subida falla a mitad de un lote, para y dilo. Nada de marcar como publicado lo que no tiene foto subida.
+
+BLOQUE 5 — FIRESTORE: SOLO UN JSON PEQUEÑO
+
+5.1 Un solo documento por cuenta, sin imágenes y sin listas grandes: users/<uid>/catalog/state, donde uid es el uid de Firebase que la app ya usa para users/<uid>/products (FirestoreSyncRepository.kt:1161-1170).
+
+5.2 Formato exacto del documento:
+
+{
+  "v": 1,
+  "slug": "bodega-la-esquina",
+  "negocioId": "0d6f3a2e-9c1b-4f7a-8e55-1c2d3e4f5a6b",
+  "pub": {
+    "A001": { "p": true,  "f": 1766300000, "s": 1 },
+    "p_harina-pan": { "p": false, "f": 0, "s": 2 }
+  },
+  "createdAt": <serverTimestamp>,
+  "updatedAt": <serverTimestamp>
+}
+
+- v: versión del formato, 1.
+- slug y negocioId: los de Supabase, para que cualquier lector sepa de qué catálogo habla.
+- pub: una entrada por producto que existe en productos, con la clave igual al origen_id. El valor tiene tres campos cortos: p = publicado (bool), f = epoch en segundos de la última foto (0 si no tiene), s = orden (int).
+- createdAt y updatedAt: serverTimestamp.
+- Nada más. No nombres, no precios, no URLs, no base64, no bytes. Al subir una foto solo cambia el número f: el documento no crece con las fotos.
+- Techo: 400 entradas. Si el catálogo pasa de 400 productos, publica igual en Supabase pero deja de escribir el JSON y avisa: "El índice de Firestore llegó a su tope; el catálogo sigue en Supabase".
+
+5.3 Cuándo se escribe: después de cada publicación, despublicación, foto o borrado, y al abrir el módulo. Se reconstruye desde Supabase (leer productos del negocio y rearmar el mapa) cuando el documento no existe, cuando cambió el slug o el negocioId, o cuando el usuario toca "Reconstruir índice". Supabase manda: si hay duda, gana Supabase y el JSON se rehace.
+
+5.4 Reglas (firestore.rules). Dentro de match /users/{userId} (421), un bloque nuevo después de products (477-514):
+
+      // Catálogo: índice pequeño, sin fotos
+      match /catalog/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(docId)
+                        && isValidCatalogCreate(incoming());
+        allow update: if isOwner(userId)
+                        && isValidCatalogUpdate(incoming(), existing());
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+Y cuatro validadores junto a isValidProduct (87-112):
+
+    function catalogKeys() {
+      return ['v', 'slug', 'negocioId', 'pub', 'createdAt', 'updatedAt'];
+    }
+
+    function isValidCatalogState(data) {
+      return data.v is int && data.v >= 1 &&
+             data.slug is string && data.slug.size() <= 80 &&
+             data.negocioId is string && data.negocioId.size() <= 64 &&
+             data.pub is map && data.pub.size() <= 400;
+    }
+
+    function isValidCatalogCreate(data) {
+      return data.keys().hasAll(catalogKeys()) &&
+             data.keys().hasOnly(catalogKeys()) &&
+             isValidServerTimestampsOnCreate(data) &&
+             isValidCatalogState(data);
+    }
+
+    function isValidCatalogUpdate(data, prev) {
+      return isValidCatalogState(data) &&
+             isValidServerTimestampsOnUpdate(data) &&
+             data.diff(prev).affectedKeys()
+                 .hasOnly(['v', 'slug', 'negocioId', 'pub', 'updatedAt']);
+    }
+
+No toques ninguna regla existente: ni products, ni account_licenses, ni users.
+
+BLOQUE 6 — TASA BCV EN TIEMPO REAL, SIN CLAVES SECRETAS
+
+El camino ya existe completo. Úsalo, no lo dupliques:
+
+- Servicio: data/remote/DolarVzlaService.kt:16-19 (GET bcv/current.json) contra https://rates.dolarvzla.com/ (data/remote/RetrofitClient.kt:11 y 27-34). Es una API pública: no metas claves en el APK.
+- Lectura: data/repository/AppRepository.kt:299 getBcvRate(), 301 fetchCurrentBcvRate(), 312 fetchLatestBcvRateOrNull(). Ya devuelven la última buena cuando falla la red.
+- Caché local: PreferencesManager.kt:45-47 (lastBcvRate) y 163-165 (lastBcvAutoUpdateTimestamp).
+- Estado: ui/PosViewModel.kt:104 (bcvRate como StateFlow), 2049-2068 (actualización diaria al entrar), 2170-2176 (cambio manual desde Ajustes).
+
+En SmartList286:
+
+- La pantalla lee la tasa de viewModel.bcvRate. No abras otra fuente ni otra caché.
+- Al abrir el módulo, si pasaron más de 30 minutos desde prefs.lastBcvAutoUpdateTimestamp, llama a viewModel.forceVerifyBcvRateOnEntry(context) (PosViewModel.kt:2070-2082) y actualiza la marca. No consultes más de una vez cada 30 minutos ni en bucle: es una API pública y no queremos que nos bloqueen.
+- Botón "Actualizar tasa" para forzar la consulta.
+- Muestra "Tasa BCV: 36,50 Bs/USD · actualizada hoy 09:12" con el formato de fecha local.
+- Si la consulta falla, sigue con la última buena y muestra un aviso visible: "Sin conexión: mostrando la tasa del <fecha>". El catálogo no se bloquea.
+- Al publicar o actualizar precios, escribe esa tasa en negocios (tasa, tasa_fecha, tasa_fuente) como respaldo para cuando el cliente entre sin la API disponible.
+
+BLOQUE 7 — PRECIOS EN PANTALLA: DÓLARES GUARDADOS, BOLÍVARES CALCULADOS
+
+- El precio vive una sola vez en Product.priceUsd (Product.kt:25) y en productos.precio de Supabase, en dólares. No agregues un campo de precio en bolívares en ningún lado: ni en Room, ni en Supabase, ni en el borrador de la pantalla.
+- Los bolívares se calculan al mostrar: CurrencyMath.convertUsdToBs(priceUsd, tasa) (utils/CurrencyMath.kt:39-44), formateado con CurrencyMath.format2 (32-34).
+- Como la tasa es un StateFlow, al cambiar la tasa la pantalla se recalcula sola. No hay nada que actualizar ni volver a guardar.
+- En el catálogo se muestra el precio en Bs grande y el de dólares pequeño debajo ("$12,50"), con el formato del resto de la app.
+- Si la tasa es 0 o el producto no tiene precio, muestra "Sin precio" en vez de 0,00.
+
+BLOQUE 8 — EL MÓDULO DENTRO DE LA APP
+
+8.1 Registrar la pantalla. En ui/navigation/AppModules.kt:66 (sealed class Screen) agrega:
+
+object SmartList : Screen("smartlist", "SmartList286", Icons.Filled.Storefront, MainModuleGroup.ADMINISTRATIVO)
+
+y súmalo a allSubModules (98). Con eso aparece solo en el menú y en las tarjetas de Inicio (ui/home/HomeModulesScreen.kt las dibuja desde Screen.subModulesForGroup).
+
+8.2 Ocultarlo cuando la licencia no lo tiene. En ui/MainApp.kt:216-222, donde se calculan allowedRoutes e items, resta la ruta si no corresponde:
+
+val catalogEnabled = prefs.catalogEnabled && prefs.isLicensed && rolPermitido
+val allowedRoutes = base - if (catalogEnabled) emptySet() else setOf(Screen.SmartList.route)
+
+El rol se valida igual que el asistente: ui/assistant/AssistantAccess.kt (normalizeRole, isAdminOrMaster, roleAllowed) con prefs.catalogRoles. ADMIN y la cuenta maestra siempre entran. En el composable de la ruta (MainApp.kt:776-826) pinta la pantalla solo si catalogEnabled; si no, vuelve a Inicio.
+
+8.3 Nombre visible. El título del módulo y de la pantalla es prefs.catalogLabel. La ruta y el nombre interno no cambian.
+
+8.4 Pantalla nueva ui/catalog/CatalogScreen.kt, con estas secciones en pestañas o tarjetas colapsables, con la estética de SettingsScreen.kt:
+
+a) Catálogo: todos los productos del inventario (ProductDao.getAllProducts, data/local/ProductDao.kt:13) con foto, nombre, categoría, precio en Bs y en USD, stock y dos etiquetas: "Publicado" o "No publicado", y "Con foto" o "Sin foto". Buscador por nombre o código (patrón de InventoryScreen.kt:125-126) y filtro por categoría.
+
+b) Publicación: interruptor por producto y acciones en lote "Publicar todos" y "Despublicar todos", con contador "12 de 40 publicados". El estado de cada producto se lee de Supabase (la fila con su origen_id), no de Room.
+
+c) Fotos: ver, tomar con cámara, elegir de galería, recortar, reemplazar y quitar la foto de cada producto. La foto se sube al bucket al confirmar y no bloquea la pantalla.
+
+d) Tasa: tasa actual, cuándo se actualizó, botón de actualizar, botón "Actualizar precios" y la nota de que los precios en Bs se recalculan solos.
+
+e) Vista previa: una tarjeta tipo teléfono con el catálogo como lo ve el cliente, solo con los productos publicados; los que no tienen foto salen con un marcador, porque el catálogo web les pone un dibujo.
+
+f) Conexión: el enlace del catálogo con Copiar y Abrir, el interruptor de visible al público, "Reconstruir índice", "Probar conexión" (un select a productos y una subida de prueba de 1 KB que se borra enseguida) y "Desconectar".
+
+Quien entra al módulo puede ver y publicar. Cambiar la tasa a mano queda para ADMIN o para el rol que traiga la licencia, igual que en Ajustes.
+
+BLOQUE 9 — TRAMPAS QUE ROMPEN ESTO
+
+- Sesión equivocada: escribir con la sesión de Google cuando el negocio es de otra cuenta devuelve 42501. Se arregla entrando con la cuenta del panel del catálogo, no desactivando RLS.
+- Segundo negocio duplicado: si no buscas primero por dueno = auth.uid(), cada teléfono crea su propio negocio y el catálogo se parte en dos.
+- Productos duplicados: si no lees por origen_id antes de insertar, dos teléfonos crean dos filas del mismo producto. No hay índice único que lo impida.
+- Dos clientes de Supabase con la misma clave de sesión: la sesión del catálogo pisa la de Google y se rompe el resto de la app. Cada cliente con su almacén.
+- El service_role en el APK: nunca. Solo la clave pública.
+- Guardar URLs o base64 en el JSON de Firestore: deja de ser pequeño y se sale del propósito.
+- Subir una foto y no borrar la anterior: se llena el Storage de basura.
+- Escribir un precio en bolívares: el precio se congela y deja de seguir la tasa.
+- Marcar como publicado sin sesión o sin subida completa: la pantalla miente y el cliente no ve nada.
+- Room no se toca: el estado del catálogo no vive en columnas nuevas.
+
+BLOQUE 10 — VERIFICACIÓN: ESTO ES LO QUE SE ACEPTA
+
+1. Tasa: pon la tasa en 36,50 y luego en 50,00. Un producto de $10 pasa de 365,00 Bs a 500,00 Bs, y priceUsd sigue siendo 10.0 en Room.
+2. Foto desde el teléfono: toma una foto, recórtala, guárdala y espera el mensaje de subida. Abre en el navegador el enlace del catálogo (index.html?t=<slug>): el producto aparece con esa foto. En Storage existe el archivo <uid>/p-<origenId>-<epoch>.jpg y en productos.foto_url está su URL pública.
+3. Publicar desde el teléfono y verlo en el catálogo web: publica un producto que estaba oculto, recarga el enlace y aparece; despublica otro y desaparece al recargar. Los precios del web salen en dólares y en bolívares con la tasa del día.
+4. El JSON no crece con las fotos: abre users/<uid>/catalog/state en la consola de Firebase antes y después de subir tres fotos. No hay campos de imagen ni URLs, y el documento mide prácticamente lo mismo; solo cambian los números f y updatedAt. Las claves de pub son los origen_id y hay una por producto del catálogo.
+5. Licencia: con catalogEnabled en false o NULL, el módulo no aparece en el menú ni en Inicio y la ruta "smartlist" no abre. Con catalogEnabled en true, rol ADMIN y catalogLabel "Catálogo", aparece con ese nombre.
+6. Cuenta equivocada: entra con una cuenta que no es la dueña del negocio. La app muestra "Esta cuenta no es la dueña del catálogo" y no escribe nada en Supabase ni en Firestore.
+7. Inventario intacto: cuenta los productos antes y después. Misma cantidad, mismos ids. Publicar, despublicar y cambiar fotos no crea ni borra productos, y el POS sigue mostrando los mismos precios en dólares.
+8. Compila con ./gradlew assembleDebug.
+
+BLOQUE 11 — LO QUE NO SE HACE AQUÍ
+
+- No mover el inventario, las ventas ni el stock a Supabase: siguen en Room y Firestore.
+- No agregar columnas ni migraciones a Room, ni campos de catálogo a FsProduct.
+- No modificar el catálogo web, su esquema, sus políticas ni el panel del catálogo.
+- No crear tablas nuevas en Supabase.
+- No guardar fotos, URLs ni montos en bolívares en Firestore.
+- No implementar pedidos ni notificaciones push.
+- No cambiar los permisos de los demás módulos.

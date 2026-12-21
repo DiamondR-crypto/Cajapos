@@ -46,9 +46,6 @@ object FirestoreMappers {
     fun canonicalPosUserDocId(username: String): String =
         safeFirestoreId("usr", username.trim().lowercase().ifBlank { "usuario" })
 
-    fun canonicalLicenseDocId(email: String): String =
-        safeFirestoreId("lic", email.trim().lowercase().ifBlank { "cuenta" })
-
     fun canonicalSaleDocId(sale: Sale): String {
         val cents = abs((sale.totalUsd * 100.0).roundToLong())
         return "sale_${sale.timestamp}_$cents".take(128)
@@ -68,6 +65,99 @@ object FirestoreMappers {
         val cleanNum = quote.quoteNumber.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(32).ifBlank { "PRE" }
         return "qt_${cleanNum}_${quote.timestamp}".take(128)
     }
+
+    fun canonicalOrderDocId(order: Order): String =
+        "ord_${order.orderNumber}_${order.createdAtMs}".take(128)
+
+    fun canonicalOrderItemDocId(orderCloudId: String, index: Int): String =
+        "${orderCloudId}_$index".take(128)
+
+    fun Order.toFsOrder(uid: String): FsOrder = FsOrder(
+        userId = uid,
+        orderNumber = orderNumber,
+        saleCloudId = saleCloudId,
+        saleLocalId = saleLocalId,
+        customerName = customerName,
+        customerDocument = customerDocument,
+        tableLabel = tableLabel,
+        origin = origin,
+        status = status,
+        paymentStatus = paymentStatus,
+        linesCount = linesCount,
+        totalUsd = totalUsd,
+        notes = notes,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        createdByUsername = createdByUsername,
+        createdByRole = createdByRole,
+        statusChangedAtMs = statusChangedAtMs,
+        statusChangedBy = statusChangedBy,
+        deliveredAtMs = deliveredAtMs,
+        cancelledAtMs = cancelledAtMs,
+        cancelledBy = cancelledBy,
+        cancelReason = cancelReason,
+        chargedAtMs = chargedAtMs,
+        chargedBy = chargedBy,
+        stockShortageAtCharge = stockShortageAtCharge,
+        readyNotifiedAtMs = readyNotifiedAtMs
+    )
+
+    fun OrderItem.toFsOrderItem(uid: String, resolvedOrderCloudId: String): FsOrderItem = FsOrderItem(
+        userId = uid,
+        orderCloudId = resolvedOrderCloudId,
+        productCloudId = productCloudId,
+        productName = productName,
+        quantity = quantity,
+        priceUsd = priceUsd,
+        taxExempt = taxExempt,
+        notes = notes,
+        position = position
+    )
+
+    fun FsOrder.toLocalOrder(existingLocalId: Int = 0): Order = Order(
+        id = existingLocalId,
+        cloudId = id,
+        orderNumber = orderNumber,
+        saleCloudId = saleCloudId,
+        saleLocalId = saleLocalId,
+        customerName = customerName,
+        customerDocument = customerDocument,
+        tableLabel = tableLabel,
+        origin = origin,
+        status = status,
+        paymentStatus = paymentStatus,
+        linesCount = linesCount,
+        totalUsd = totalUsd,
+        notes = notes,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        createdByUsername = createdByUsername,
+        createdByRole = createdByRole,
+        statusChangedAtMs = statusChangedAtMs,
+        statusChangedBy = statusChangedBy,
+        deliveredAtMs = deliveredAtMs,
+        cancelledAtMs = cancelledAtMs,
+        cancelledBy = cancelledBy,
+        cancelReason = cancelReason,
+        chargedAtMs = chargedAtMs,
+        chargedBy = chargedBy,
+        stockShortageAtCharge = stockShortageAtCharge,
+        readyNotifiedAtMs = readyNotifiedAtMs
+    )
+
+    fun FsOrderItem.toLocalOrderItem(orderLocalId: Int, resolvedOrderCloudId: String): OrderItem = OrderItem(
+        id = 0,
+        cloudId = id,
+        orderLocalId = orderLocalId,
+        orderCloudId = resolvedOrderCloudId,
+        productCloudId = productCloudId,
+        productName = productName,
+        quantity = quantity,
+        priceUsd = priceUsd,
+        taxExempt = taxExempt,
+        notes = notes,
+        position = position
+    )
 
     fun canonicalExpenseDocId(expense: Expense): String {
         val cents = abs((expense.amountUsd * 100.0).roundToLong())

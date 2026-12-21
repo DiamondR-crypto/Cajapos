@@ -165,7 +165,7 @@ fun LoginScreen(viewModel: PosViewModel) {
                                             scope.launch {
                                                 val success = viewModel.login(user.username, pin)
                                                 if (!success) {
-                                                    error = "PIN o clave incorrecta"
+                                                    error = viewModel.loginBlockedMessage.value ?: "PIN o clave incorrecta"
                                                 }
                                             }
                                         }
@@ -192,7 +192,7 @@ fun LoginScreen(viewModel: PosViewModel) {
                                             }
                                             val success = viewModel.login(manualUsername, pin)
                                             if (!success) {
-                                                error = "Credenciales incorrectas"
+                                                error = viewModel.loginBlockedMessage.value ?: "Credenciales incorrectas"
                                             }
                                         }
                                     }

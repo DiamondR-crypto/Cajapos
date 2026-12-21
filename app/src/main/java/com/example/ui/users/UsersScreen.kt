@@ -48,6 +48,9 @@ fun UsersScreen(viewModel: PosViewModel) {
     val isMasterAccount by viewModel.isMasterAccount.collectAsStateWithLifecycle()
     val legacyPinNotice by viewModel.legacyPinNotice.collectAsStateWithLifecycle()
     val assistantLicenseSpec by viewModel.assistantLicenseSpec.collectAsStateWithLifecycle()
+    val ordersEnabled by viewModel.ordersEnabled.collectAsStateWithLifecycle()
+    val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
+    val ordersRoles by viewModel.ordersRoles.collectAsStateWithLifecycle()
     var selectedUser by remember { mutableStateOf<User?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -111,7 +114,15 @@ fun UsersScreen(viewModel: PosViewModel) {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(visibleUsers, key = { it.id }) { user ->
-                    val moduleSummary = remember(user) { ModulePermissions.summarizeAccess(user) }
+                    val moduleSummary = remember(user, ordersEnabled, ordersRoles) {
+                        val allowed = ModulePermissions.resolveAllowedRoutes(user, ordersEnabled, ordersRoles)
+                        val total = Screen.allSubModules.size
+                        when {
+                            allowed.size == total -> "Acceso completo ($total/$total)"
+                            allowed.isEmpty() -> "Sin submódulos asignados (0/$total)"
+                            else -> "${allowed.size}/$total submódulos activos"
+                        }
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -161,7 +172,8 @@ fun UsersScreen(viewModel: PosViewModel) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text("Rol: ${user.role}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        val roleDisplay = if (user.role.equals("ORDERS", ignoreCase = true)) ordersLabel else user.role
+                                        Text("Rol: $roleDisplay", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 IconButton(
@@ -286,8 +298,8 @@ fun UsersScreen(viewModel: PosViewModel) {
         var canEarnCommission by remember(userToEdit, selectedRole) {
             mutableStateOf(if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else userToEdit.canEarnCommission)
         }
-        var selectedRoutes by remember(userToEdit) {
-            mutableStateOf(ModulePermissions.resolveAllowedRoutes(userToEdit))
+        var selectedRoutes by remember(userToEdit, ordersEnabled, ordersRoles) {
+            mutableStateOf(ModulePermissions.resolveAllowedRoutes(userToEdit, ordersEnabled, ordersRoles))
         }
         var isDeviceAuthorized by remember(userToEdit) { mutableStateOf(userToEdit.isDeviceAuthorized) }
         var selectedAssistantLevel by remember(userToEdit) {
@@ -302,7 +314,16 @@ fun UsersScreen(viewModel: PosViewModel) {
         val lockUsersForSelf = userToEdit.id == currentUser?.id &&
             selectedRole.equals("ADMIN", ignoreCase = true)
         var roleExpanded by remember { mutableStateOf(false) }
-        val roles = listOf("ADMIN", "SUPERVISOR", "CASHIER")
+        val roles = remember(ordersEnabled, userToEdit.role) {
+            buildList {
+                add("ADMIN")
+                add("SUPERVISOR")
+                add("CASHIER")
+                if (ordersEnabled || userToEdit.role.equals("ORDERS", ignoreCase = true)) {
+                    add("ORDERS")
+                }
+            }
+        }
 
         KeyboardAwareAlertDialog(
             onDismissRequest = { showEditDialog = false },
@@ -341,7 +362,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
-                            value = selectedRole,
+                            value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Rol del Usuario") },
@@ -353,12 +374,16 @@ fun UsersScreen(viewModel: PosViewModel) {
                             onDismissRequest = { roleExpanded = false }
                         ) {
                             roles.forEach { r ->
+                                val roleItemLabel = if (r.equals("ORDERS", ignoreCase = true)) ordersLabel else r
                                 DropdownMenuItem(
-                                    text = { Text(r) },
+                                    text = { Text(roleItemLabel) },
                                     onClick = {
                                         selectedRole = r
-                                        if (r.equals("SUPERVISOR", ignoreCase = true)) {
+                                        if (r.equals("SUPERVISOR", ignoreCase = true) || r.equals("ORDERS", ignoreCase = true)) {
                                             canEarnCommission = false
+                                        }
+                                        if (r.equals("ORDERS", ignoreCase = true)) {
+                                            selectedRoutes = setOf(Screen.Orders.route)
                                         }
                                         roleExpanded = false
                                     }
@@ -451,14 +476,24 @@ fun UsersScreen(viewModel: PosViewModel) {
                         )
                     }
 
-                    UserModulesSelector(
-                        selectedRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes,
-                        roleForPreset = selectedRole,
-                        lockUsersForSelf = lockUsersForSelf,
-                        onSelectionChange = { updated ->
-                            selectedRoutes = if (lockUsersForSelf) updated + Screen.Users.route else updated
-                        }
-                    )
+                    val isOrdersRole = selectedRole.equals("ORDERS", ignoreCase = true)
+                    if (isOrdersRole) {
+                        Text(
+                            text = "El rol $ordersLabel tiene acceso exclusivo al módulo de $ordersLabel.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        UserModulesSelector(
+                            selectedRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes,
+                            roleForPreset = selectedRole,
+                            lockUsersForSelf = lockUsersForSelf,
+                            ordersLabel = ordersLabel,
+                            onSelectionChange = { updated ->
+                                selectedRoutes = if (lockUsersForSelf) updated + Screen.Users.route else updated
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -478,8 +513,12 @@ fun UsersScreen(viewModel: PosViewModel) {
                             }
                         }
                         val finalAvatarUrl = if (newAvatarUrl.isNotBlank()) newAvatarUrl else userToEdit.avatarUrl
-                        val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
-                        val finalRoutes = if (lockUsersForSelf) selectedRoutes + Screen.Users.route else selectedRoutes
+                        val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true) || selectedRole.equals("ORDERS", ignoreCase = true)) false else canEarnCommission
+                        val finalRoutes = when {
+                            selectedRole.equals("ORDERS", ignoreCase = true) -> setOf(Screen.Orders.route)
+                            lockUsersForSelf -> selectedRoutes + Screen.Users.route
+                            else -> selectedRoutes
+                        }
                         val finalAssistantLevel = if (isCurrentAdmin) selectedAssistantLevel else userToEdit.assistantLevel
                         val updatedUser = userToEdit.copy(
                             pin = if (newPin.isNotBlank()) newPin else userToEdit.pin,
@@ -519,10 +558,13 @@ fun UsersScreen(viewModel: PosViewModel) {
         AddUserDialog(
             canConfigureAssistant = isCurrentAdmin,
             licenseSpec = assistantLicenseSpec,
+            ordersEnabled = ordersEnabled,
+            ordersLabel = ordersLabel,
             onDismiss = { showAddDialog = false },
             onConfirm = { username, pin, role, avatarUrl, canEarnCommission, isDeviceAuthorized, assistantLevel, selectedRoutes ->
                 if (username.isNotBlank() && pin.isNotBlank()) {
-                    val finalCanEarn = if (role.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
+                    val finalCanEarn = if (role.equals("SUPERVISOR", ignoreCase = true) || role.equals("ORDERS", ignoreCase = true)) false else canEarnCommission
+                    val finalRoutes = if (role.equals("ORDERS", ignoreCase = true)) setOf(Screen.Orders.route) else selectedRoutes
                     viewModel.insertUser(
                         User(
                             username = username.trim(),
@@ -530,7 +572,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                             role = role,
                             avatarUrl = avatarUrl.trim(),
                             canEarnCommission = finalCanEarn,
-                            allowedModules = ModulePermissions.encodeAllowedRoutes(selectedRoutes),
+                            allowedModules = ModulePermissions.encodeAllowedRoutes(finalRoutes),
                             isDeviceAuthorized = isDeviceAuthorized,
                             assistantLevel = if (isCurrentAdmin) assistantLevel else "NONE"
                         )
@@ -547,6 +589,8 @@ fun UsersScreen(viewModel: PosViewModel) {
 fun AddUserDialog(
     canConfigureAssistant: Boolean = false,
     licenseSpec: AssistantLicenseSpec = AssistantLicenseSpec(active = false, mode = "OFF"),
+    ordersEnabled: Boolean = false,
+    ordersLabel: String = "Pedidos",
     onDismiss: () -> Unit,
     onConfirm: (
         username: String,
@@ -570,7 +614,14 @@ fun AddUserDialog(
     var selectedRoutes by remember { mutableStateOf(ModulePermissions.defaultRoutesForRole("CASHIER")) }
     var hasCustomizedModules by remember { mutableStateOf(false) }
     var roleExpanded by remember { mutableStateOf(false) }
-    val roles = listOf("ADMIN", "SUPERVISOR", "CASHIER")
+    val roles = remember(ordersEnabled) {
+        buildList {
+            add("ADMIN")
+            add("SUPERVISOR")
+            add("CASHIER")
+            if (ordersEnabled) add("ORDERS")
+        }
+    }
 
     KeyboardAwareAlertDialog(
         onDismissRequest = onDismiss,
@@ -614,7 +665,7 @@ fun AddUserDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = selectedRole,
+                        value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Rol") },
@@ -626,14 +677,17 @@ fun AddUserDialog(
                         onDismissRequest = { roleExpanded = false }
                     ) {
                         roles.forEach { role ->
+                            val roleItemLabel = if (role.equals("ORDERS", ignoreCase = true)) ordersLabel else role
                             DropdownMenuItem(
-                                text = { Text(role) },
+                                text = { Text(roleItemLabel) },
                                 onClick = {
                                     selectedRole = role
-                                    if (role.equals("SUPERVISOR", ignoreCase = true)) {
+                                    if (role.equals("SUPERVISOR", ignoreCase = true) || role.equals("ORDERS", ignoreCase = true)) {
                                         canEarnCommission = false
                                     }
-                                    if (!hasCustomizedModules) {
+                                    if (role.equals("ORDERS", ignoreCase = true)) {
+                                        selectedRoutes = setOf(Screen.Orders.route)
+                                    } else if (!hasCustomizedModules) {
                                         selectedRoutes = ModulePermissions.defaultRoutesForRole(role)
                                     }
                                     roleExpanded = false
@@ -727,19 +781,28 @@ fun AddUserDialog(
                     )
                 }
 
-                UserModulesSelector(
-                    selectedRoutes = selectedRoutes,
-                    roleForPreset = selectedRole,
-                    lockUsersForSelf = false,
-                    onSelectionChange = { updated ->
-                        hasCustomizedModules = true
-                        selectedRoutes = updated
-                    }
-                )
+                if (selectedRole.equals("ORDERS", ignoreCase = true)) {
+                    Text(
+                        text = "El rol $ordersLabel tiene acceso exclusivo al módulo de $ordersLabel.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    UserModulesSelector(
+                        selectedRoutes = selectedRoutes,
+                        roleForPreset = selectedRole,
+                        lockUsersForSelf = false,
+                        ordersLabel = ordersLabel,
+                        onSelectionChange = { updated ->
+                            hasCustomizedModules = true
+                            selectedRoutes = updated
+                        }
+                    )
+                }
             }
         },
         confirmButton = {
-            val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true)) false else canEarnCommission
+            val finalCanEarn = if (selectedRole.equals("SUPERVISOR", ignoreCase = true) || selectedRole.equals("ORDERS", ignoreCase = true)) false else canEarnCommission
             TextButton(
                 onClick = {
                     val licenseMax = licenseSpec.resolvedLevel()
@@ -871,6 +934,7 @@ private fun UserModulesSelector(
     selectedRoutes: Set<String>,
     roleForPreset: String,
     lockUsersForSelf: Boolean,
+    ordersLabel: String = "Pedidos",
     onSelectionChange: (Set<String>) -> Unit
 ) {
     var expandedGroups by remember { mutableStateOf(MainModuleGroup.entries.map { it.id }.toSet()) }
@@ -1074,8 +1138,9 @@ private fun UserModulesSelector(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
+                                        val screenTitle = if (screen.route == Screen.Orders.route) ordersLabel else screen.title
                                         Text(
-                                            text = if (isLockedSelfUsers) "${screen.title} (tu sesión)" else screen.title,
+                                            text = if (isLockedSelfUsers) "$screenTitle (tu sesión)" else screenTitle,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                                             color = MaterialTheme.colorScheme.onSurface

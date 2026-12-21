@@ -274,47 +274,38 @@ class SecureEncryptedBackupManager(
     }
 
     /**
-     * Reads, verifies cryptographic authenticity, decrypts, and restores/merges data from an encrypted byte array.
+     * Verifies cryptographic authenticity, decrypts and parses [EncryptedPosBackupPackage]
+     * without writing to Room. Used by Bloque 3 initial migration from Firestore backup.
      */
-    suspend fun importAndProcessEncryptedBytes(
+    fun decryptBackupPackage(
         fileBytes: ByteArray,
-        appendMode: Boolean = true,
-        customPassphrase: String? = null,
-        cloudSyncRestore: Boolean = false,
-        preserveLocalProductStockWhenCloudAuthoritative: Boolean = false,
-        prefs: PreferencesManager? = null
-    ): ImportBackupResult = withContext(Dispatchers.IO) {
-        try {
+        customPassphrase: String? = null
+    ): Result<EncryptedPosBackupPackage> {
+        return try {
             val headerLen = FILE_MAGIC_HEADER.size
-            val minLength = headerLen + SALT_LENGTH_BYTES + IV_LENGTH_BYTES + 16 // Header + Salt + IV + GCM Auth Tag
-
+            val minLength = headerLen + SALT_LENGTH_BYTES + IV_LENGTH_BYTES + 16
             if (fileBytes.size < minLength) {
-                return@withContext ImportBackupResult(false, "El archivo es inválido o no corresponde a una copia encriptada de la aplicación.")
+                return Result.failure(IllegalArgumentException("El archivo es inválido o no corresponde a una copia encriptada de la aplicación."))
             }
 
             val buffer = ByteBuffer.wrap(fileBytes)
-
-            // 1. Verify Magic Header (V1 plain JSON or V2 GZIP JSON)
             val header = ByteArray(headerLen)
             buffer.get(header)
             val isGzipV2 = header.contentEquals(FILE_MAGIC_HEADER_V2)
             val isJsonV1 = header.contentEquals(FILE_MAGIC_HEADER)
             if (!isGzipV2 && !isJsonV1) {
-                return@withContext ImportBackupResult(false, "Formato de archivo no reconocido. Debe ser un paquete JSON encriptado (.enc o .cajapos).")
+                return Result.failure(IllegalArgumentException("Formato de archivo no reconocido. Debe ser un paquete JSON encriptado (.enc o .cajapos)."))
             }
 
-            // 2. Extract Salt and IV
             val salt = ByteArray(SALT_LENGTH_BYTES)
             buffer.get(salt)
 
             val iv = ByteArray(IV_LENGTH_BYTES)
             buffer.get(iv)
 
-            // 3. Extract Ciphertext and Auth Tag
             val cipherBytes = ByteArray(buffer.remaining())
             buffer.get(cipherBytes)
 
-            // 4. Decrypt & Authenticate Integrity
             val effectivePassphrase = customPassphrase?.takeIf { it.isNotBlank() } ?: DEFAULT_SYSTEM_PASSPHRASE
             val secretKey = deriveAesKey(effectivePassphrase, salt)
 
@@ -326,16 +317,39 @@ class SecureEncryptedBackupManager(
             val decryptedBytes = try {
                 cipher.doFinal(cipherBytes)
             } catch (e: Exception) {
-                return@withContext ImportBackupResult(
-                    false,
-                    "Error de integridad: El respaldo está dañado, fue modificado externamente o la clave de desencriptación es incorrecta."
+                return Result.failure(
+                    SecurityException("Error de integridad: El respaldo está dañado, fue modificado externamente o la clave de desencriptación es incorrecta.")
                 )
             }
 
             val plainBytes = if (isGzipV2) gzipDecompress(decryptedBytes) else decryptedBytes
             val jsonString = String(plainBytes, StandardCharsets.UTF_8)
             val backupPackage = moshi.adapter(EncryptedPosBackupPackage::class.java).fromJson(jsonString)
-                ?: return@withContext ImportBackupResult(false, "Error al decodificar la estructura JSON de la copia.")
+                ?: return Result.failure(IllegalStateException("Error al decodificar la estructura JSON de la copia."))
+            Result.success(backupPackage)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Reads, verifies cryptographic authenticity, decrypts, and restores/merges data from an encrypted byte array.
+     */
+    suspend fun importAndProcessEncryptedBytes(
+        fileBytes: ByteArray,
+        appendMode: Boolean = true,
+        customPassphrase: String? = null,
+        cloudSyncRestore: Boolean = false,
+        preserveLocalProductStockWhenCloudAuthoritative: Boolean = false,
+        prefs: PreferencesManager? = null
+    ): ImportBackupResult = withContext(Dispatchers.IO) {
+        try {
+            val backupPackage = decryptBackupPackage(fileBytes, customPassphrase).getOrElse { err ->
+                return@withContext ImportBackupResult(
+                    false,
+                    err.message ?: "Error al procesar la copia encriptada."
+                )
+            }
 
             // 5. Apply to database
             if (!appendMode && !cloudSyncRestore) {
@@ -344,7 +358,7 @@ class SecureEncryptedBackupManager(
 
             val existingProducts = database.productDao().getAllProducts().first()
 
-            // Products: Upsert / Insert (avoid doubling or overwriting authoritative cloud stock)
+            // Products: Insert missing products cleanly; NEVER sum or overwrite existing stock during restore.
             for (p in backupPackage.products) {
                 val existing = if (p.code.isNotBlank()) {
                     database.productDao().getProductByCode(p.code)
@@ -353,7 +367,7 @@ class SecureEncryptedBackupManager(
                     existingProducts.find { it.name.equals(p.name, ignoreCase = true) }
                 }
                 if (existing != null) {
-                    if (preserveLocalProductStockWhenCloudAuthoritative) {
+                    if (preserveLocalProductStockWhenCloudAuthoritative || appendMode) {
                         val mergedCode = existing.code.ifBlank { p.code }
                         val mergedCategory = if (existing.category.isBlank() || existing.category == "General") {
                             p.category.ifBlank { existing.category }
@@ -361,11 +375,8 @@ class SecureEncryptedBackupManager(
                         if (mergedCode != existing.code || mergedCategory != existing.category) {
                             database.productDao().updateProduct(existing.copy(code = mergedCode, category = mergedCategory))
                         }
-                    } else if (appendMode && !cloudSyncRestore) {
-                        val mergedStock = existing.stock + p.stock
-                        database.productDao().updateProduct(existing.copy(stock = mergedStock))
                     } else {
-                        database.productDao().updateProduct(p.copy(id = existing.id))
+                        database.productDao().updateProduct(p.copy(id = existing.id, stock = existing.stock))
                     }
                 } else {
                     database.productDao().insertProduct(p.copy(id = 0))

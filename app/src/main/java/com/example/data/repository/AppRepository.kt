@@ -8,6 +8,8 @@ import com.example.data.local.DeliveryNoteItem
 import com.example.data.local.Expense
 import com.example.data.local.HeldSale
 import com.example.data.local.HeldSaleItem
+import com.example.data.local.Order
+import com.example.data.local.OrderItem
 import com.example.data.local.PosTerminalRecord
 import com.example.data.local.PreferencesManager
 import com.example.data.local.Product
@@ -38,10 +40,28 @@ class AppRepository(
     suspend fun getUserByUsername(username: String) = database.userDao().getUserByUsername(username)
     suspend fun getUsersCount() = database.userDao().getUsersCount()
 
+    // Orders (Pedidios module)
+    val allOrders: Flow<List<Order>> = database.orderDao().getAllOrders()
+    val allOrderItems: Flow<List<OrderItem>> = database.orderDao().getAllOrderItems()
+    suspend fun getAllOrdersList(): List<Order> = database.orderDao().getAllOrdersList()
+    suspend fun getOrderByCloudId(cloudId: String): Order? = database.orderDao().getOrderByCloudId(cloudId)
+    suspend fun getOrderById(id: Int): Order? = database.orderDao().getOrderById(id)
+    suspend fun getOrderBySaleCloudId(saleCloudId: String): Order? = database.orderDao().getOrderBySaleCloudId(saleCloudId)
+    suspend fun getOrderBySaleLocalId(saleLocalId: Int): Order? = database.orderDao().getOrderBySaleLocalId(saleLocalId)
+    suspend fun getMaxOrderNumber(): Int = database.orderDao().getMaxOrderNumber()
+    suspend fun getItemsByOrderCloudId(orderCloudId: String): List<OrderItem> = database.orderDao().getItemsByOrderCloudId(orderCloudId)
+    suspend fun getItemsByOrderLocalId(orderLocalId: Int): List<OrderItem> = database.orderDao().getItemsByOrderLocalId(orderLocalId)
+    suspend fun insertOrder(order: Order): Long = database.orderDao().insertOrder(order)
+    suspend fun updateOrder(order: Order) = database.orderDao().updateOrder(order)
+    suspend fun insertOrderItems(items: List<OrderItem>) = database.orderDao().insertOrderItems(items)
+    suspend fun deleteItemsByOrderCloudId(orderCloudId: String) = database.orderDao().deleteItemsByOrderCloudId(orderCloudId)
+    suspend fun deleteItemsByOrderLocalId(orderLocalId: Int) = database.orderDao().deleteItemsByOrderLocalId(orderLocalId)
+
     // Suppliers
     val allSuppliers: Flow<List<Supplier>> = database.supplierDao().getAllSuppliers()
     suspend fun insertSupplier(supplier: Supplier) = database.supplierDao().insertSupplier(supplier)
     suspend fun insertSupplierAndGetId(supplier: Supplier): Long = database.supplierDao().insertSupplierAndGetId(supplier)
+    suspend fun getSupplierById(id: Int): Supplier? = database.supplierDao().getSupplierById(id)
 
     // Purchase Invoices
     val allPurchaseInvoices: Flow<List<PurchaseInvoice>> = database.purchaseInvoiceDao().getAllInvoices()
@@ -59,12 +79,20 @@ class AppRepository(
     fun searchProducts(query: String) = database.productDao().searchProducts(query)
     suspend fun getProductById(id: Int) = database.productDao().getProductById(id)
     suspend fun insertProduct(product: Product) = database.productDao().insertProduct(product)
+    suspend fun insertProductAndGetId(product: Product): Long = database.productDao().insertProductAndGetId(product)
     suspend fun insertProducts(products: List<Product>) = database.productDao().insertProducts(products)
     suspend fun updateProduct(product: Product) = database.productDao().updateProduct(product)
     suspend fun deleteProduct(id: Int) = database.productDao().deleteProductById(id)
     suspend fun deleteAllProducts() = database.productDao().deleteAllProducts()
     suspend fun getProductByCode(code: String) = database.productDao().getProductByCode(code)
     suspend fun getProductByName(name: String) = database.productDao().getProductByName(name)
+    suspend fun getCustomerById(id: Int) = database.customerDao().getCustomerById(id)
+    suspend fun insertPurchaseInvoiceAndGetId(invoice: PurchaseInvoice): Long = database.purchaseInvoiceDao().insertInvoiceAndGetId(invoice)
+    fun pendingWriteDao() = database.pendingWriteDao()
+    fun cloudIdMappingDao() = database.cloudIdMappingDao()
+    suspend fun <T> withDbTransaction(block: suspend () -> T): T = database.withTransaction { block() }
+    fun deliveryNoteDao() = database.deliveryNoteDao()
+    fun quoteDao() = database.quoteDao()
 
     // Customers
     val allCustomers: Flow<List<Customer>> = database.customerDao().getAllCustomers()

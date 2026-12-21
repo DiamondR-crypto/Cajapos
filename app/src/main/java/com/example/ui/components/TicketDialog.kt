@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
+import com.example.data.local.Order
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.ui.PosViewModel
@@ -53,6 +55,8 @@ fun TicketDialog(
     val printerMac by viewModel.printerMacAddress.collectAsStateWithLifecycle()
     val printerName by viewModel.printerName.collectAsStateWithLifecycle()
     val allCustomers by viewModel.allCustomers.collectAsStateWithLifecycle()
+    val ordersEnabled by viewModel.ordersEnabled.collectAsStateWithLifecycle()
+    val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
 
     val matchedCustomer = remember(sale, allCustomers) {
         allCustomers.find {
@@ -69,6 +73,8 @@ fun TicketDialog(
     var showScanDialog by remember { mutableStateOf(false) }
     var showPdfExportDialog by remember { mutableStateOf(false) }
     var isPreviewMinimized by remember { mutableStateOf(false) }
+    var isGeneratingOrder by remember { mutableStateOf(false) }
+    var createdOrderNumber by remember { mutableStateOf<Int?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -327,6 +333,41 @@ fun TicketDialog(
                         )
                     }
 
+                    if (ordersEnabled) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (!isGeneratingOrder) {
+                                    isGeneratingOrder = true
+                                    viewModel.generateOrderFromSale(
+                                        sale = sale,
+                                        items = items,
+                                        onDone = { order ->
+                                            isGeneratingOrder = false
+                                            createdOrderNumber = order.orderNumber
+                                        },
+                                        onError = { msg ->
+                                            isGeneratingOrder = false
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isGeneratingOrder,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("generate_order_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isGeneratingOrder) "Generando..." else "Generar pedido ($ordersLabel)",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
                     // Secondary actions: PDF, Image, WhatsApp
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val wideActions = maxWidth >= 340.dp
@@ -489,6 +530,31 @@ fun TicketDialog(
                 )
             },
             onDismiss = { showPdfExportDialog = false }
+        )
+    }
+
+    createdOrderNumber?.let { ordNum ->
+        AlertDialog(
+            onDismissRequest = { createdOrderNumber = null },
+            title = { Text("Pedido #$ordNum creado", fontWeight = FontWeight.Bold) },
+            text = { Text("El pedido #$ordNum fue enviado a $ordersLabel correctamente.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        createdOrderNumber = null
+                        onDismiss()
+                        viewModel.requestNavigateToRoute("orders")
+                    },
+                    modifier = Modifier.testTag("view_generated_order_button")
+                ) {
+                    Text("Ver pedido")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { createdOrderNumber = null }) {
+                    Text("Cerrar")
+                }
+            }
         )
     }
 }

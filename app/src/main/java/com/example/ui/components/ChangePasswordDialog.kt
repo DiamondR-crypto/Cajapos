@@ -35,11 +35,9 @@ fun ChangePasswordDialog(
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
-    val cloudUsername by viewModel.cloudUsername.collectAsStateWithLifecycle()
     val activeUser = currentUser?.username?.ifBlank { null }
-        ?: cloudUsername.ifBlank { null }
-        ?: viewModel.prefs.cloudUsername.ifBlank { null }
-        ?: currentUser?.username.orEmpty()
+        ?: viewModel.prefs.ownerEmail.ifBlank { null }
+        ?: "admin"
 
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }

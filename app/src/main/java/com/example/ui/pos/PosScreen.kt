@@ -134,6 +134,17 @@ fun PosScreen(
         }
     }
 
+    val pendingOrderCustomer by viewModel.pendingOrderCustomer.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingOrderCustomer) {
+        if (pendingOrderCustomer != null) {
+            val pair = viewModel.consumePendingOrderCustomer()
+            if (pair != null) {
+                customerName = pair.first
+                customerDoc = pair.second
+            }
+        }
+    }
+
     val filteredProducts = remember(products, searchQuery, selectedCategory) {
         products.filter { product ->
             val productCategory = product.category.trim().ifBlank { "General" }

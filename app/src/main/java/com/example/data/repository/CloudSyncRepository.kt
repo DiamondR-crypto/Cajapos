@@ -1,29 +1,44 @@
 package com.example.data.repository
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.util.Base64
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.local.*
+import com.example.data.remote.*
+import com.example.data.remote.SupabasePosMappers.toSupaCasheaSettlement
+import com.example.data.remote.SupabasePosMappers.toSupaCustomer
+import com.example.data.remote.SupabasePosMappers.toSupaDeliveryNote
+import com.example.data.remote.SupabasePosMappers.toSupaDeliveryNoteItem
+import com.example.data.remote.SupabasePosMappers.toSupaExpense
+import com.example.data.remote.SupabasePosMappers.toSupaProduct
+import com.example.data.remote.SupabasePosMappers.toSupaProductUpsertNoStock
+import com.example.data.remote.SupabasePosMappers.toSupaPurchaseInvoice
+import com.example.data.remote.SupabasePosMappers.toSupaQuote
+import com.example.data.remote.SupabasePosMappers.toSupaQuoteItem
+import com.example.data.remote.SupabasePosMappers.toSupaSale
+import com.example.data.remote.SupabasePosMappers.toSupaSaleItem
+import com.example.data.remote.SupabasePosMappers.toSupaSupplier
+import com.example.data.remote.SupabasePosMappers.toSupaTerminalRecord
+import com.example.data.remote.SupabasePosMappers.toSupaUser
+import com.example.utils.SecureEncryptedBackupManager
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.createSupabaseClient
-import io.github.jan.supabase.postgrest.Postgrest
-import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.serializer.KotlinXSerializer
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.encodeToJsonElement
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -34,8 +49,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
     private val TAG = "CloudSyncSupabase"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var pollerJob: Job? = null
-    private var liveStreamingPollerJob: Job? = null
+    private var flushRetryJob: Job? = null
+    private var networkCallbackRegistered = false
+
+    private val outboxHelper by lazy { SupabaseOutboxHelper(localRepository.pendingWriteDao()) }
+    private val realtimeHelper by lazy { SupabaseRealtimeHelper(localRepository) }
+
+    val pendingWritesCount: Flow<Int> = localRepository.pendingWriteDao().observePendingCount()
 
     @Volatile
     private var cachedHostReachable: Boolean? = null
@@ -50,10 +70,6 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         prettyPrint = false
     }
 
-    /**
-     * Determines whether valid, non-placeholder credentials have been provided.
-     * Prevents invalid WebSocket connections or unauthorized Supabase calls when in offline or demo mode.
-     */
     fun isConfigured(): Boolean {
         return try {
             val url = BuildConfig.SUPABASE_URL.trim()
@@ -65,9 +81,15 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 key.isNotBlank() &&
                 key != "demo-key" &&
                 !key.contains("demo", ignoreCase = true)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
+    }
+
+    fun logStartupConfigStatus(): Boolean {
+        val configured = isConfigured()
+        Log.i(TAG, "Supabase isConfigured() = $configured")
+        return configured
     }
 
     private fun extractSupabaseHost(): String? {
@@ -83,7 +105,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         if (!isConfigured()) return false
         val now = System.currentTimeMillis()
         val cached = cachedHostReachable
-        val cacheDurationMs = if (cached == false) 10 * 60 * 1000L else 60 * 1000L
+        val cacheDurationMs = if (cached == false) 30_000L else 60_000L
         if (!forceCheck && cached != null && (now - lastHostCheckTimestampMs) < cacheDurationMs) {
             return cached
         }
@@ -91,34 +113,15 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         val reachable = withContext(Dispatchers.IO) {
             try {
                 val addr = InetAddress.getByName(host)
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(addr, 443), 2500)
-                }
+                Socket().use { socket -> socket.connect(InetSocketAddress(addr, 443), 2500) }
                 true
             } catch (_: Throwable) {
                 false
             }
         }
-        if (cached != reachable) {
-            if (!reachable) {
-                Log.i(TAG, "Host de Supabase '$host' no accesible (sin DNS o sin conexión); operando con modo local/Firebase.")
-            } else {
-                Log.i(TAG, "Host de Supabase '$host' disponible.")
-            }
-        }
         cachedHostReachable = reachable
         lastHostCheckTimestampMs = now
         return reachable
-    }
-
-    private fun isCloudSyncEnabled(): Boolean = localRepository.prefs.isCloudConnected && isConfigured() && supabaseUserId() != null
-
-    fun stopSync() {
-        pollerJob?.cancel()
-        pollerJob = null
-        liveStreamingPollerJob?.cancel()
-        liveStreamingPollerJob = null
-        isLiveStreamingActive = false
     }
 
     private fun isNetworkOrDnsFailure(t: Throwable): Boolean {
@@ -157,9 +160,16 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     supabaseUrl = BuildConfig.SUPABASE_URL.trim(),
                     supabaseKey = BuildConfig.SUPABASE_KEY.trim()
                 ) {
+                    defaultSerializer = KotlinXSerializer(json)
                     install(Postgrest)
                     install(Realtime)
-                    install(Auth)
+                    install(Auth) {
+                        sessionManager = CatalogoPrefsSessionManager(
+                            context = localRepository.prefs.appContext,
+                            prefsName = "supabase_pos_auth",
+                            key = "sesion"
+                        )
+                    }
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "No se pudo inicializar Supabase: ${t.message}")
@@ -170,1135 +180,711 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
-    suspend fun signInWithSupabaseGoogle(idToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+    // ---- Session & Owner Identity (Bloque 1) ----
+
+    suspend fun loadStoredSession(): Boolean = withContext(Dispatchers.IO) {
+        val client = supabase ?: return@withContext false
         try {
-            supabase?.auth?.signInWith(IDToken) {
-                this.idToken = idToken
+            val loaded = client.auth.loadFromStorage()
+            loaded || client.auth.currentSessionOrNull() != null
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo cargar la sesión guardada de Supabase: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun signInWithSupabaseGoogle(idToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) {
+            return@withContext Result.failure(IllegalStateException("Supabase no está configurado en esta compilación."))
+        }
+        val cleanToken = idToken.trim()
+        if (cleanToken.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Token de Google vacío."))
+        }
+        val client = supabase
+            ?: return@withContext Result.failure(IllegalStateException("No se pudo inicializar el cliente de Supabase."))
+        try {
+            client.auth.signInWith(IDToken) {
+                this.idToken = cleanToken
                 provider = Google
             }
+            if (client.auth.currentSessionOrNull() == null) {
+                return@withContext Result.failure(IllegalStateException("Supabase no devolvió una sesión activa."))
+            }
+            Log.i(TAG, "Sesión de Supabase iniciada correctamente con Google.")
             Result.success(Unit)
         } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Error en Supabase Google Auth: ${e.message}")
             Result.failure(e)
         }
     }
 
-    fun supabaseUserId(): String? = supabase?.auth?.currentUserOrNull()?.id
+    fun hasActiveSupabaseSession(): Boolean = try {
+        supabase?.auth?.currentSessionOrNull() != null
+    } catch (_: Exception) {
+        false
+    }
+
+    fun supabaseUserId(): String? = try {
+        supabase?.auth?.currentUserOrNull()?.id ?: supabase?.auth?.currentSessionOrNull()?.user?.id
+    } catch (_: Exception) {
+        null
+    }
+
+    fun supabaseUserEmail(): String? = try {
+        (supabase?.auth?.currentUserOrNull()?.email ?: supabase?.auth?.currentSessionOrNull()?.user?.email)
+            ?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
 
     suspend fun signOutSupabase() = withContext(Dispatchers.IO) {
-        try {
-            supabase?.auth?.signOut()
-        } catch (_: Exception) {}
+        stopSync()
+        try { supabase?.auth?.signOut() } catch (_: Exception) {}
+        try { supabase?.auth?.sessionManager?.deleteSession() } catch (_: Exception) {}
     }
 
-    /**
-     * Resolves the active user ID for the cloud backup and sync.
-     */
-    fun getEffectiveUserId(explicitUserId: String? = null): String {
-        if (!explicitUserId.isNullExcludingBlank()) {
-            return explicitUserId!!.trim()
-        }
-        supabaseUserId()?.let { return it }
+    private fun resolvedOwnerIdentity(): Pair<String, String>? {
         val prefs = localRepository.prefs
-        return when {
-            prefs.cloudUsername.isNotBlank() -> prefs.cloudUsername.trim()
-            prefs.googleAccount.isNotBlank() -> prefs.googleAccount.trim()
-            prefs.companyGoogleAccount.isNotBlank() -> prefs.companyGoogleAccount.trim()
-            else -> ""
-        }
+        val email = (supabaseUserEmail() ?: prefs.ownerEmail.ifBlank { prefs.googleAccount })
+            .trim().lowercase()
+        val uid = (prefs.ownerUid.ifBlank { supabaseUserId().orEmpty() }).trim()
+        if (email.isBlank() || uid.isBlank()) return null
+        return email to uid
     }
 
-    private fun String?.isNullExcludingBlank(): Boolean = this == null || this.trim().isEmpty()
+    private fun isOutboxEnabled(): Boolean =
+        isConfigured() && resolvedOwnerIdentity() != null
 
-    /**
-     * Valida las credenciales ingresadas contra la tabla 'app_users' o 'users' en Supabase,
-     * o permite el acceso inmediato si se usan las credenciales maestras configuradas en BuildConfig.
-     */
-    suspend fun authenticateUser(username: String, pinOrPass: String): Result<Boolean> {
-        val cleanUser = username.trim()
-        val cleanPass = pinOrPass.trim()
+    // ---- Sync lifecycle: Single Launch Pull + Realtime + Reconnect (Bloques 3, 4, 5) ----
 
-        // 1. Validar credenciales de acceso maestro / activación (solo si están configuradas)
-        val masterUser = BuildConfig.MASTER_USER
-        val masterPin = BuildConfig.MASTER_PIN
-        if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
-            cleanUser.equals(masterUser, ignoreCase = true) && cleanPass == masterPin
-        ) {
-            Log.i(TAG, "Autenticación exitosa mediante credencial maestra.")
-            return Result.success(true)
+    fun startSync(onRemoteSaleOrItemArrived: suspend () -> Unit = {}) {
+        if (!isConfigured() || !hasActiveSupabaseSession()) {
+            Log.i(TAG, "Supabase sync en espera: sin sesión activa o sin configuración.")
+            return
         }
+        val client = supabase ?: return
+        val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+        if (email.isBlank()) return
 
-        if (cleanUser.isBlank() || cleanPass.isBlank()) {
-            return Result.failure(Exception("El usuario y la contraseña no pueden estar vacíos."))
-        }
-
-        // 2. Validar contra la nube de Supabase si está configurada y accesible
-        if (!isConfigured()) {
-            return Result.failure(Exception("Supabase no está configurado."))
-        }
-        if (!isHostReachable(forceCheck = true)) {
-            return Result.failure(Exception("No se pudo conectar con el servidor de Supabase. Verifica tu conexión o URL."))
-        }
-
-        return try {
-            val client = supabase
-            if (client == null) {
-                return Result.failure(Exception("No se pudo conectar al cliente de Supabase."))
-            }
-
-            // Consultar tabla 'app_users' o 'users' en Supabase
-            val response = client.postgrest["app_users"]
-                .select {
-                    filter {
-                        eq("username", cleanUser)
-                        eq("pin", cleanPass)
-                    }
-                }
-                .decodeList<Map<String, Any>>()
-
-            if (response.isNotEmpty()) {
-                Log.i(TAG, "¡Usuario $cleanUser autenticado correctamente en Supabase!")
-                Result.success(true)
-            } else {
-                // Intentar tabla alternativa 'users'
-                val altResponse = client.postgrest["users"]
-                    .select {
-                        filter {
-                            eq("name", cleanUser)
-                            eq("pin", cleanPass)
-                        }
-                    }
-                    .decodeList<Map<String, Any>>()
-
-                if (altResponse.isNotEmpty()) {
-                    Log.i(TAG, "¡Usuario $cleanUser autenticado correctamente en Supabase (tabla users)!")
-                    Result.success(true)
-                } else {
-                    Result.failure(Exception("Usuario o contraseña incorrectos en Supabase."))
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error validando credenciales en Supabase: ${e.message}")
-            Result.failure(Exception("Error de conexión con Supabase: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Modifica la contraseña del usuario en la plataforma de Supabase (y en tablas locales/remotas).
-     * Valida la contraseña actual antes de actualizar.
-     */
-    suspend fun changeSupabasePassword(
-        username: String,
-        currentPass: String,
-        newPass: String
-    ): Result<Boolean> {
-        val cleanUser = username.trim()
-        val cleanCurrent = currentPass.trim()
-        val cleanNew = newPass.trim()
-
-        if (cleanUser.isBlank()) {
-            return Result.failure(Exception("Nombre de usuario no válido."))
-        }
-        if (cleanCurrent.isBlank()) {
-            return Result.failure(Exception("Debe ingresar la contraseña actual."))
-        }
-        if (cleanNew.isBlank()) {
-            return Result.failure(Exception("La nueva contraseña no puede estar vacía."))
-        }
-        if (cleanNew.length < 4) {
-            return Result.failure(Exception("La nueva contraseña debe tener al menos 4 caracteres."))
-        }
-
-        // 1. Validar la contraseña actual
-        val authResult = authenticateUser(cleanUser, cleanCurrent)
-        if (authResult.isFailure) {
-            // Verificar también si coincide con la clave guardada en preferencias locales o master
-            val masterUser = BuildConfig.MASTER_USER
-            val masterPin = BuildConfig.MASTER_PIN
-            val localMasterMatch = (masterUser.isNotBlank() && masterPin.isNotBlank() &&
-                    cleanUser.equals(masterUser, ignoreCase = true) && cleanCurrent == masterPin) ||
-                (masterUser.isNotBlank() && cleanUser.equals(masterUser, ignoreCase = true) &&
-                    cleanCurrent == localRepository.prefs.cloudPassword && localRepository.prefs.cloudPassword.isNotBlank()) ||
-                (cleanCurrent == localRepository.prefs.cloudPassword && localRepository.prefs.cloudPassword.isNotBlank())
-            if (!localMasterMatch) {
-                return Result.failure(Exception("La contraseña actual es incorrecta."))
-            }
-        }
-
-        if (!isConfigured() || !isHostReachable(forceCheck = true)) {
-            // Modo local sin backend accesible
-            return Result.success(true)
-        }
-
-        return try {
-            val client = supabase ?: return Result.failure(Exception("Cliente Supabase no inicializado."))
-
-            // Actualizar en 'app_users'
-            try {
-                client.postgrest["app_users"].update(
-                    {
-                        set("pin", cleanNew)
-                    }
-                ) {
-                    filter {
-                        eq("username", cleanUser)
-                    }
-                }
-                Log.i(TAG, "Contraseña actualizada exitosamente en tabla 'app_users' de Supabase.")
-            } catch (e: Exception) {
-                Log.d(TAG, "Tabla app_users no pudo ser actualizada: ${e.message}")
-            }
-
-            // Actualizar en 'users'
-            try {
-                client.postgrest["users"].update(
-                    {
-                        set("pin", cleanNew)
-                    }
-                ) {
-                    filter {
-                        eq("name", cleanUser)
-                    }
-                }
-                Log.i(TAG, "Contraseña actualizada exitosamente en tabla 'users' de Supabase.")
-            } catch (e: Exception) {
-                Log.d(TAG, "Tabla users no pudo ser actualizada: ${e.message}")
-            }
-
-            Result.success(true)
-        } catch (e: Exception) {
-            Log.w(TAG, "Error actualizando contraseña en Supabase: ${e.message}")
-            Result.failure(Exception("No se pudo actualizar la contraseña en Supabase: ${e.localizedMessage}"))
-        }
-    }
-
-    /**
-     * Sincroniza instantáneamente el inventario y facturación al backend de Supabase en formato JSON.
-     * Envía el objeto JSON del inventario a la columna 'data_inventory' y los datos de facturación
-     * a la columna 'tickets_log' bajo el 'user_id' correspondiente.
-     */
-    fun syncInstantBackend(explicitUserId: String? = null) {
-        val prefs = localRepository.prefs
-        if (!isCloudSyncEnabled()) return
-        val userId = getEffectiveUserId(explicitUserId)
-        if (userId.isBlank()) return
-
+        registerNetworkReconnectCallback()
         scope.launch {
-            try {
-                if (!isHostReachable()) {
-                    return@launch
-                }
-                val localProducts = localRepository.allProducts.first()
-                val localSales = localRepository.allSales.first()
-
-                val productItems = localProducts.map { p ->
-                    SupabaseInventoryProductItem(
-                        id = p.id,
-                        code = p.code,
-                        name = p.name,
-                        category = p.category,
-                        priceUsd = p.priceUsd,
-                        costPriceUsd = p.costPriceUsd,
-                        stock = p.stock,
-                        invoiceNumber = p.invoiceNumber,
-                        isTaxExempt = p.isTaxExempt,
-                        hasCommission = p.hasCommission,
-                        commissionPercentage = p.commissionPercentage,
-                        commissionAmountUsd = p.commissionAmountUsd,
-                        isRecipe = p.isRecipe,
-                        isCombo = p.isCombo,
-                        comboItemsJson = p.comboItemsJson,
-                        aisleNumber = p.aisleNumber,
-                        aisleQuantity = p.aisleQuantity,
-                        depotQuantity = p.depotQuantity,
-                        counterQuantity = p.counterQuantity,
-                        wholesalePriceUsd = p.wholesalePriceUsd
-                    )
-                }
-
-                val inventoryPayload = SupabaseInventoryPayload(
-                    storeName = prefs.storeName,
-                    storeRif = prefs.storeRif,
-                    totalItems = productItems.size,
-                    totalStockUnits = productItems.sumOf { it.stock },
-                    valuationUsd = productItems.sumOf { it.stock * it.priceUsd },
-                    updatedAt = System.currentTimeMillis(),
-                    products = productItems
-                )
-
-                val ticketRecords = mutableListOf<SupabaseTicketRecord>()
-                for (sale in localSales) {
-                    val saleItems = localRepository.getItemsForSale(sale.id).first()
-                    val ticketItems = saleItems.map { item ->
-                        SupabaseTicketItem(
-                            productId = item.productId,
-                            productName = item.productName,
-                            quantity = item.quantity,
-                            priceUsd = item.priceUsd,
-                            isTaxExempt = item.isTaxExempt,
-                            commissionUsd = item.commissionUsd
-                        )
-                    }
-
-                    ticketRecords.add(
-                        SupabaseTicketRecord(
-                            id = sale.id,
-                            customerName = sale.customerName,
-                            customerDocument = sale.customerDocument,
-                            timestamp = sale.timestamp,
-                            rateBcv = sale.rateBcv,
-                            totalUsd = sale.totalUsd,
-                            totalBs = sale.totalBs,
-                            paymentCashUsd = sale.paymentCashUsd,
-                            paymentMobileBs = sale.paymentMobileBs,
-                            paymentCardBs = sale.paymentCardBs,
-                            paymentCreditUsd = sale.paymentCreditUsd,
-                            paymentCasheaUsd = sale.paymentCasheaUsd,
-                            cashierName = sale.cashierName,
-                            cashRegisterNumber = sale.cashRegisterNumber,
-                            igtfUsd = sale.igtfUsd,
-                            ivaUsd = sale.ivaUsd,
-                            discountUsd = sale.discountUsd,
-                            withholdingVoucherNumber = sale.withholdingVoucherNumber,
-                            withholdingStatus = sale.withholdingStatus,
-                            items = ticketItems
-                        )
-                    )
-                }
-
-                val ticketsPayload = SupabaseTicketsLogPayload(
-                    totalTicketsCount = ticketRecords.size,
-                    totalSalesUsd = ticketRecords.sumOf { it.totalUsd },
-                    totalSalesBs = ticketRecords.sumOf { it.totalBs },
-                    lastTicketAt = ticketRecords.maxOfOrNull { it.timestamp } ?: 0L,
-                    tickets = ticketRecords
-                )
-
-                val dataInventoryJsonElement: JsonElement = json.encodeToJsonElement(inventoryPayload)
-                val ticketsLogJsonElement: JsonElement = json.encodeToJsonElement(ticketsPayload)
-                val dataInventoryJsonString: String = json.encodeToString(SupabaseInventoryPayload.serializer(), inventoryPayload)
-                val ticketsLogJsonString: String = json.encodeToString(SupabaseTicketsLogPayload.serializer(), ticketsPayload)
-
-                val jsonSyncRecord = SupabaseUserBackendSyncRecord(
-                    userId = userId,
-                    dataInventory = dataInventoryJsonElement,
-                    ticketsLog = ticketsLogJsonElement,
-                    updatedAt = System.currentTimeMillis()
-                )
-
-                val stringSyncRecord = SupabaseUserBackendSyncStringRecord(
-                    userId = userId,
-                    dataInventory = dataInventoryJsonString,
-                    ticketsLog = ticketsLogJsonString,
-                    updatedAt = System.currentTimeMillis()
-                )
-
-                Log.d(TAG, "Preparando respaldo instantáneo JSON en Supabase para user_id: $userId (${productItems.size} productos, ${ticketRecords.size} tickets)...")
-
-                if (!isConfigured()) {
-                    Log.i(TAG, "Modo local: Respaldo instantáneo JSON resguardado en almacenamiento interno.")
-                    return@launch
-                }
-
-                val client = supabase ?: return@launch
-
-                // Upsert into Supabase backend tables targeting 'user_id', 'data_inventory', and 'tickets_log'
-                var syncedSuccessfully = false
-
-                val candidateTables = listOf("user_sync", "user_data", "inventories", "company_backups", "app_sync", "account_sync")
-
-                for (table in candidateTables) {
-                    if (cachedHostReachable == false) break
-                    try {
-                        client.postgrest[table].upsert(jsonSyncRecord)
-                        syncedSuccessfully = true
-                        Log.i(TAG, "RESPALDO INSTANTÁNEO EN SUPABASE EXITOSO en tabla '$table' con JSON para user_id '$userId'")
-                        break
-                    } catch (e: Exception) {
-                        if (markHostUnreachableIfNetworkError(e)) break
-                        try {
-                            client.postgrest[table].upsert(stringSyncRecord)
-                            syncedSuccessfully = true
-                            Log.i(TAG, "RESPALDO INSTANTÁNEO EN SUPABASE EXITOSO en tabla '$table' (formato texto) para user_id '$userId'")
-                            break
-                        } catch (e2: Exception) {
-                            if (markHostUnreachableIfNetworkError(e2)) break
-                            Log.d(TAG, "Tabla '$table' no compatible o no disponible: ${e2.message}")
-                        }
-                    }
-                }
-
-                // Also maintain legacy individual table syncing for maximum cross-compatibility
-                if (cachedHostReachable != false) {
-                    uploadFullAccountBackup(userId)
-                }
-
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error en respaldo instantáneo de inventario y tickets: ${e.message}")
-            }
+            if (!isHostReachable()) return@launch
+            flushPendingWrites(ignoreBackoff = true)
+            realtimeHelper.pullAllFromSupabaseOnce(client, email)
+            realtimeHelper.startRealtimeSubscriptions(client, email, scope, onRemoteSaleOrItemArrived)
         }
     }
 
-    /**
-     * Pulls the backend JSON inventory and tickets from Supabase for the given user_id and updates Room locally.
-     */
-    suspend fun pullInstantBackend(explicitUserId: String? = null): Boolean {
-        if (!isHostReachable()) return false
+    fun stopSync() {
+        flushRetryJob?.cancel()
+        flushRetryJob = null
+        scope.launch {
+            realtimeHelper.stopRealtimeSubscriptions(supabase)
+        }
+    }
+
+    suspend fun pullAllOnce(): Boolean {
         val client = supabase ?: return false
-        val userId = getEffectiveUserId(explicitUserId)
-        if (userId.isBlank()) return false
-
-        val candidateTables = listOf("user_sync", "user_data", "inventories", "company_backups", "app_sync", "account_sync")
-
-        for (table in candidateTables) {
-            if (cachedHostReachable == false) break
-            try {
-                val records = client.postgrest[table]
-                    .select {
-                        filter {
-                            eq("user_id", userId)
-                        }
-                    }
-                    .decodeList<SupabaseUserBackendSyncRecord>()
-
-                if (records.isNotEmpty()) {
-                    val syncData = records.first()
-                    try {
-                        val inventoryPayload = json.decodeFromJsonElement<SupabaseInventoryPayload>(syncData.dataInventory)
-                        if (inventoryPayload.products.isNotEmpty()) {
-                            val localProducts = localRepository.allProducts.first()
-                            for (remote in inventoryPayload.products) {
-                                val existing = localProducts.find { it.code == remote.code || it.name == remote.name }
-                                // El stock es autoritativo en el equipo que registra la venta; el servidor va por detrás y no debe sobrescribirlo.
-                                val p = Product(
-                                    id = existing?.id ?: 0,
-                                    code = remote.code,
-                                    name = remote.name,
-                                    category = remote.category,
-                                    priceUsd = remote.priceUsd,
-                                    costPriceUsd = remote.costPriceUsd,
-                                    stock = existing?.stock ?: remote.stock,
-                                    invoiceNumber = remote.invoiceNumber,
-                                    isTaxExempt = remote.isTaxExempt,
-                                    hasCommission = remote.hasCommission,
-                                    commissionPercentage = remote.commissionPercentage,
-                                    commissionAmountUsd = remote.commissionAmountUsd,
-                                    isRecipe = remote.isRecipe,
-                                    isCombo = remote.isCombo,
-                                    comboItemsJson = remote.comboItemsJson,
-                                    aisleNumber = remote.aisleNumber,
-                                    aisleQuantity = remote.aisleQuantity,
-                                    depotQuantity = remote.depotQuantity,
-                                    counterQuantity = remote.counterQuantity,
-                                    wholesalePriceUsd = remote.wholesalePriceUsd
-                                )
-                                if (existing == null) {
-                                    localRepository.insertProduct(p)
-                                } else {
-                                    localRepository.updateProduct(p)
-                                }
-                            }
-                            Log.i(TAG, "Inventario sincronizado desde la nube Supabase (${inventoryPayload.products.size} productos) para user_id '$userId'")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "No se pudo decodificar data_inventory JSON: ${e.message}")
-                    }
-
-                    try {
-                        val ticketsPayload = json.decodeFromJsonElement<SupabaseTicketsLogPayload>(syncData.ticketsLog)
-                        if (ticketsPayload.tickets.isNotEmpty()) {
-                            val localSales = localRepository.allSales.first()
-                            val existingTimestamps = localSales.map { it.timestamp }.toSet()
-                            for (remoteTicket in ticketsPayload.tickets) {
-                                if (!existingTimestamps.contains(remoteTicket.timestamp)) {
-                                    val sale = Sale(
-                                        id = 0,
-                                        customerName = remoteTicket.customerName,
-                                        customerDocument = remoteTicket.customerDocument,
-                                        timestamp = remoteTicket.timestamp,
-                                        rateBcv = remoteTicket.rateBcv,
-                                        totalUsd = remoteTicket.totalUsd,
-                                        totalBs = remoteTicket.totalBs,
-                                        paymentCashUsd = remoteTicket.paymentCashUsd,
-                                        paymentMobileBs = remoteTicket.paymentMobileBs,
-                                        paymentCardBs = remoteTicket.paymentCardBs,
-                                        paymentCreditUsd = remoteTicket.paymentCreditUsd,
-                                        paymentCasheaUsd = remoteTicket.paymentCasheaUsd,
-                                        cashierName = remoteTicket.cashierName,
-                                        cashRegisterNumber = remoteTicket.cashRegisterNumber,
-                                        igtfUsd = remoteTicket.igtfUsd,
-                                        ivaUsd = remoteTicket.ivaUsd,
-                                        discountUsd = remoteTicket.discountUsd,
-                                        withholdingVoucherNumber = remoteTicket.withholdingVoucherNumber,
-                                        withholdingStatus = remoteTicket.withholdingStatus
-                                    )
-                                    val items = remoteTicket.items.map { item ->
-                                        SaleItem(
-                                            id = 0,
-                                            saleId = 0,
-                                            productId = item.productId,
-                                            productName = item.productName,
-                                            quantity = item.quantity,
-                                            priceUsd = item.priceUsd,
-                                            isTaxExempt = item.isTaxExempt,
-                                            commissionUsd = item.commissionUsd
-                                        )
-                                    }
-                                    localRepository.insertImportedSale(sale, items)
-                                }
-                            }
-                            Log.i(TAG, "Facturación sincronizada desde la nube Supabase (${ticketsPayload.tickets.size} tickets) para user_id '$userId'")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "No se pudo decodificar tickets_log JSON: ${e.message}")
-                    }
-
-                    return true
-                }
-            } catch (e: Exception) {
-                if (markHostUnreachableIfNetworkError(e)) break
-                // Table might not exist or schema differs, try next candidate
-            }
-        }
-        return false
+        val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+        if (email.isBlank() || !hasActiveSupabaseSession() || !isHostReachable()) return false
+        flushPendingWrites(ignoreBackoff = true)
+        return realtimeHelper.pullAllFromSupabaseOnce(client, email)
     }
 
-    fun startSync() {
-        if (!isCloudSyncEnabled()) {
-            stopSync()
-            Log.i(TAG, "Cloud sync Supabase desactivado: operando con modo local/Firebase.")
-            return
-        }
-
-        scope.launch {
-            try {
-                if (!isHostReachable()) {
-                    return@launch
-                }
-                val client = supabase ?: return@launch
-                Log.d(TAG, "Iniciando sincronización con Supabase vía REST...")
-                pullInstantBackend()
-                if (cachedHostReachable != false) pullProducts(client)
-                if (cachedHostReachable != false) pullUsers(client)
-                if (cachedHostReachable != false) startInstantRealTimeSyncPoller()
-            } catch (t: Throwable) {
-                markHostUnreachableIfNetworkError(t)
-                Log.w(TAG, "Aviso sincronización inicial: ${t.message}")
-            }
-        }
-    }
-
-    private fun startInstantRealTimeSyncPoller() {
-        pollerJob?.cancel()
-        pollerJob = scope.launch {
-            while (isCloudSyncEnabled()) {
-                delay(30000L) // Background heartbeat sync every 30 seconds
-                if (isHostReachable()) {
-                    try {
-                        pullInstantBackend()
-                    } catch (e: Exception) {
-                        markHostUnreachableIfNetworkError(e)
-                        Log.d(TAG, "Aviso de sincronización en segundo plano: ${e.message}")
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun pullProducts(client: SupabaseClient) {
-        if (!isHostReachable()) return
+    private fun registerNetworkReconnectCallback() {
+        if (networkCallbackRegistered) return
         try {
-            val remoteProducts = client.postgrest["products"].select().decodeList<Product>()
-            val localProducts = localRepository.allProducts.first()
-            for (remote in remoteProducts) {
-                val existing = localProducts.find { it.code == remote.code || it.name == remote.name }
-                if (existing == null) {
-                    localRepository.insertProduct(remote.copy(id = 0))
-                } else {
-                    // El stock es autoritativo en el equipo que registra la venta; el servidor va por detrás y no debe sobrescribirlo.
-                    localRepository.updateProduct(
-                        existing.copy(
-                            priceUsd = remote.priceUsd,
-                            costPriceUsd = remote.costPriceUsd,
-                            invoiceNumber = remote.invoiceNumber,
-                            wholesalePriceUsd = remote.wholesalePriceUsd
-                        )
+            val cm = localRepository.prefs.appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    cachedHostReachable = null
+                    scope.launch {
+                        if (hasActiveSupabaseSession() && isHostReachable(forceCheck = true)) {
+                            flushPendingWrites(ignoreBackoff = true)
+                            val client = supabase ?: return@launch
+                            val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+                            if (email.isNotBlank()) {
+                                realtimeHelper.pullAllFromSupabaseOnce(client, email)
+                                realtimeHelper.startRealtimeSubscriptions(client, email, scope)
+                            }
+                        }
+                    }
+                }
+            })
+            networkCallbackRegistered = true
+        } catch (e: Exception) {
+            Log.d(TAG, "No se pudo registrar callback de red: ${e.message}")
+        }
+    }
+
+    // ---- Bloque 3: Single Idempotent Initial Migration & Restore ----
+
+    suspend fun runInitialMigrationIfNeeded(
+        firestoreBackupLoader: (suspend () -> FsEncryptedBackup?)? = null,
+        onRemoteSaleOrItemArrived: suspend () -> Unit = {}
+    ): Result<MigrationResult?> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || !hasActiveSupabaseSession()) {
+            return@withContext Result.success(null)
+        }
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
+            ?: return@withContext Result.failure(IllegalStateException("Identidad de dueño incompleta."))
+        val client = supabase
+            ?: return@withContext Result.failure(IllegalStateException("Cliente Supabase no disponible."))
+        if (!isHostReachable()) {
+            return@withContext Result.failure(IllegalStateException("Sin conexión a Supabase."))
+        }
+
+        val gateway = PostgrestMigrationGateway(client)
+        val roomSnapshot = SupabaseMigrationHelper.collectRoomSnapshot(localRepository, ownerEmail, ownerUid)
+        val roomHasData = roomSnapshot.products.isNotEmpty() ||
+            roomSnapshot.sales.isNotEmpty() ||
+            roomSnapshot.customers.isNotEmpty() ||
+            roomSnapshot.expenses.isNotEmpty() ||
+            roomSnapshot.purchaseInvoices.isNotEmpty() ||
+            localRepository.prefs.isCompanyRegistered
+
+        val res = if (roomHasData) {
+            val migId = SupabaseMigrationHelper.buildMigrationId(roomSnapshot.sourceDeviceId, roomSnapshot.exportedAtMs)
+            if (localRepository.prefs.lastSupabaseMigrationId == migId || gateway.hasMigration(migId, ownerEmail)) {
+                localRepository.prefs.lastSupabaseMigrationId = migId
+                Result.success(
+                    MigrationResult(
+                        migrationId = migId,
+                        alreadyApplied = true,
+                        productsCount = roomSnapshot.products.size,
+                        customersCount = roomSnapshot.customers.size,
+                        salesCount = roomSnapshot.sales.size,
+                        expensesCount = roomSnapshot.expenses.size,
+                        purchasesCount = roomSnapshot.purchaseInvoices.size
                     )
-                }
+                )
+            } else {
+                SupabaseMigrationHelper.migrateSnapshotToSupabase(
+                    snapshot = roomSnapshot,
+                    ownerEmail = ownerEmail,
+                    ownerUid = ownerUid,
+                    mappingDao = localRepository.cloudIdMappingDao(),
+                    gateway = gateway
+                ).also { r -> r.onSuccess { localRepository.prefs.lastSupabaseMigrationId = it.migrationId } }
             }
-        } catch (e: Exception) {
-            markHostUnreachableIfNetworkError(e)
-            Log.w(TAG, "Sincronización de productos no disponible: ${e.message}")
+        } else if (!gateway.hasAnyRemoteProducts(ownerEmail) && firestoreBackupLoader != null) {
+            val fsBackup = firestoreBackupLoader()
+            if (fsBackup != null && fsBackup.encryptedPayload.isNotBlank()) {
+                restoreFirestoreBackupPackageAndMigrate(fsBackup).map { it }
+            } else {
+                Result.success(null)
+            }
+        } else {
+            Result.success(null)
         }
+
+        flushPendingWrites(ignoreBackoff = true)
+        realtimeHelper.pullAllFromSupabaseOnce(client, ownerEmail)
+        realtimeHelper.startRealtimeSubscriptions(client, ownerEmail, scope, onRemoteSaleOrItemArrived)
+        return@withContext res
     }
 
-    private suspend fun pullUsers(client: SupabaseClient) {
-        if (!isHostReachable()) return
-        try {
-            val remoteUsers = client.postgrest["users"].select().decodeList<User>()
-            for (remote in remoteUsers) {
-                val existing = localRepository.getUserByUsername(remote.username)
-                if (existing == null) {
-                    localRepository.insertUser(remote.copy(id = 0))
-                }
+    suspend fun restoreFirestoreBackupPackageAndMigrate(fsBackup: FsEncryptedBackup): Result<MigrationResult> =
+        withContext(Dispatchers.IO) {
+            val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
+                ?: return@withContext Result.failure(IllegalStateException("Inicia sesión con Google para restaurar."))
+            val client = supabase
+                ?: return@withContext Result.failure(IllegalStateException("Cliente Supabase no disponible."))
+            val db = AppDatabase.getDatabase(localRepository.prefs.appContext)
+            val backupMgr = SecureEncryptedBackupManager(localRepository.prefs.appContext, db)
+            val encryptedBytes = Base64.decode(fsBackup.encryptedPayload, Base64.NO_WRAP)
+            val pkg = backupMgr.decryptBackupPackage(encryptedBytes).getOrElse {
+                return@withContext Result.failure(it)
             }
-        } catch (e: Exception) {
-            markHostUnreachableIfNetworkError(e)
-            Log.w(TAG, "Sincronización de usuarios no disponible: ${e.message}")
-        }
-    }
-
-    fun pushProduct(product: Product) {
-        if (!isCloudSyncEnabled()) return
-        syncInstantBackend()
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["products"].upsert(product)
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error enviando producto a la nube: ${e.message}")
-            }
-        }
-    }
-
-    fun pushSale(sale: Sale, items: List<SaleItem>) {
-        if (!isCloudSyncEnabled()) return
-        syncInstantBackend()
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["sales"].insert(sale)
-                items.forEach { item ->
-                    client.postgrest["sale_items"].insert(item)
-                }
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error enviando venta a la nube: ${e.message}")
-            }
-        }
-    }
-
-    fun pushUser(user: User) {
-        if (!isCloudSyncEnabled()) return
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["users"].upsert(user)
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error enviando usuario a la nube: ${e.message}")
-            }
-        }
-    }
-
-    fun pushPurchaseInvoice(invoice: PurchaseInvoice) {
-        if (!isCloudSyncEnabled()) return
-        syncInstantBackend()
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["purchase_invoices"].upsert(invoice)
-                Log.i(TAG, "Factura de compra transmitida en vivo a la nube.")
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error enviando factura de compra a la nube: ${e.message}")
-            }
-        }
-    }
-
-    var isLiveStreamingActive: Boolean = false
-        private set
-
-    /**
-     * Checks if multiple devices are using the same Google Account.
-     * If multiple devices are active, enables LIVE STREAMING mode to sync invoices, purchases, and deduct stock in real time across all cash registers.
-     */
-    fun checkAndStartMultiDeviceLiveStreaming(googleAccount: String) {
-        val prefs = localRepository.prefs
-        if (!isConfigured() || googleAccount.isBlank()) {
-            isLiveStreamingActive = false
-            return
-        }
-
-        val client = supabase ?: return
-        scope.launch {
+            val snapshot = SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock(
+                pkg = pkg,
+                localRepository = localRepository,
+                ownerEmail = ownerEmail,
+                ownerUid = ownerUid
+            ).copy(
+                source = "firestore_backup",
+                sourceDeviceId = fsBackup.deviceId.ifBlank { localRepository.prefs.deviceUniqueId },
+                exportedAtMs = fsBackup.exportedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
             if (!isHostReachable()) {
-                isLiveStreamingActive = false
-                return@launch
+                return@withContext Result.failure(IllegalStateException("Respaldo restaurado en el teléfono; se subirá a Supabase cuando vuelva la señal."))
             }
-            try {
-                val devices = client.postgrest["devices"].select().decodeList<DeviceRegistration>()
-                val activeForAccount = devices.filter { it.googleAccount.equals(googleAccount, ignoreCase = true) }
-                val distinctDevices = activeForAccount.map { it.deviceId }.distinct()
+            val gateway = PostgrestMigrationGateway(client)
+            val result = SupabaseMigrationHelper.migrateSnapshotToSupabase(
+                snapshot = snapshot,
+                ownerEmail = ownerEmail,
+                ownerUid = ownerUid,
+                mappingDao = localRepository.cloudIdMappingDao(),
+                gateway = gateway
+            )
+            result.onSuccess { localRepository.prefs.lastSupabaseMigrationId = it.migrationId }
+            result
+        }
 
-                if (distinctDevices.size > 1 || prefs.isForceLiveStreaming) {
-                    isLiveStreamingActive = true
-                    Log.i(TAG, "TRANSMISIÓN EN VIVO MULTI-DISPOSITIVO ACTIVADA: ${distinctDevices.size} dispositivos usando $googleAccount.")
-                    startLiveStreamingPoller(client)
-                } else {
-                    isLiveStreamingActive = false
-                    Log.i(TAG, "Modo Dispositivo Único / Offline Autónomo con respaldos parciales para $googleAccount.")
-                }
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Verificación de dispositivos para transmisión en vivo: ${e.message}")
+    // ---- Bloque 4: Event-Driven Enqueue + Outbox Flush ----
+
+    fun scheduleFlushAsync(ignoreBackoff: Boolean = false) {
+        scope.launch { flushPendingWrites(ignoreBackoff) }
+    }
+
+    suspend fun flushPendingWrites(ignoreBackoff: Boolean = false): Pair<Int, Boolean> {
+        if (!isConfigured() || !hasActiveSupabaseSession()) return 0 to false
+        val client = supabase ?: return 0 to false
+        val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+        if (email.isBlank() || !isHostReachable()) return 0 to false
+
+        val (flushed, hadFailure) = outboxHelper.flushDueWrites(
+            gateway = PostgrestOutboxGateway(client),
+            ownerEmail = email,
+            ignoreBackoff = ignoreBackoff
+        )
+        if (hadFailure) {
+            flushRetryJob?.cancel()
+            flushRetryJob = scope.launch {
+                val pending = localRepository.pendingWriteDao().getAllPendingWrites()
+                val nextAt = pending.minOfOrNull { it.nextAttemptAtMs } ?: return@launch
+                val waitMs = maxOf(5_000L, nextAt - System.currentTimeMillis())
+                delay(waitMs)
+                flushPendingWrites(ignoreBackoff = false)
             }
+        }
+        return flushed to hadFailure
+    }
+
+    fun enqueueCompanyProfile() {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        val prefs = localRepository.prefs
+        val dto = SupaCompanyProfile(
+            ownerEmail = ownerEmail,
+            ownerUid = ownerUid,
+            storeName = prefs.storeName,
+            storeRif = prefs.storeRif,
+            storePhone = prefs.storePhone,
+            storeAddress = prefs.storeAddress,
+            bcvRate = maxOf(1.0, prefs.lastBcvRate.toDouble()),
+            minProfitMarginEnabled = prefs.isMinProfitMarginEnabled,
+            minProfitMarginPercent = prefs.minProfitMarginPercent.toDouble(),
+            cashRegisterCommissionEnabled = prefs.isCashRegisterCommissionEnabled,
+            commissionEnabledRegisters = prefs.commissionEnabledRegisters,
+            isCompanyRegistered = prefs.isCompanyRegistered,
+            companyRegisteredAt = prefs.companyRegisteredAt,
+            fiscalNextNumber = prefs.fiscalNextNumber
+        )
+        scope.launch {
+            outboxHelper.enqueueUpsert("pos_company_profiles", ownerEmail, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
         }
     }
 
-    private fun startLiveStreamingPoller(client: SupabaseClient) {
-        liveStreamingPollerJob?.cancel()
-        liveStreamingPollerJob = scope.launch {
-            while (isLiveStreamingActive) {
-                try {
-                    if (isHostReachable()) {
-                        pullLiveStreamingUpdates(client)
-                    }
-                } catch (e: Exception) {
-                    markHostUnreachableIfNetworkError(e)
-                    Log.w(TAG, "Fallo en ciclo de transmisión en vivo: ${e.message}")
-                }
-                delay(5000L) // Poll every 5 seconds for live real-time sync
+    fun enqueueProductCreate(product: Product, catalog: List<Product>) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val cid = SupabasePosMappers.productCloudId(product)
+            if (product.id > 0) {
+                mappingDao.upsert(CloudIdMapping(entityType = "product", localId = product.id, cloudId = cid))
             }
+            val prodMap = catalog.associateBy { it.id }
+            val localToCloud = mappingDao.getAllByType("product").associate { it.localId to it.cloudId }
+            val comboJson = if (product.isCombo && product.comboItemsJson.isNotBlank()) {
+                SupabasePosMappers.rewriteComboItemsToCloud(product.comboItemsJson, prodMap, localToCloud)
+            } else product.comboItemsJson
+            val dto = product.toSupaProduct(ownerEmail, ownerUid, cid, comboJson)
+            outboxHelper.enqueueUpsert("pos_products", cid, json.encodeToString(dto), ignoreDuplicates = false)
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueProductUpdateWithoutStock(product: Product, catalog: List<Product>, stockDelta: Double = 0.0) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val cid = SupabasePosMappers.productCloudId(product)
+            if (product.id > 0) {
+                mappingDao.upsert(CloudIdMapping(entityType = "product", localId = product.id, cloudId = cid))
+            }
+            val prodMap = catalog.associateBy { it.id }
+            val localToCloud = mappingDao.getAllByType("product").associate { it.localId to it.cloudId }
+            val comboJson = if (product.isCombo && product.comboItemsJson.isNotBlank()) {
+                SupabasePosMappers.rewriteComboItemsToCloud(product.comboItemsJson, prodMap, localToCloud)
+            } else product.comboItemsJson
+            val dto = product.toSupaProductUpsertNoStock(ownerEmail, ownerUid, cid, comboJson)
+            outboxHelper.enqueueUpsert("pos_products", cid, json.encodeToString(dto))
+            if (kotlin.math.abs(stockDelta) > 1e-6) {
+                outboxHelper.enqueueStockDelta(cid, stockDelta)
+            }
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueProductDelete(product: Product) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            val cid = localRepository.cloudIdMappingDao().getCloudId("product", product.id)
+                ?: SupabasePosMappers.productCloudId(product)
+            outboxHelper.enqueueDelete("pos_products", cid)
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueSaleRpc(sale: Sale, items: List<SaleItem>, catalogProducts: List<Product>) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val saleCid = SupabasePosMappers.saleCloudId(sale)
+            if (sale.id > 0) {
+                mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = sale.id, cloudId = saleCid))
+            }
+            val prodById = catalogProducts.associateBy { it.id }
+            val localToCloud = mappingDao.getAllByType("product").associate { it.localId to it.cloudId }
+            val supaSale = sale.toSupaSale(ownerEmail, ownerUid, localRepository.prefs.deviceUniqueId, saleCid)
+            val supaItems = items.mapIndexed { idx, item ->
+                val prodCid = localToCloud[item.productId]
+                    ?: prodById[item.productId]?.let { SupabasePosMappers.productCloudId(it) }
+                    ?: SupabasePosMappers.productCloudId("", item.productName)
+                item.toSupaSaleItem(ownerEmail, saleCid, idx, prodCid)
+            }
+            val deltas = SupabasePosMappers.expandStockDeltas(
+                lineItems = items.map { it.productId to it.quantity },
+                catalogProducts = catalogProducts,
+                multiplier = -1.0,
+                localToCloudMap = localToCloud
+            )
+            outboxHelper.enqueueApplySale(supaSale, supaItems, deltas)
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueSaleUpdate(sale: Sale) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val saleCid = SupabasePosMappers.saleCloudId(sale)
+            val dto = sale.toSupaSale(ownerEmail, ownerUid, localRepository.prefs.deviceUniqueId, saleCid)
+            outboxHelper.enqueueUpsert("pos_sales", saleCid, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueCustomer(customer: Customer) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.customerCloudId(customer)
+            if (customer.id > 0) {
+                localRepository.cloudIdMappingDao().upsert(CloudIdMapping(entityType = "customer", localId = customer.id, cloudId = cid))
+            }
+            outboxHelper.enqueueUpsert("pos_customers", cid, json.encodeToString(customer.toSupaCustomer(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueSupplier(supplier: Supplier) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.supplierCloudId(supplier)
+            if (supplier.id > 0) {
+                localRepository.cloudIdMappingDao().upsert(CloudIdMapping(entityType = "supplier", localId = supplier.id, cloudId = cid))
+            }
+            outboxHelper.enqueueUpsert("pos_suppliers", cid, json.encodeToString(supplier.toSupaSupplier(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueuePurchaseInvoice(invoice: PurchaseInvoice, supplier: Supplier?) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val supCid = supplier?.let { SupabasePosMappers.supplierCloudId(it) }
+                ?: localRepository.cloudIdMappingDao().getCloudId("supplier", invoice.supplierId)
+                ?: ""
+            val cid = SupabasePosMappers.purchaseInvoiceCloudId(invoice)
+            outboxHelper.enqueueUpsert("pos_purchase_invoices", cid, json.encodeToString(invoice.toSupaPurchaseInvoice(ownerEmail, ownerUid, supCid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueExpense(expense: Expense) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.expenseCloudId(expense)
+            outboxHelper.enqueueUpsert("pos_expenses", cid, json.encodeToString(expense.toSupaExpense(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueExpenseDelete(expense: Expense) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_expenses", SupabasePosMappers.expenseCloudId(expense))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueDeliveryNote(note: DeliveryNote, items: List<DeliveryNoteItem>, catalog: List<Product>) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val dnCid = SupabasePosMappers.deliveryNoteCloudId(note)
+            if (note.id > 0) {
+                mappingDao.upsert(CloudIdMapping(entityType = "delivery_note", localId = note.id, cloudId = dnCid))
+            }
+            val prodById = catalog.associateBy { it.id }
+            val localToCloud = mappingDao.getAllByType("product").associate { it.localId to it.cloudId }
+            outboxHelper.enqueueUpsert("pos_delivery_notes", dnCid, json.encodeToString(note.toSupaDeliveryNote(ownerEmail, ownerUid, dnCid)))
+            items.forEachIndexed { idx, item ->
+                val prodCid = localToCloud[item.productId]
+                    ?: prodById[item.productId]?.let { SupabasePosMappers.productCloudId(it) }
+                    ?: SupabasePosMappers.productCloudId("", item.productName)
+                val dto = item.toSupaDeliveryNoteItem(ownerEmail, dnCid, idx, prodCid)
+                outboxHelper.enqueueUpsert("pos_delivery_note_items", dto.id, json.encodeToString(dto))
+            }
+            val deltas = SupabasePosMappers.expandStockDeltas(items.map { it.productId to it.quantity }, catalog, -1.0, localToCloud)
+            for (d in deltas) {
+                outboxHelper.enqueueStockDelta(d.productId, d.delta)
+            }
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueDeliveryNoteStatusOrCancel(note: DeliveryNote, returnedItems: List<DeliveryNoteItem> = emptyList(), catalog: List<Product> = emptyList()) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val dnCid = SupabasePosMappers.deliveryNoteCloudId(note)
+            outboxHelper.enqueueUpsert("pos_delivery_notes", dnCid, json.encodeToString(note.toSupaDeliveryNote(ownerEmail, ownerUid, dnCid)))
+            if (returnedItems.isNotEmpty()) {
+                val localToCloud = localRepository.cloudIdMappingDao().getAllByType("product").associate { it.localId to it.cloudId }
+                val deltas = SupabasePosMappers.expandStockDeltas(returnedItems.map { it.productId to it.quantity }, catalog, +1.0, localToCloud)
+                for (d in deltas) {
+                    outboxHelper.enqueueStockDelta(d.productId, d.delta)
+                }
+            }
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueQuote(quote: Quote, items: List<QuoteItem>, catalog: List<Product>) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val mappingDao = localRepository.cloudIdMappingDao()
+            val qCid = SupabasePosMappers.quoteCloudId(quote)
+            val prodById = catalog.associateBy { it.id }
+            val localToCloud = mappingDao.getAllByType("product").associate { it.localId to it.cloudId }
+            outboxHelper.enqueueUpsert("pos_quotes", qCid, json.encodeToString(quote.toSupaQuote(ownerEmail, ownerUid, qCid)))
+            items.forEachIndexed { idx, item ->
+                val prodCid = localToCloud[item.productId]
+                    ?: prodById[item.productId]?.let { SupabasePosMappers.productCloudId(it) }
+                    ?: SupabasePosMappers.productCloudId("", item.productName)
+                val dto = item.toSupaQuoteItem(ownerEmail, qCid, idx, prodCid)
+                outboxHelper.enqueueUpsert("pos_quote_items", dto.id, json.encodeToString(dto))
+            }
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueQuoteStatus(quote: Quote, newStatus: String) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val qCid = SupabasePosMappers.quoteCloudId(quote)
+            outboxHelper.enqueueUpsert("pos_quotes", qCid, json.encodeToString(quote.copy(status = newStatus).toSupaQuote(ownerEmail, ownerUid, qCid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueQuoteDelete(quote: Quote) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_quotes", SupabasePosMappers.quoteCloudId(quote))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueUser(user: User) {
+        if ((BuildConfig.MASTER_USER.isNotBlank() && user.username.equals(BuildConfig.MASTER_USER, true)) ||
+            user.username.equals("default", true)
+        ) return
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.userCloudId(user.username)
+            outboxHelper.enqueueUpsert("pos_users", cid, json.encodeToString(user.toSupaUser(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueUserDelete(user: User) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_users", SupabasePosMappers.userCloudId(user.username))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueCasheaSettlement(settlement: CasheaSettlement) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.casheaSettlementCloudId(settlement)
+            outboxHelper.enqueueUpsert("pos_cashea_settlements", cid, json.encodeToString(settlement.toSupaCasheaSettlement(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueCasheaDelete(settlement: CasheaSettlement) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_cashea_settlements", SupabasePosMappers.casheaSettlementCloudId(settlement))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueTerminalRecord(record: PosTerminalRecord) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val cid = SupabasePosMappers.terminalRecordCloudId(record)
+            outboxHelper.enqueueUpsert("pos_terminal_records", cid, json.encodeToString(record.toSupaTerminalRecord(ownerEmail, ownerUid, cid)))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueTerminalRecordDelete(record: PosTerminalRecord) {
+        if (!isOutboxEnabled()) return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_terminal_records", SupabasePosMappers.terminalRecordCloudId(record))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun registerDeviceInSupabase(storeName: String) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        val prefs = localRepository.prefs
+        val deviceModel = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
+        val dto = SupaDevice(
+            id = prefs.deviceUniqueId,
+            ownerEmail = ownerEmail,
+            ownerUid = ownerUid,
+            deviceModel = deviceModel,
+            storeName = storeName.ifBlank { "Mi Tienda" }
+        )
+        scope.launch {
+            outboxHelper.enqueueUpsert("pos_devices", dto.id, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
         }
     }
 
     /**
-     * Pulls remote sales and purchases made on other devices with the same account in real time.
-     * Automatically inserts them locally and deducts stock on all devices to ensure zero stock loss or discrepancy.
+     * Manual encrypted backup upload to `pos_backups` (max once per 24h unless forced from Settings).
      */
-    suspend fun pullLiveStreamingUpdates(client: SupabaseClient) {
-        if (!isHostReachable()) return
+    suspend fun uploadManualEncryptedBackup(force: Boolean = false): Result<String> = withContext(Dispatchers.IO) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
+            ?: return@withContext Result.failure(IllegalStateException("Inicia sesión con Google para respaldar en Supabase."))
         val prefs = localRepository.prefs
-        var storedTimestamp = prefs.lastSupabasePullTimestamp
-        if (storedTimestamp == 0L) {
-            storedTimestamp = System.currentTimeMillis()
-            prefs.lastSupabasePullTimestamp = storedTimestamp
-        }
         val now = System.currentTimeMillis()
-        val querySince = storedTimestamp
-        prefs.lastSupabasePullTimestamp = now - 5000L // 5 seconds buffer
-
-        try {
-            // Pull new sales from other devices
-            val remoteSales = client.postgrest["sales"].select().decodeList<Sale>()
-            val localSales = localRepository.allSales.first()
-            val existingTimestamps = localSales.map { it.timestamp }.toSet()
-
-            for (sale in remoteSales) {
-                if (!existingTimestamps.contains(sale.timestamp) && sale.timestamp >= querySince) {
-                    val remoteItems = try {
-                        client.postgrest["sale_items"].select().decodeList<SaleItem>()
-                            .filter { it.saleId == sale.id }
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
-
-                    // Import sale without touching inventory stock
-                    localRepository.insertImportedSale(sale.copy(id = 0), remoteItems)
-                    Log.i(TAG, "TRANSMISIÓN EN VIVO: Venta remota sincronizada (historial sin descontar stock).")
-                }
+        if (!force && prefs.lastSupabaseBackupTimestamp > 0L && (now - prefs.lastSupabaseBackupTimestamp) < 24L * 60L * 60L * 1000L) {
+            return@withContext Result.success("Ya se realizó un respaldo cifrado en las últimas 24 horas.")
+        }
+        val client = supabase
+            ?: return@withContext Result.failure(IllegalStateException("Supabase no está configurado."))
+        if (!isHostReachable()) {
+            return@withContext Result.failure(IllegalStateException("Sin conexión a Supabase."))
+        }
+        return@withContext try {
+            val db = AppDatabase.getDatabase(prefs.appContext)
+            val backupMgr = SecureEncryptedBackupManager(prefs.appContext, db)
+            val payload = backupMgr.exportEncryptedBytes(
+                storeName = prefs.storeName,
+                storeRif = prefs.storeRif,
+                prefs = prefs
+            ).getOrElse { err ->
+                return@withContext Result.failure(err)
             }
-
-            // Pull new purchase invoices
-            val remotePurchases = client.postgrest["purchase_invoices"].select().decodeList<PurchaseInvoice>()
-            val localPurchases = localRepository.allPurchaseInvoices.first()
-            val existingPurchaseTimestamps = localPurchases.map { it.timestamp }.toSet()
-
-            for (purchase in remotePurchases) {
-                if (!existingPurchaseTimestamps.contains(purchase.timestamp) && purchase.timestamp >= querySince) {
-                    localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
-                    Log.i(TAG, "TRANSMISIÓN EN VIVO: Factura de compra remota sincronizada.")
-                }
-            }
-
-            // Sync stock and products across all devices
-            pullProducts(client)
-            pullInstantBackend()
-
+            val encoded = Base64.encodeToString(payload.encryptedBytes, Base64.NO_WRAP)
+            val prodCount = payload.productsCount
+            val salesCount = payload.salesCount
+            val custCount = payload.customersCount
+            val model = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
+            val dto = SupaBackup(
+                ownerEmail = ownerEmail,
+                ownerUid = ownerUid,
+                encryptedPayload = encoded,
+                formatVersion = 2,
+                productsCount = prodCount,
+                salesCount = salesCount,
+                customersCount = custCount,
+                deviceId = prefs.deviceUniqueId,
+                deviceModel = model,
+                exportedAtMs = now
+            )
+            client.postgrest["pos_backups"].upsert(dto)
+            prefs.lastSupabaseBackupTimestamp = now
+            Result.success("Respaldo cifrado guardado en Supabase ($prodCount prod., $salesCount ventas).")
         } catch (e: Exception) {
             markHostUnreachableIfNetworkError(e)
-            Log.w(TAG, "Aviso sincronización streaming: ${e.message}")
+            Result.failure(e)
         }
     }
 
-    /**
-     * Registers device and account info on the server via stateless REST request.
-     * Avoids keeping an active live stream or WebSocket connection open, conserving battery and server bandwidth.
-     */
-    fun registerDeviceAndAccount(
-        googleAccount: String,
-        storeName: String,
-        storeRif: String
-    ) {
-        val prefs = localRepository.prefs
-        val deviceId = prefs.deviceUniqueId
-        val deviceModel = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
-        val now = System.currentTimeMillis()
+    // ---- Bloque 6: Single Source of Truth `user_licenses` (Read-Only from App) ----
 
-        val registration = DeviceRegistration(
-            deviceId = deviceId,
-            googleAccount = googleAccount.ifBlank { "" },
-            deviceModel = deviceModel,
-            storeName = storeName.ifBlank { "Mi Tienda" },
-            storeRif = storeRif.ifBlank { "J-00000000-0" },
-            registeredAt = now,
-            lastSyncAt = now
-        )
-
-        Log.i(TAG, "Notificando registro de dispositivo sin conexión persistente: $deviceModel ($deviceId) -> $googleAccount")
-
-        if (!isCloudSyncEnabled()) {
-            Log.i(TAG, "Servidor en modo Offline Autónomo. Registro de dispositivo resguardado localmente.")
-            return
-        }
-
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["devices"].upsert(registration)
-                Log.i(TAG, "Servidor notificado exitosamente del dispositivo para $googleAccount")
-                checkAndStartMultiDeviceLiveStreaming(googleAccount)
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Registro de dispositivo enviado localmente (Servidor Offline): ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * Performs a lightweight periodic partial backup of pending local transactions.
-     * Prevents server saturation by sending data in scheduled batches rather than live real-time streams.
-     */
-    fun performPartialBackup() {
-        val prefs = localRepository.prefs
-        val now = System.currentTimeMillis()
-        prefs.lastPartialBackupTimestamp = now
-
-        Log.i(TAG, "Ejecutando respaldo parcial periódico en segundo plano...")
-
-        syncInstantBackend()
-
-        if (!isConfigured()) {
-            Log.i(TAG, "Respaldo parcial completado en almacenamiento seguro local (Modo Offline).")
-            return
-        }
-
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                val products = localRepository.allProducts.first()
-                val sales = localRepository.allSales.first()
-                Log.d(TAG, "Lote de respaldo parcial enviado a la nube: ${products.size} productos, ${sales.size} ventas.")
-            } catch (e: Exception) {
-                Log.w(TAG, "Respaldo parcial conservado localmente por fallo temporal de red: ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * Registers or updates the account license record on the server (table: user_licenses).
-     * Creates a file/entry with the user's email, license key, expiration date and remaining days.
-     */
-    fun registerOrSyncAccountLicense(record: UserLicenseRecord) {
-        Log.i(TAG, "Registrando/Actualizando licencia en servidor para ${record.googleAccount} - Expiración: ${record.expirationDateIso}")
-        if (!isConfigured()) {
-            Log.i(TAG, "Servidor offline/demostración. Registro de licencia resguardado en preferencias locales.")
-            return
-        }
-
-        val client = supabase ?: return
-        scope.launch {
-            if (!isHostReachable()) return@launch
-            try {
-                client.postgrest["user_licenses"].upsert(record)
-                Log.i(TAG, "Licencia actualizada exitosamente en el servidor para ${record.googleAccount}")
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Registro de licencia resguardado localmente por fallo en red: ${e.message}")
-            }
-        }
-    }
-
-    /**
-     * Queries the server for the user's account license status, expiration date, and remaining days.
-     */
     suspend fun checkRemoteAccountLicense(googleAccount: String): UserLicenseRecord? {
-        if (googleAccount.isBlank() || !isHostReachable()) return null
+        val cleanEmail = googleAccount.trim().lowercase()
+        if (cleanEmail.isBlank() || !hasActiveSupabaseSession() || !isHostReachable()) return null
         val client = supabase ?: return null
         return try {
             val response = client.postgrest["user_licenses"]
                 .select {
                     filter {
-                        eq("googleAccount", googleAccount)
+                        ilike("googleAccount", cleanEmail)
                     }
                 }
                 .decodeList<UserLicenseRecord>()
-            
             val record = response.firstOrNull()
-            Log.i(TAG, "Licencia remota consultada para $googleAccount: Status=${record?.status}, Expira=${record?.expirationDateIso}")
+            Log.i(TAG, "Licencia consultada en user_licenses para $cleanEmail: Status=${record?.status}")
             record
         } catch (e: Exception) {
             markHostUnreachableIfNetworkError(e)
-            Log.w(TAG, "Error consultando licencia en servidor para $googleAccount: ${e.message}")
+            Log.w(TAG, "Error consultando user_licenses para $cleanEmail: ${e.message}")
             null
         }
     }
 
-    private val moshi = com.squareup.moshi.Moshi.Builder()
-        .add(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory())
-        .build()
-    private val backupAdapter = moshi.adapter(AccountFullBackup::class.java)
-
-    /**
-     * Checks if there is a cloud backup JSON registered under the given Google account email.
-     * If found, downloads the JSON payload and automatically restores company profile preferences
-     * and database records (products, sales, customers, purchase invoices, suppliers, expenses, users).
-     */
-    suspend fun checkAndRestoreRemoteAccountBackup(googleAccount: String): AccountFullBackup? {
-        if (googleAccount.isBlank()) return null
-        val prefs = localRepository.prefs
-
-        if (!isHostReachable()) {
-            Log.i(TAG, "Servidor Supabase no accesible. Se omite verificación de respaldo Supabase para $googleAccount")
-            return null
+    suspend fun authenticateUser(username: String, pinOrPass: String): Result<Boolean> {
+        val cleanUser = username.trim()
+        val cleanPass = pinOrPass.trim()
+        val masterUser = BuildConfig.MASTER_USER
+        val masterPin = BuildConfig.MASTER_PIN
+        if (masterUser.isNotBlank() && masterPin.isNotBlank() &&
+            cleanUser.equals(masterUser, ignoreCase = true) && cleanPass == masterPin
+        ) {
+            return Result.success(true)
         }
-
-        val client = supabase ?: return null
+        if (cleanUser.isBlank() || cleanPass.isBlank()) {
+            return Result.failure(Exception("El usuario y la contraseña no pueden estar vacíos."))
+        }
+        if (!isConfigured() || !hasActiveSupabaseSession() || !isHostReachable()) {
+            return Result.failure(Exception("Operando en modo local sin conexión a Supabase."))
+        }
         return try {
-            val response = client.postgrest["company_backups"]
+            val client = supabase ?: return Result.failure(Exception("Cliente Supabase no inicializado."))
+            val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
+            val matches = client.postgrest["pos_users"]
                 .select {
                     filter {
-                        eq("googleAccount", googleAccount)
+                        eq("ownerEmail", email)
+                        eq("username", cleanUser)
+                        eq("pin", cleanPass)
                     }
                 }
-                .decodeList<CompanyBackupRecord>()
-
-            val record = response.firstOrNull() ?: return null
-            if (record.backupJson.isBlank()) return null
-
-            val backup = backupAdapter.fromJson(record.backupJson) ?: return null
-
-            Log.i(TAG, "RESPALDO EN LA NUBE ENCONTRADO PARA $googleAccount! Restaurando empresa '${backup.storeName}', inventario (${backup.products.size} ítems)...")
-
-            // 1. Restore Company Profile Preferences (never overwrite with placeholder defaults)
-            val isBackupPlaceholder =
-                (backup.storeName.isBlank() || backup.storeName.equals("Mi Tienda", ignoreCase = true)) &&
-                (backup.storeRif.isBlank() || backup.storeRif.equals("J-00000000-0", ignoreCase = true) || backup.storeRif == "00000000")
-
-            if (!isBackupPlaceholder && backup.isCompanyRegistered) {
-                if (backup.storeName.isNotBlank() && !backup.storeName.equals("Mi Tienda", ignoreCase = true)) {
-                    prefs.storeName = backup.storeName
-                }
-                if (backup.storeRif.isNotBlank() && !backup.storeRif.equals("J-00000000-0", ignoreCase = true) && backup.storeRif != "00000000") {
-                    prefs.storeRif = backup.storeRif
-                }
-                if (backup.storePhone.isNotBlank() && backup.storePhone != "0000-0000000") prefs.storePhone = backup.storePhone
-                if (backup.storeAddress.isNotBlank() && backup.storeAddress != "Dirección") prefs.storeAddress = backup.storeAddress
-                if (backup.companyRegisteredAt > 0L) prefs.companyRegisteredAt = backup.companyRegisteredAt
-                prefs.companyGoogleAccount = googleAccount
-                prefs.isCompanyRegistered = true
-            }
-
-            // 1b. Restore License Preferences from cloud backup when valid and not expired
-            if (backup.hasUsedTrialCode12345678) {
-                prefs.hasUsedTrialCode12345678 = true
-            }
-            val now = System.currentTimeMillis()
-            val backupExpired = backup.licenseExpiryTimestamp > 0L && now >= backup.licenseExpiryTimestamp
-            val backupHasLicense = backup.isLicensed &&
-                (backup.licenseKey.isNotBlank() ||
-                    backup.isFullTimeLicense ||
-                    backup.licenseStatus.contains("ACTIVE", ignoreCase = true) ||
-                    (BuildConfig.MASTER_USER.isNotBlank() && backup.licenseStatus.contains(BuildConfig.MASTER_USER, ignoreCase = true)))
-
-            if (backupHasLicense && !backupExpired) {
-                if (!prefs.isLicensed || backup.licenseActivatedAt >= prefs.licenseActivatedAt) {
-                    prefs.isLicensed = true
-                    prefs.licenseKey = backup.licenseKey
-                    prefs.licenseAdminUser = backup.licenseAdminUser
-                    prefs.licenseGoogleAccount = backup.licenseGoogleAccount.ifBlank { googleAccount }
-                    prefs.licenseActivatedAt = backup.licenseActivatedAt
-                    prefs.isUnlimitedInventory = backup.isUnlimitedInventory
-                    prefs.customProductLimit = backup.customProductLimit
-                    prefs.isUnlimitedDailyInvoices = backup.isUnlimitedDailyInvoices
-                    prefs.customDailyInvoiceLimit = backup.customDailyInvoiceLimit
-                    prefs.isFullTimeLicense = backup.isFullTimeLicense
-                    prefs.licenseExpiryTimestamp = backup.licenseExpiryTimestamp
-                    prefs.licenseStatus = backup.licenseStatus.ifBlank { "ACTIVE" }
-                }
-            } else if (backupHasLicense && backupExpired && (!prefs.isLicensed || backup.licenseActivatedAt >= prefs.licenseActivatedAt)) {
-                prefs.isLicensed = false
-                prefs.licenseKey = backup.licenseKey
-                prefs.licenseAdminUser = backup.licenseAdminUser
-                prefs.licenseGoogleAccount = backup.licenseGoogleAccount.ifBlank { googleAccount }
-                prefs.licenseActivatedAt = backup.licenseActivatedAt
-                prefs.licenseExpiryTimestamp = backup.licenseExpiryTimestamp
-                prefs.licenseStatus = "EXPIRED"
-            }
-
-            // 2. Restore Database Items into Room
-            for (product in backup.products) {
-                val existing = localRepository.allProducts.first().find { it.code == product.code || it.name == product.name }
-                if (existing == null) {
-                    localRepository.insertProduct(product.copy(id = 0))
-                } else {
-                    localRepository.updateProduct(existing.copy(
-                        priceUsd = product.priceUsd,
-                        stock = product.stock,
-                        costPriceUsd = product.costPriceUsd,
-                        invoiceNumber = product.invoiceNumber,
-                        wholesalePriceUsd = product.wholesalePriceUsd
-                    ))
-                }
-            }
-
-            backup.customers.forEach { localRepository.upsertCustomer(it.copy(id = 0)) }
-            backup.suppliers.forEach { localRepository.upsertSupplier(it.copy(id = 0)) }
-
-            for (user in backup.users) {
-                val existingUser = localRepository.getUserByUsername(user.username)
-                if (existingUser == null) {
-                    localRepository.insertUser(user.copy(id = 0))
-                }
-            }
-
-            val existingExpenses = localRepository.allExpenses.first()
-            for (expense in expensesToInsert(existingExpenses, backup.expenses)) {
-                localRepository.insertExpense(expense.copy(id = 0))
-            }
-
-            val existingPurchases = localRepository.allPurchaseInvoices.first()
-            for (purchase in purchaseInvoicesToInsert(existingPurchases, backup.purchaseInvoices)) {
-                localRepository.insertPurchaseInvoice(purchase.copy(id = 0))
-            }
-
-            for (sale in backup.sales) {
-                val existingSales = localRepository.allSales.first()
-                if (existingSales.none { it.timestamp == sale.timestamp }) {
-                    val itemsForSale = backup.saleItems.filter { it.saleId == sale.id }
-                    localRepository.insertImportedSale(sale.copy(id = 0), itemsForSale)
-                }
-            }
-
-            val existingPosRecords = localRepository.allPosTerminalRecords.first()
-            for (posRec in backup.posTerminalRecords) {
-                val alreadyExists = existingPosRecords.any {
-                    it.createdAt == posRec.createdAt ||
-                        (posRec.referenceNumber.isNotBlank() &&
-                            it.referenceNumber == posRec.referenceNumber &&
-                            it.receiptNumber == posRec.receiptNumber &&
-                            it.totalAmount == posRec.totalAmount)
-                }
-                if (!alreadyExists) {
-                    localRepository.insertPosTerminalRecord(posRec.copy(id = 0))
-                }
-            }
-
-            Log.i(TAG, "¡Restauración automática completa para $googleAccount exitosa!")
-            backup
+                .decodeList<SupaPosUser>()
+            if (matches.isNotEmpty()) Result.success(true)
+            else Result.failure(Exception("Usuario o contraseña incorrectos."))
         } catch (e: Exception) {
             markHostUnreachableIfNetworkError(e)
-            Log.w(TAG, "Excepción al consultar o restaurar respaldo en la nube para $googleAccount: ${e.message}")
-            null
+            Result.failure(Exception("Error de conexión con Supabase: ${e.localizedMessage}"))
         }
     }
 
-    /**
-     * Serializes current company details, settings, and database entities into a full JSON backup payload
-     * and uploads it to the 'company_backups' table on Supabase under the given Google Account email.
-     */
-    fun uploadFullAccountBackup(googleAccount: String) {
-        if (googleAccount.isBlank()) return
-        val prefs = localRepository.prefs
+    // ---- Deduplication Helpers (preserved & tested) ----
 
-        scope.launch {
-            try {
-                if (!isHostReachable()) return@launch
-                val products = localRepository.allProducts.first()
-                val customers = localRepository.allCustomers.first()
-                val sales = localRepository.allSales.first()
-                val suppliers = localRepository.allSuppliers.first()
-                val expenses = localRepository.allExpenses.first()
-                val purchaseInvoices = localRepository.allPurchaseInvoices.first()
-                val users = localRepository.allUsers.first()
-                val posTerminalRecords = localRepository.allPosTerminalRecords.first()
-
-                val saleItems = mutableListOf<SaleItem>()
-                for (s in sales) {
-                    saleItems.addAll(localRepository.getItemsForSale(s.id).first())
-                }
-
-                val fullBackup = AccountFullBackup(
-                    googleAccount = googleAccount,
-                    storeName = prefs.storeName,
-                    storeRif = prefs.storeRif,
-                    storePhone = prefs.storePhone,
-                    storeAddress = prefs.storeAddress,
-                    companyRegisteredAt = prefs.companyRegisteredAt,
-                    isCompanyRegistered = prefs.isCompanyRegistered,
-                    lastBackupTimestamp = System.currentTimeMillis(),
-                    isLicensed = prefs.isLicensed,
-                    licenseKey = prefs.licenseKey,
-                    licenseAdminUser = prefs.licenseAdminUser,
-                    licenseGoogleAccount = prefs.licenseGoogleAccount.ifBlank { googleAccount },
-                    licenseActivatedAt = prefs.licenseActivatedAt,
-                    isUnlimitedInventory = prefs.isUnlimitedInventory,
-                    customProductLimit = prefs.customProductLimit,
-                    isUnlimitedDailyInvoices = prefs.isUnlimitedDailyInvoices,
-                    customDailyInvoiceLimit = prefs.customDailyInvoiceLimit,
-                    isFullTimeLicense = prefs.isFullTimeLicense,
-                    hasUsedTrialCode12345678 = prefs.hasUsedTrialCode12345678,
-                    licenseExpiryTimestamp = prefs.licenseExpiryTimestamp,
-                    licenseStatus = prefs.licenseStatus,
-                    products = products,
-                    customers = customers,
-                    sales = sales,
-                    saleItems = saleItems,
-                    purchaseInvoices = purchaseInvoices,
-                    suppliers = suppliers,
-                    expenses = expenses,
-                    users = users,
-                    posTerminalRecords = posTerminalRecords
-                )
-
-                val jsonPayload = backupAdapter.toJson(fullBackup)
-                val record = CompanyBackupRecord(
-                    googleAccount = googleAccount,
-                    storeName = prefs.storeName,
-                    storeRif = prefs.storeRif,
-                    backupJson = jsonPayload,
-                    updatedAt = System.currentTimeMillis()
-                )
-
-                Log.i(TAG, "Subiendo respaldo completo JSON de la cuenta $googleAccount a la nube (${products.size} productos)...")
-
-                if (isHostReachable()) {
-                    val client = supabase
-                    if (client != null) {
-                        client.postgrest["company_backups"].upsert(record)
-                        Log.i(TAG, "¡Respaldo completo de cuenta subido con éxito a la nube para $googleAccount!")
-                    }
-                }
-            } catch (e: Exception) {
-                markHostUnreachableIfNetworkError(e)
-                Log.w(TAG, "Error guardando respaldo completo de cuenta en la nube: ${e.message}")
-            }
-        }
-    }
-
-    internal fun expensesToInsert(
-        existing: List<Expense>,
-        incoming: List<Expense>
-    ): List<Expense> {
+    internal fun expensesToInsert(existing: List<Expense>, incoming: List<Expense>): List<Expense> {
         val seen = existing.toMutableList()
         val result = mutableListOf<Expense>()
         for (exp in incoming) {
@@ -1315,10 +901,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         return result
     }
 
-    internal fun purchaseInvoicesToInsert(
-        existing: List<PurchaseInvoice>,
-        incoming: List<PurchaseInvoice>
-    ): List<PurchaseInvoice> {
+    internal fun purchaseInvoicesToInsert(existing: List<PurchaseInvoice>, incoming: List<PurchaseInvoice>): List<PurchaseInvoice> {
         val seen = existing.toMutableList()
         val result = mutableListOf<PurchaseInvoice>()
         for (inv in incoming) {

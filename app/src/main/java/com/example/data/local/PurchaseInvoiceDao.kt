@@ -11,6 +11,9 @@ interface PurchaseInvoiceDao {
     @Insert
     suspend fun insertInvoice(invoice: PurchaseInvoice)
 
+    @Insert
+    suspend fun insertInvoiceAndGetId(invoice: PurchaseInvoice): Long
+
     @Update
     suspend fun updateInvoice(invoice: PurchaseInvoice)
 

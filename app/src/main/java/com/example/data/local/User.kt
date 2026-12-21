@@ -11,7 +11,7 @@ data class User(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val username: String,
     val pin: String,
-    val role: String, // "ADMIN", "SUPERVISOR", "CASHIER"
+    val role: String, // "ADMIN", "SUPERVISOR", "CASHIER", "ORDERS"
     val avatarUrl: String = "",
     val canEarnCommission: Boolean = true,
     val allowedModules: String = "",

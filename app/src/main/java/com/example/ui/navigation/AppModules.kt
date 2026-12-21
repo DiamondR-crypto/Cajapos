@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.assistant.AssistantGate
 import com.example.data.local.User
 import java.util.Locale
 
@@ -75,6 +76,7 @@ sealed class Screen(
     object Pos : Screen("pos", "Facturación", Icons.Filled.PointOfSale, MainModuleGroup.VENTAS)
     object Quotes : Screen("quotes", "Presupuestos", Icons.Filled.RequestQuote, MainModuleGroup.VENTAS)
     object DeliveryNotes : Screen("delivery_notes", "Notas de Entrega", Icons.Filled.Assignment, MainModuleGroup.VENTAS)
+    object Orders : Screen("orders", "Pedidos", Icons.Filled.Assignment, MainModuleGroup.VENTAS)
     object Invoices : Screen("invoices", "Facturas", Icons.Filled.Receipt, MainModuleGroup.VENTAS)
 
     // ADMINISTRATIVO
@@ -84,6 +86,7 @@ sealed class Screen(
     object Customers : Screen("customers", "Clientes", Icons.Filled.People, MainModuleGroup.ADMINISTRATIVO)
     object PosTerminals : Screen("pos_terminals", "Puntos de Venta", Icons.Filled.CreditScore, MainModuleGroup.ADMINISTRATIVO)
     object Expenses : Screen("expenses", "Gastos", Icons.Filled.ReceiptLong, MainModuleGroup.ADMINISTRATIVO)
+    object SmartList : Screen("smartlist", "SmartList286", Icons.Filled.Storefront, MainModuleGroup.ADMINISTRATIVO)
 
     // INFO GENERAL
     object Cashea : Screen("cashea", "Cashea", Icons.Filled.QrCode2, MainModuleGroup.INFO_GENERAL)
@@ -100,6 +103,7 @@ sealed class Screen(
             Pos,
             Quotes,
             DeliveryNotes,
+            Orders,
             Invoices,
             // ADMINISTRATIVO
             Inventory,
@@ -108,6 +112,7 @@ sealed class Screen(
             Customers,
             PosTerminals,
             Expenses,
+            SmartList,
             // INFO GENERAL
             Cashea,
             Dashboard,
@@ -142,25 +147,51 @@ object ModulePermissions {
                 Screen.Settings.route,
                 Screen.Suppliers.route
             )
+            upper == "ORDERS" -> setOf(Screen.Orders.route)
             else -> emptySet()
         }
     }
 
-    fun resolveAllowedRoutes(user: User): Set<String> {
+    fun resolveAllowedRoutes(
+        user: User,
+        ordersEnabled: Boolean = false,
+        ordersRoles: String = "ADMIN,SUPERVISOR,CASHIER",
+        catalogEnabled: Boolean = false,
+        catalogRoles: String = "ADMIN,SUPERVISOR",
+        isLicensed: Boolean = true,
+        isMasterAccount: Boolean = false
+    ): Set<String> {
+        val role = user.role.trim().uppercase(Locale.ROOT)
+        if (role == "ORDERS") {
+            return if (ordersEnabled) setOf(Screen.Orders.route) else emptySet()
+        }
         val raw = user.allowedModules.trim()
-        if (raw.isEmpty()) {
-            return defaultRoutesForRole(user.role)
+        var base = when {
+            raw.isEmpty() -> defaultRoutesForRole(user.role)
+            raw.equals("NONE", ignoreCase = true) -> emptySet()
+            raw == "*" -> Screen.allSubModuleRoutes
+            else -> raw.split(",")
+                .map { it.trim() }
+                .filter { it in Screen.allSubModuleRoutes }
+                .toSet()
         }
-        if (raw.equals("NONE", ignoreCase = true)) {
-            return emptySet()
+        // SmartList286 license + role gating
+        val canCatalog = catalogEnabled && isLicensed && AssistantGate.roleAllowed(catalogRoles, user.role, isMasterAccount)
+        base = if (canCatalog) {
+            base
+        } else {
+            base - Screen.SmartList.route
         }
-        if (raw == "*") {
-            return Screen.allSubModuleRoutes
+
+        if (!ordersEnabled) {
+            return base - Screen.Orders.route
         }
-        return raw.split(",")
-            .map { it.trim() }
-            .filter { it in Screen.allSubModuleRoutes }
+        val allowedOrderRoles = ordersRoles.split(",")
+            .map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.isNotBlank() }
             .toSet()
+        val roleCanOrders = role == "ADMIN" || role == "ADMINISTRADOR" || role in allowedOrderRoles
+        return if (roleCanOrders) base else (base - Screen.Orders.route)
     }
 
     fun encodeAllowedRoutes(routes: Set<String>): String {

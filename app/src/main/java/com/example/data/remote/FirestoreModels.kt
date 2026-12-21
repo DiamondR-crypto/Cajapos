@@ -274,6 +274,104 @@ data class FsSaleItem(
 
 @Keep
 @IgnoreExtraProperties
+data class FsOrder(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val orderNumber: Int = 0,
+    val saleCloudId: String = "",
+    val saleLocalId: Int = 0,
+    val customerName: String = "",
+    val customerDocument: String = "",
+    val tableLabel: String = "",
+    val origin: String = "CAJA",
+    val status: String = "PENDIENTE",
+    val paymentStatus: String = "POR_COBRAR",
+    val linesCount: Int = 0,
+    val totalUsd: Double = 0.0,
+    val notes: String = "",
+    val createdAtMs: Long = 0L,
+    val updatedAtMs: Long = 0L,
+    val createdByUsername: String = "",
+    val createdByRole: String = "",
+    val statusChangedAtMs: Long = 0L,
+    val statusChangedBy: String = "",
+    val deliveredAtMs: Long = 0L,
+    val cancelledAtMs: Long = 0L,
+    val cancelledBy: String = "",
+    val cancelReason: String = "",
+    val chargedAtMs: Long = 0L,
+    val chargedBy: String = "",
+    val stockShortageAtCharge: Boolean = false,
+    val readyNotifiedAtMs: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
+        "userId" to uid.take(128),
+        "orderNumber" to maxOf(0, orderNumber),
+        "saleCloudId" to saleCloudId.take(128),
+        "saleLocalId" to maxOf(0, saleLocalId),
+        "customerName" to customerName.take(160),
+        "customerDocument" to customerDocument.take(60),
+        "tableLabel" to tableLabel.take(60),
+        "origin" to origin.trim().uppercase().takeIf { it in listOf("CAJA", "CATALOGO", "MANUAL") }.orEmpty().ifBlank { "MANUAL" },
+        "status" to status.trim().uppercase().takeIf { it in listOf("PENDIENTE", "EN_REVISION", "ENTREGADO", "CANCELADO") }.orEmpty().ifBlank { "PENDIENTE" },
+        "paymentStatus" to paymentStatus.trim().uppercase().takeIf { it in listOf("POR_COBRAR", "COBRADO") }.orEmpty().ifBlank { "POR_COBRAR" },
+        "linesCount" to maxOf(0, linesCount),
+        "totalUsd" to maxOf(0.0, totalUsd),
+        "notes" to notes.take(500),
+        "createdAtMs" to maxOf(0L, createdAtMs),
+        "updatedAtMs" to maxOf(0L, updatedAtMs),
+        "createdByUsername" to createdByUsername.take(80),
+        "createdByRole" to createdByRole.take(30),
+        "statusChangedAtMs" to maxOf(0L, statusChangedAtMs),
+        "statusChangedBy" to statusChangedBy.take(80),
+        "deliveredAtMs" to maxOf(0L, deliveredAtMs),
+        "cancelledAtMs" to maxOf(0L, cancelledAtMs),
+        "cancelledBy" to cancelledBy.take(80),
+        "cancelReason" to cancelReason.take(300),
+        "chargedAtMs" to maxOf(0L, chargedAtMs),
+        "chargedBy" to chargedBy.take(80),
+        "stockShortageAtCharge" to stockShortageAtCharge,
+        "readyNotifiedAtMs" to maxOf(0L, readyNotifiedAtMs),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FsOrderItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val orderCloudId: String = "",
+    val productCloudId: String = "",
+    val productName: String = "",
+    val quantity: Double = 0.0,
+    val priceUsd: Double = 0.0,
+    val taxExempt: Boolean = false,
+    val notes: String = "",
+    val position: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(uid: String): Map<String, Any> = mapOf(
+        "userId" to uid.take(128),
+        "orderCloudId" to orderCloudId.ifBlank { "ord" }.take(128),
+        "productCloudId" to productCloudId.take(128),
+        "productName" to productName.trim().ifBlank { "Producto" }.take(200),
+        "quantity" to maxOf(0.0, quantity),
+        "priceUsd" to maxOf(0.0, priceUsd),
+        "taxExempt" to taxExempt,
+        "notes" to notes.take(300),
+        "position" to maxOf(0, position),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
 data class FsCustomer(
     @DocumentId val id: String = "",
     val userId: String = "",
@@ -586,7 +684,7 @@ data class FsPosUser(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     private fun normalizedRole(): String =
-        if (role in listOf("ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO")) role else "CAJERO"
+        if (role in listOf("ADMIN", "ADMINISTRADOR", "SUPERVISOR", "CASHIER", "CAJERO", "ORDERS")) role else "CAJERO"
 
     fun normalizedAssistantLevel(): String {
         val clean = assistantLevel.trim().uppercase()
@@ -730,182 +828,4 @@ fun addMonthsToTimestamp(startMs: Long, months: Int): Long {
         add(Calendar.MONTH, months)
     }
     return cal.timeInMillis
-}
-
-@Keep
-@IgnoreExtraProperties
-data class FsAccountLicense(
-    @DocumentId val id: String = "",
-    val email: String = "",
-    val ownerUid: String = "",
-    val active: Boolean = false,
-    val status: String = "LIMITED",
-    val planCode: String = "NONE",
-    val planLabel: String = "Sin Licencia",
-    val durationMonths: Int = 0,
-    val activatedAtMs: Long = 0L,
-    val expiryTimestampMs: Long = 0L,
-    val unlimitedInventory: Boolean = false,
-    val customProductLimit: Int = 10,
-    val unlimitedDailyInvoices: Boolean = false,
-    val customDailyInvoiceLimit: Int = 5,
-    val maxDevices: Int = 3,
-    val fullTime: Boolean = false,
-    val notes: String = "",
-    val updatedByEmail: String = "",
-    val assistantMode: String? = null,
-    val assistantWebSearch: Boolean? = null,
-    val assistantDailyTurns: Int? = null,
-    val assistantDailyLiveMinutes: Int? = null,
-    val assistantTurnsPerMinute: Int? = null,
-    val assistantRoles: String? = null,
-    val assistantWhenExhausted: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-) {
-    fun resolvedAssistantMode(): String {
-        val raw = assistantMode?.trim()?.uppercase()
-        if (raw in listOf("OFF", "LOCAL", "TEXT", "LIVE")) return raw!!
-        return if (active) "LIVE" else "OFF"
-    }
-
-    fun resolvedAssistantWebSearch(): Boolean = assistantWebSearch ?: false
-    fun resolvedAssistantDailyTurns(): Int = (assistantDailyTurns ?: 0).coerceAtLeast(0)
-    fun resolvedAssistantDailyLiveMinutes(): Int = (assistantDailyLiveMinutes ?: 0).coerceAtLeast(0)
-    fun resolvedAssistantTurnsPerMinute(): Int = (assistantTurnsPerMinute ?: 6).coerceAtLeast(0)
-    fun resolvedAssistantRoles(): String =
-        assistantRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
-    fun resolvedAssistantWhenExhausted(): String {
-        val raw = assistantWhenExhausted?.trim()?.uppercase()
-        return if (raw == "BLOCK") "BLOCK" else "LOCAL"
-    }
-
-    fun normalizedEmail(): String = email.trim().lowercase()
-
-    fun resolvedPlan(): LicenseDurationPlan =
-        LicenseDurationPlan.fromCodeOrMonths(planCode, durationMonths)
-
-    fun computeEffectiveExpiryMs(fallbackStartMs: Long = System.currentTimeMillis()): Long {
-        if (!active || status.equals("DISABLED", ignoreCase = true) || status.equals("LIMITED", ignoreCase = true)) {
-            return maxOf(0L, expiryTimestampMs)
-        }
-        if (expiryTimestampMs > 0L) return expiryTimestampMs
-        if (planCode.equals("LIFETIME", ignoreCase = true)) return 0L
-        val effectiveMonths = if (durationMonths > 0) durationMonths else resolvedPlan().durationMonths
-        if (effectiveMonths > 0) {
-            val baseStart = when {
-                activatedAtMs > 0L -> activatedAtMs
-                updatedAt != null -> updatedAt.toDate().time
-                else -> fallbackStartMs
-            }
-            return addMonthsToTimestamp(baseStart, effectiveMonths)
-        }
-        return 0L
-    }
-
-    fun isCurrentlyValid(now: Long = System.currentTimeMillis()): Boolean {
-        if (!active) return false
-        if (status.equals("DISABLED", ignoreCase = true) ||
-            status.equals("LIMITED", ignoreCase = true) ||
-            status.equals("EXPIRED", ignoreCase = true)
-        ) return false
-        val effExpiry = computeEffectiveExpiryMs(now)
-        return effExpiry == 0L || now < effExpiry
-    }
-
-    fun effectiveStatus(now: Long = System.currentTimeMillis()): String {
-        if (!active || status.equals("DISABLED", ignoreCase = true)) {
-            return if (status.equals("LIMITED", ignoreCase = true)) "LIMITED" else "DISABLED"
-        }
-        if (status.equals("LIMITED", ignoreCase = true)) return "LIMITED"
-        val effExpiry = computeEffectiveExpiryMs(now)
-        return if (effExpiry > 0L && now >= effExpiry) "EXPIRED" else "ACTIVE"
-    }
-
-    fun toCreateMap(): Map<String, Any> = mapOf(
-        "email" to normalizedEmail().take(200),
-        "ownerUid" to ownerUid.take(128),
-        "active" to active,
-        "status" to status.take(24),
-        "planCode" to planCode.take(24),
-        "planLabel" to planLabel.take(80),
-        "durationMonths" to durationMonths.coerceIn(0, 600),
-        "activatedAtMs" to maxOf(0L, activatedAtMs),
-        "expiryTimestampMs" to maxOf(0L, expiryTimestampMs),
-        "unlimitedInventory" to unlimitedInventory,
-        "customProductLimit" to customProductLimit.coerceIn(0, 10_000_000),
-        "unlimitedDailyInvoices" to unlimitedDailyInvoices,
-        "customDailyInvoiceLimit" to customDailyInvoiceLimit.coerceIn(0, 10_000_000),
-        "maxDevices" to maxDevices.coerceIn(1, 100),
-        "fullTime" to fullTime,
-        "notes" to notes.take(300),
-        "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
-        "assistantMode" to resolvedAssistantMode(),
-        "assistantWebSearch" to resolvedAssistantWebSearch(),
-        "assistantDailyTurns" to resolvedAssistantDailyTurns().coerceIn(0, 1_000_000),
-        "assistantDailyLiveMinutes" to resolvedAssistantDailyLiveMinutes().coerceIn(0, 100_000),
-        "assistantTurnsPerMinute" to resolvedAssistantTurnsPerMinute().coerceIn(0, 1_000),
-        "assistantRoles" to resolvedAssistantRoles(),
-        "assistantWhenExhausted" to resolvedAssistantWhenExhausted(),
-        "createdAt" to FieldValue.serverTimestamp(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
-
-    fun toUpdateMap(): Map<String, Any> = mapOf(
-        "ownerUid" to ownerUid.take(128),
-        "active" to active,
-        "status" to status.take(24),
-        "planCode" to planCode.take(24),
-        "planLabel" to planLabel.take(80),
-        "durationMonths" to durationMonths.coerceIn(0, 600),
-        "activatedAtMs" to maxOf(0L, activatedAtMs),
-        "expiryTimestampMs" to maxOf(0L, expiryTimestampMs),
-        "unlimitedInventory" to unlimitedInventory,
-        "customProductLimit" to customProductLimit.coerceIn(0, 10_000_000),
-        "unlimitedDailyInvoices" to unlimitedDailyInvoices,
-        "customDailyInvoiceLimit" to customDailyInvoiceLimit.coerceIn(0, 10_000_000),
-        "maxDevices" to maxDevices.coerceIn(1, 100),
-        "fullTime" to fullTime,
-        "notes" to notes.take(300),
-        "updatedByEmail" to updatedByEmail.trim().lowercase().take(200),
-        "assistantMode" to resolvedAssistantMode(),
-        "assistantWebSearch" to resolvedAssistantWebSearch(),
-        "assistantDailyTurns" to resolvedAssistantDailyTurns().coerceIn(0, 1_000_000),
-        "assistantDailyLiveMinutes" to resolvedAssistantDailyLiveMinutes().coerceIn(0, 100_000),
-        "assistantTurnsPerMinute" to resolvedAssistantTurnsPerMinute().coerceIn(0, 1_000),
-        "assistantRoles" to resolvedAssistantRoles(),
-        "assistantWhenExhausted" to resolvedAssistantWhenExhausted(),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
-
-    companion object {
-        fun selfRegisterLimited(uid: String, emailLower: String): Map<String, Any> = mapOf(
-            "email" to emailLower.trim().lowercase().take(200),
-            "ownerUid" to uid.take(128),
-            "active" to false,
-            "status" to "LIMITED",
-            "planCode" to LicenseDurationPlan.NONE.code,
-            "planLabel" to LicenseDurationPlan.NONE.label,
-            "durationMonths" to 0,
-            "activatedAtMs" to 0L,
-            "expiryTimestampMs" to 0L,
-            "unlimitedInventory" to false,
-            "customProductLimit" to 10,
-            "unlimitedDailyInvoices" to false,
-            "customDailyInvoiceLimit" to 5,
-            "maxDevices" to 1,
-            "fullTime" to false,
-            "notes" to "",
-            "updatedByEmail" to emailLower.trim().lowercase().take(200),
-            "assistantMode" to "OFF",
-            "assistantWebSearch" to false,
-            "assistantDailyTurns" to 0,
-            "assistantDailyLiveMinutes" to 0,
-            "assistantTurnsPerMinute" to 6,
-            "assistantRoles" to "ADMIN,SUPERVISOR",
-            "assistantWhenExhausted" to "LOCAL",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-    }
 }
