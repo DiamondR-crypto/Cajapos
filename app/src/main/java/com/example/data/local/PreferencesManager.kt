@@ -383,6 +383,15 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("imprentaDigitalToken", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalToken", value).apply()
 
+    /** Hay configuracion de imprenta escrita en este dispositivo que vale la pena respaldar en la cuenta. */
+    fun hasLocalImprentaSettings(): Boolean =
+        imprentaDigitalBaseUrl.isNotBlank() || imprentaDigitalUser.isNotBlank() || imprentaDigitalPassword.isNotBlank()
+
+    /** Una escritura local de la configuracion quedo pendiente de subir a la cuenta. */
+    var imprentaSettingsPendingPush: Boolean
+        get() = prefs.getBoolean("imprentaSettingsPendingPush", false)
+        set(value) = prefs.edit().putBoolean("imprentaSettingsPendingPush", value).apply()
+
     // --- DEVICE REGISTRATION & PERIODIC BACKUP ---
 
     var deviceUniqueId: String
