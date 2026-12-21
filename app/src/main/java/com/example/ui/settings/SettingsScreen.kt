@@ -2288,14 +2288,20 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 )
                                 Column {
                                     Text(
-                                        text = if (isSupabaseSessionActive) "Sesión Supabase Activa" else "Modo Offline (Cola Automática)",
+                                        text = if (isSupabaseSessionActive) "Sesión Supabase Activa" else "Modo local: NO se está subiendo nada",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (isSupabaseSessionActive) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
                                     )
                                     val activeMail = supabaseEmail ?: googleAuthUserEmail ?: googleAccount
                                     Text(
-                                        text = if (activeMail.isNotBlank()) "Cuenta: $activeMail" else "Inicia sesión con Google para sincronizar entre cajas",
+                                        text = if (isSupabaseSessionActive) {
+                                            if (activeMail.isNotBlank()) "Cuenta: $activeMail" else "Sincronizando con Supabase"
+                                        } else if (activeMail.isNotBlank()) {
+                                            "Cuenta: $activeMail. Sin sesión de Supabase: entra con Google para que el inventario suba; lo que se venda ahora queda solo en este teléfono."
+                                        } else {
+                                            "Sin sesión de Supabase: lo que se venda queda solo en este teléfono. Entra con Google para sincronizar entre cajas."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
