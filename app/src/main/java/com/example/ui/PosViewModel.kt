@@ -451,6 +451,52 @@ class PosViewModel(
         }
     }
 
+    fun signInWithEmailPassword(email: String, password: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val emailLower = email.trim().lowercase()
+            val res = cloudSyncRepository.signInWithSupabaseEmail(emailLower, password)
+            syncSupabaseSessionStateFromRepo()
+            if (res.isFailure) {
+                val detail = res.exceptionOrNull()?.message ?: "Error de conexión."
+                onResult(false, "No se pudo iniciar sesión con $emailLower: revisa el correo y la contraseña. ($detail)")
+                return@launch
+            }
+
+            _googleAuthUserEmail.value = emailLower
+            prefs.googleAccount = emailLower
+            _googleAccount.value = emailLower
+            prefs.ownerEmail = emailLower
+            _ownerEmail.value = emailLower
+            persistOwnerIdentityFromFirebase(fallbackEmail = emailLower)
+
+            val now = System.currentTimeMillis()
+            val licencia = cloudSyncRepository.checkRemoteAccountLicense(emailLower)
+            if (licencia == null || !licencia.isCurrentlyValid(now)) {
+                cloudSyncRepository.signOutSupabase()
+                syncSupabaseSessionStateFromRepo()
+                onResult(
+                    false,
+                    "Acceso rechazado: el correo $emailLower no tiene una licencia activa en SmartPOS286. Pide la activación a tu proveedor."
+                )
+                return@launch
+            }
+            applyRemoteUserLicenseRecord(licencia, now = now)
+            refreshCompanyAndLicenseStateFromPrefs()
+
+            val existingMode = prefs.backupModeFor(emailLower)
+            val targetMode = PosViewModel.resolveInitialBackendMode(existingMode)
+            applyBackendChoice(emailLower, targetMode)
+
+            cloudSyncRepository.registerDeviceInSupabase(prefs.storeName)
+            cloudSyncRepository.runInitialMigrationIfNeeded(
+                firestoreBackupLoader = { firestoreSyncRepository.fetchLatestEncryptedBackup() }
+            )
+            refreshCompanyAndLicenseStateFromPrefs()
+            checkDeviceLimit()
+            onResult(true, "Sesión iniciada con el correo del negocio ($emailLower). El inventario ya se sincroniza.")
+        }
+    }
+
     /**
      * Al abrir la app:
      * 1) Restaura la sesión persistida de Supabase.
