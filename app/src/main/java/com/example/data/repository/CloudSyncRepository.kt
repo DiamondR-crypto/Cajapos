@@ -260,8 +260,12 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     // ---- Sync lifecycle: Single Launch Pull + Realtime + Reconnect (Bloques 3, 4, 5) ----
 
     fun startSync(onRemoteSaleOrItemArrived: suspend () -> Unit = {}) {
-        if (!isConfigured() || !hasActiveSupabaseSession()) {
-            Log.i(TAG, "Supabase sync en espera: sin sesión activa o sin configuración.")
+        if (!isConfigured()) {
+            Log.w(TAG, "Supabase sync NO iniciado: falta configuracion (SUPABASE_URL/SUPABASE_KEY). Nada se esta subiendo.")
+            return
+        }
+        if (!hasActiveSupabaseSession()) {
+            Log.w(TAG, "Supabase sync NO iniciado: no hay sesion de Supabase (ingreso local con usuario y PIN). Nada se esta subiendo.")
             return
         }
         val client = supabase ?: return
@@ -326,8 +330,17 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         firestoreBackupLoader: (suspend () -> FsEncryptedBackup?)? = null,
         onRemoteSaleOrItemArrived: suspend () -> Unit = {}
     ): Result<MigrationResult?> = withContext(Dispatchers.IO) {
-        if (!isConfigured() || !hasActiveSupabaseSession()) {
-            return@withContext Result.success(null)
+        if (!isConfigured()) {
+            Log.w(TAG, "Migracion omitida: falta configuracion de Supabase (SUPABASE_URL/SUPABASE_KEY).")
+            return@withContext Result.failure(
+                IllegalStateException("Sin conexion configurada: este APK no trae SUPABASE_URL/SUPABASE_KEY. El inventario se esta guardando solo en este telefono.")
+            )
+        }
+        if (!hasActiveSupabaseSession()) {
+            Log.w(TAG, "Migracion omitida: no hay sesion de Supabase (ingreso local con usuario y PIN).")
+            return@withContext Result.failure(
+                IllegalStateException("Sin sesion de Supabase: entraste con usuario y PIN (modo local). El inventario se esta guardando solo en este telefono; entra con Google para sincronizarlo.")
+            )
         }
         val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
             ?: return@withContext Result.failure(IllegalStateException("Identidad de dueño incompleta."))
@@ -431,7 +444,14 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     suspend fun flushPendingWrites(ignoreBackoff: Boolean = false): Pair<Int, Boolean> {
-        if (!isConfigured() || !hasActiveSupabaseSession()) return 0 to false
+        if (!isConfigured()) {
+            Log.w(TAG, "Cola no procesada: falta configuracion de Supabase. Las operaciones quedan pendientes en el telefono.")
+            return 0 to false
+        }
+        if (!hasActiveSupabaseSession()) {
+            Log.w(TAG, "Cola no procesada: no hay sesion de Supabase (ingreso local con usuario y PIN). Las operaciones quedan pendientes en el telefono.")
+            return 0 to false
+        }
         val client = supabase ?: return 0 to false
         val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
         if (email.isBlank() || !isHostReachable()) return 0 to false
