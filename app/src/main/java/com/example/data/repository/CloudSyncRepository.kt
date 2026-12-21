@@ -338,7 +338,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 val email = supabaseUserEmail() ?: localRepository.prefs.ownerEmail
                 if (email.isBlank()) continue
                 try {
-                    realtimeHelper.pullSalesOnly(client, email)
+                    if (realtimeHelper.pullSalesOnly(client, email)) saleArrivedCallback()
                 } catch (_: Exception) {
                 }
             }
