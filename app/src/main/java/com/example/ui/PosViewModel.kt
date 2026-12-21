@@ -1820,8 +1820,11 @@ class PosViewModel(
                         onRestoreCompleted?.invoke(false, "Conectado a Supabase ($email).")
                     }
                 },
-                onFailure = {
-                    onRestoreCompleted?.invoke(false, "Modo local activo ($email). Se sincronizará al volver la señal.")
+                onFailure = { err ->
+                    onRestoreCompleted?.invoke(
+                        false,
+                        err.message ?: "Modo local activo ($email): el inventario no se está subiendo a la nube."
+                    )
                 }
             )
         }
