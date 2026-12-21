@@ -11,6 +11,11 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("storeName", "Mi Tienda") ?: "Mi Tienda"
         set(value) = prefs.edit().putString("storeName", value).apply()
 
+    /** Contraseña de respaldo definida por el dueño. Vive solo en este teléfono. */
+    var backupPassphrase: String
+        get() = prefs.getString("backupPassphrase", "") ?: ""
+        set(value) = prefs.edit().putString("backupPassphrase", value).apply()
+
     var storeRif: String
         get() = prefs.getString("storeRif", "J-00000000-0") ?: "J-00000000-0"
         set(value) = prefs.edit().putString("storeRif", value).apply()
