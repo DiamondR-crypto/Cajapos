@@ -367,6 +367,10 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("imprentaDigitalBaseUrl", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalBaseUrl", value).apply()
 
+    var imprentaFallbackEmail: String
+        get() = prefs.getString("imprentaFallbackEmail", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaFallbackEmail", value).apply()
+
     var imprentaDigitalUser: String
         get() = prefs.getString("imprentaDigitalUser", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalUser", value).apply()
