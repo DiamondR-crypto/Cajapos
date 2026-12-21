@@ -83,7 +83,10 @@ class ImprentaDigitalRepository(
         .build()
 
     private fun getService(): ImprentaDigitalApiService {
-        val baseUrl = prefs.imprentaDigitalBaseUrl.ifBlank { "https://demoemisionv2.thefactoryhka.com.ve/api" }
+        val baseUrl = prefs.imprentaDigitalBaseUrl.trim()
+        if (baseUrl.isBlank()) {
+            throw IllegalStateException("Configura la URL de la imprenta en Ajustes (por ejemplo https://mi-imprenta.com/api).")
+        }
         val cleanUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
         return Retrofit.Builder()
             .baseUrl(cleanUrl)
@@ -133,6 +136,11 @@ class ImprentaDigitalRepository(
     ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+        if (prefs.imprentaDigitalBaseUrl.isBlank()) {
+            return@withContext Result.failure(
+                ImprentaRechazada("Configura la URL de la imprenta en Ajustes (por ejemplo https://mi-imprenta.com/api). La emisión queda en espera hasta que la escribas.")
+            )
         }
 
         var token = prefs.imprentaDigitalToken.trim()
@@ -356,6 +364,9 @@ class ImprentaDigitalRepository(
     suspend fun consultarEstadoDocumento(numeroDocumento: String): Result<String> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+        if (prefs.imprentaDigitalBaseUrl.isBlank()) {
+            return@withContext Result.failure(Exception("Configura la URL de la imprenta en Ajustes (por ejemplo https://mi-imprenta.com/api)."))
         }
         val cleanNumber = numeroDocumento.trim()
         if (cleanNumber.isBlank()) {
