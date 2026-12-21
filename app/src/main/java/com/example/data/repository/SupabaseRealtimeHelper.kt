@@ -101,6 +101,13 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                 if (p.fiscalNextNumber > prefs.fiscalNextNumber) prefs.fiscalNextNumber = p.fiscalNextNumber
             }
 
+            // 1b. Configuracion de la Imprenta Digital respaldada con la cuenta
+            try {
+                ImprentaSettingsSync.pull(client, cleanEmail, prefs)
+            } catch (e: Exception) {
+                Log.d(TAG, "Configuracion de imprenta desde la cuenta: ${e.message}")
+            }
+
             // 2. Products (non-combos first, then combos, preserving existing local stock)
             val remoteProducts = client.postgrest["pos_products"]
                 .select { filter { eq("ownerEmail", cleanEmail) } }
