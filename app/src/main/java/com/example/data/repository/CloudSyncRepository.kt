@@ -840,7 +840,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             val payload = backupMgr.exportEncryptedBytes(
                 storeName = prefs.storeName,
                 storeRif = prefs.storeRif,
-                prefs = prefs
+                prefs = prefs,
+                customPassphrase = prefs.backupPassphrase.takeIf { it.isNotBlank() }
             ).getOrElse { err ->
                 return@withContext Result.failure(err)
             }
