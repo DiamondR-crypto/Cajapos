@@ -2298,9 +2298,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                         text = if (isSupabaseSessionActive) {
                                             if (activeMail.isNotBlank()) "Cuenta: $activeMail" else "Sincronizando con Supabase"
                                         } else if (activeMail.isNotBlank()) {
-                                            "Cuenta: $activeMail. Sin sesión de Supabase: entra con Google para que el inventario suba; lo que se venda ahora queda solo en este teléfono."
+                                            "Cuenta: $activeMail. Sin sesión de nube: lo que se venda ahora queda solo en este teléfono."
                                         } else {
-                                            "Sin sesión de Supabase: lo que se venda queda solo en este teléfono. Entra con Google para sincronizar entre cajas."
+                                            "Sin sesión de nube: lo que se venda queda solo en este teléfono. Inicia la sesión de nube desde la pantalla de entrada para sincronizar entre cajas."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
