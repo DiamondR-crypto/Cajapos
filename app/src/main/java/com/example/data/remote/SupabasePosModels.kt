@@ -30,6 +30,26 @@ data class SupaCompanyProfile(
     val imprentaFallbackEmail: String = ""
 )
 
+/**
+ * Configuracion de la Imprenta Digital dentro de pos_company_profiles (una fila por cuenta).
+ * Va como DTO aparte para que el guardado del perfil de empresa no toque estas columnas.
+ * Todos los campos son obligatorios: se codifican siempre, incluso cuando valen false o "".
+ */
+@Serializable
+data class SupaImprentaConfig(
+    val ownerEmail: String,
+    val ownerUid: String,
+    val imprentaEnabled: Boolean,
+    val imprentaBaseUrl: String,
+    val imprentaUsuario: String,
+    val imprentaClave: String,
+    val imprentaSerie: String,
+    val imprentaAmbiente: String,
+    val imprentaFallbackEmail: String,
+    val imprentaUpdatedAt: String? = null,
+    val imprentaUpdatedByDevice: String
+)
+
 /** Full product row used on reads & initial inserts with stock (e.g. Bloque 3 migration or brand-new product). */
 @Serializable
 data class SupaProduct(
