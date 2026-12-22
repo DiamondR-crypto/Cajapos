@@ -768,7 +768,9 @@ object TicketUtils {
         igtfBs: Double,
         totalUsd: Double,
         totalBs: Double,
-        rate: Double
+        rate: Double,
+        divisasDiscountUsd: Double = 0.0,
+        divisasDiscountPct: Double = 0.0
     ): Float {
         val gap = 18f
         val halfW = (endX - startX - gap) / 2f
@@ -793,11 +795,11 @@ object TicketUtils {
             TotalRow("Base Imponible (G):", formatMoney(baseTaxableUsd), formatMoney(baseTaxableBs)),
             TotalRow("Alícuota I.V.A. (16.00%):", formatMoney(ivaUsd), formatMoney(ivaBs))
         )
-        if (sale.divisasDiscountUsd > 0.001) {
+        if (divisasDiscountUsd > 0.001) {
             rows.add(TotalRow(
-                "Descuento divisas (${String.format("%.0f", sale.divisasDiscountPct)}%):",
-                "-" + formatMoney(sale.divisasDiscountUsd),
-                "-" + formatMoney(sale.divisasDiscountUsd * rate)
+                "Descuento divisas (${String.format("%.0f", divisasDiscountPct)}%):",
+                "-" + formatMoney(divisasDiscountUsd),
+                "-" + formatMoney(divisasDiscountUsd * rate)
             ))
         }
         if (igtfUsd > 0.001 || igtfBs > 0.001) {
@@ -1517,7 +1519,9 @@ object TicketUtils {
             igtfBs = sale.igtfBs,
             totalUsd = sale.totalUsd,
             totalBs = totalBs,
-            rate = rate
+            rate = rate,
+            divisasDiscountUsd = sale.divisasDiscountUsd,
+            divisasDiscountPct = sale.divisasDiscountPct
         )
 
         val footerTopY = maxOf(ly + 10f, endTotalsY + 14f)
