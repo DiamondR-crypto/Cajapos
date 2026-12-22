@@ -250,29 +250,6 @@ class CatalogoRepository(
         }
     }
 
-    // --- PEDIDOS DE LA TIENDA ---
-
-    /**
-     * Pedidos que los clientes hicieron desde la tienda publica.
-     * La RLS deja leer solo los pedidos de los negocios del dueno de la sesion.
-     */
-    suspend fun listarPedidos(negocioId: String, limite: Long = 200): Result<List<PedidoCatalogo>> =
-        withContext(Dispatchers.IO) {
-            if (negocioId.isBlank()) return@withContext Result.success(emptyList())
-            try {
-                val list = supabase.client.postgrest["pedidos"]
-                    .select {
-                        filter { eq("negocio_id", negocioId) }
-                        limit(limite)
-                    }
-                    .decodeList<PedidoCatalogo>()
-                    .sortedByDescending { it.creado.orEmpty() }
-                Result.success(list)
-            } catch (e: Exception) {
-                Result.failure(Exception(CatalogoLogic.translateError(e).userMessage, e))
-            }
-        }
-
     private suspend fun buscarProductoPorOrigenId(negocioId: String, origenId: String): ProductoCatalogo? {
         return supabase.client.postgrest["productos"]
             .select {

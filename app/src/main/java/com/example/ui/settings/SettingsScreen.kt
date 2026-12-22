@@ -1385,56 +1385,6 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 selectedRuleIdsForDeletion = selectedRuleIdsForDeletion.intersect(activeIds)
             }
 
-            val divisasPct by viewModel.divisasDiscountPct.collectAsStateWithLifecycle()
-            var divisasDraft by remember(divisasPct) {
-                mutableStateOf(
-                    if (divisasPct % 1.0 == 0.0) divisasPct.toInt().toString()
-                    else String.format(Locale.US, "%.2f", divisasPct)
-                )
-            }
-
-            Text(
-                "Descuento por pago en divisas",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
-                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Se resta del total cuando el cliente paga en divisas. Es distinto del IGTF (3%), que es un impuesto y se suma. Dejalo en 0 para no descontar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = divisasDraft,
-                        onValueChange = { divisasDraft = it },
-                        label = { Text("Porcentaje (%)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            val pct = divisasDraft.replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
-                            viewModel.setDivisasDiscountPct(pct)
-                        }) {
-                            Text("Guardar")
-                        }
-                        OutlinedButton(onClick = {
-                            divisasDraft = "0"
-                            viewModel.setDivisasDiscountPct(0.0)
-                        }) {
-                            Text("Sin descuento")
-                        }
-                    }
-                }
-            }
-
             Text(
                 "Asistente Conversacional (Oli)",
                 style = MaterialTheme.typography.titleLarge,

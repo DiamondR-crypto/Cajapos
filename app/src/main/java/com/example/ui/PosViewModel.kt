@@ -402,76 +402,6 @@ class PosViewModel(
         }
     }
 
-    /**
-     * Trae los pedidos que entraron por la tienda publica (tabla `pedidos` de Supabase)
-     * y los deja en el modulo de Pedidos como PENDIENTE con origen CATALOGO.
-     * Nunca pisa un pedido local: solo agrega los que faltan y refleja cobrado/anulado
-     * cuando el panel de la tienda ya lo movio.
-     */
-    suspend fun importarPedidosCatalogo(pedidos: List<com.example.data.remote.PedidoCatalogo>): Int {
-        if (pedidos.isEmpty()) return 0
-        var nuevos = 0
-        var nextNum = repository.getMaxOrderNumber()
-        val nowMs = System.currentTimeMillis()
-        for (p in pedidos) {
-            if (p.id.isBlank()) continue
-            val cloudId = "cat:${p.id}"
-            val estado = p.estado.trim().lowercase()
-            val existente = repository.getOrderByCloudId(cloudId)
-            if (existente == null) {
-                nextNum += 1
-                val detalleNota = listOfNotNull(
-                    p.nota?.trim()?.takeIf { it.isNotBlank() },
-                    p.metodoPago?.trim()?.takeIf { it.isNotBlank() }?.let { "Pago: $it" },
-                    p.telefono?.trim()?.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
-                    p.correo?.trim()?.takeIf { it.isNotBlank() }?.let { "Correo: $it" }
-                ).joinToString(" · ").take(500)
-                val creadoMs = runCatching {
-                    val limpio = p.creado.orEmpty().take(19)
-                    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
-                    fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
-                    fmt.parse(limpio)?.time ?: nowMs
-                }.getOrDefault(nowMs)
-                repository.insertOrder(
-                    Order(
-                        cloudId = cloudId,
-                        orderNumber = nextNum,
-                        customerName = p.nombre?.trim().orEmpty().ifBlank { "Pedido de la tienda" },
-                        customerDocument = p.cedula.orEmpty().trim(),
-                        origin = OrderOrigin.CATALOGO,
-                        status = OrderStatus.PENDIENTE,
-                        paymentStatus = OrderPaymentStatus.POR_COBRAR,
-                        linesCount = p.detalle?.size ?: 0,
-                        totalUsd = p.total,
-                        notes = detalleNota,
-                        createdAtMs = creadoMs,
-                        updatedAtMs = nowMs
-                    )
-                )
-                nuevos += 1
-            } else {
-                val objetivo = when (estado) {
-                    "cobrado" -> OrderStatus.ENTREGADO
-                    "anulado" -> OrderStatus.CANCELADO
-                    else -> null
-                }
-                if (objetivo != null && existente.status != objetivo && existente.status != OrderStatus.CANCELADO) {
-                    repository.updateOrder(
-                        existente.copy(
-                            status = objetivo,
-                            updatedAtMs = nowMs,
-                            statusChangedAtMs = nowMs,
-                            statusChangedBy = "Tienda",
-                            deliveredAtMs = if (objetivo == OrderStatus.ENTREGADO) nowMs else existente.deliveredAtMs,
-                            cancelledAtMs = if (objetivo == OrderStatus.CANCELADO) nowMs else existente.cancelledAtMs
-                        )
-                    )
-                }
-            }
-        }
-        return nuevos
-    }
-
     fun signInWithGoogle(context: Context, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             _isGoogleAuthLoading.value = true
@@ -2956,16 +2886,8 @@ class PosViewModel(
         val igtfUsd = if (paymentCashUsd > 0.001) paymentCashUsd * 0.03 else 0.0
         val igtfBs = igtfUsd * rate
 
-        // Descuento por pagar en divisas: se RESTA del total y es configurable.
-        // No confundir con el IGTF, que es un impuesto del 3% y se SUMA.
-        val divisasPct = prefs.divisasDiscountPct.coerceIn(0.0, 100.0)
-        val pagaEnDivisas = paymentCashUsd > 0.001
-        val divisasDiscountUsd = if (pagaEnDivisas && divisasPct > 0.0) {
-            productsTotalUsd * (divisasPct / 100.0)
-        } else 0.0
-
-        val finalTotalUsd = productsTotalUsd - divisasDiscountUsd + igtfUsd
-        val finalTotalBs = ((productsTotalUsd - divisasDiscountUsd) * rate) + igtfBs
+        val finalTotalUsd = productsTotalUsd + igtfUsd
+        val finalTotalBs = (productsTotalUsd * rate) + igtfBs
 
         val currentCashier = _currentUser.value?.username ?: "Cajero"
         val currentRegister = prefs.cashRegisterNumber.ifBlank { "01" }
@@ -3019,8 +2941,6 @@ class PosViewModel(
             creditNotes = creditNotes,
             igtfUsd = igtfUsd,
             igtfBs = igtfBs,
-            divisasDiscountUsd = divisasDiscountUsd,
-            divisasDiscountPct = if (pagaEnDivisas) divisasPct else 0.0,
             baseTaxableUsd = baseTaxableUsd,
             baseExemptUsd = baseExemptUsd,
             ivaUsd = ivaUsd,
@@ -5706,15 +5626,6 @@ class PosViewModel(
 
     fun clearAiLearningMemory() {
         aiLearningMemory.clearAllMemory()
-    }
-
-    private val _divisasDiscountPct = MutableStateFlow(prefs.divisasDiscountPct)
-    val divisasDiscountPct = _divisasDiscountPct.asStateFlow()
-
-    fun setDivisasDiscountPct(pct: Double) {
-        val clean = pct.coerceIn(0.0, 100.0)
-        prefs.divisasDiscountPct = clean
-        _divisasDiscountPct.value = clean
     }
 
     fun setGeminiCustomApiKey(key: String) {

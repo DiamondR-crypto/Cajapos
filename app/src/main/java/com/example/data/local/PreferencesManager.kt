@@ -219,11 +219,6 @@ class PreferencesManager(context: Context) {
 
     // --- ASSISTANT LICENSE MIRROR & USAGE COUNTERS ---
 
-    /** Descuento (0-100) por pagar en divisas. Se resta del total; el IGTF se suma aparte. */
-    var divisasDiscountPct: Double
-        get() = prefs.getFloat("divisasDiscountPct", 0f).toDouble()
-        set(value) = prefs.edit().putFloat("divisasDiscountPct", value.toFloat()).apply()
-
     var assistantMode: String
         get() = prefs.getString("assistantMode", "OFF") ?: "OFF"
         set(value) = prefs.edit().putString("assistantMode", value).apply()

@@ -234,14 +234,13 @@ fun CatalogScreen(
             statusBanner = avisoTope
             return
         }
-        // El precio base del catalogo vive en dolares: siempre se publica en USD y
-        // los bolivares se calculan en la tienda con la tasa del dia.
+        val vesRate = if (target.moneda.equals("VES", ignoreCase = true) && !convertVesToUsd) bcvRate else null
         val plan = CatalogoLogic.buildSyncPlan(
             products = allProducts,
             remoteProducts = remoteProducts,
             draft = draft,
             pendingPhotos = pendingPhotos,
-            convertToVesRate = null
+            convertToVesRate = vesRate
         )
         currentPlan = plan
         showPlanDialog = true
@@ -254,10 +253,10 @@ fun CatalogScreen(
                 negocio = target,
                 plan = plan,
                 tasaBcv = bcvRate,
-                forzarMonedaUsd = true,
+                forzarMonedaUsd = target.moneda.equals("VES", ignoreCase = true) && convertVesToUsd,
                 remoteProductsActuales = remoteProducts
             )
-            if (!target.moneda.equals("USD", ignoreCase = true) && summary.errores.isEmpty()) {
+            if (target.moneda.equals("VES", ignoreCase = true) && convertVesToUsd && summary.errores.isEmpty()) {
                 negocio = target.copy(moneda = "USD", mostrarUsd = true, tasaModo = "auto", tasa = bcvRate)
             }
             draft = repository.readDraft()
@@ -762,8 +761,12 @@ fun CatalogScreen(
         CatalogSyncPreviewDialog(
             plan = plan,
             negocio = activeNegocio,
-            convertVesToUsd = true,
-            onConvertVesToUsdChange = { _ -> },
+            convertVesToUsd = convertVesToUsd,
+            onConvertVesToUsdChange = { newVal ->
+                convertVesToUsd = newVal
+                val vesRate = if (activeNegocio.moneda.equals("VES", ignoreCase = true) && !newVal) bcvRate else null
+                currentPlan = CatalogoLogic.buildSyncPlan(allProducts, remoteProducts, draft, pendingPhotos, vesRate)
+            },
             isApplying = isBusy,
             onDismiss = { showPlanDialog = false },
             onApply = { executeSyncPlan(activeNegocio, plan) }
