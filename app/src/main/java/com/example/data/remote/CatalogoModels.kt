@@ -3,6 +3,7 @@ package com.example.data.remote
 import com.example.data.local.Product
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.Normalizer
@@ -46,6 +47,28 @@ data class ProductoCatalogo(
     val publicado: Boolean = true,
     val orden: Int = 0,
     @SerialName("origen_id") val origenId: String? = null
+)
+
+/**
+ * Pedido hecho desde la tienda publica (tabla `pedidos`).
+ * `detalle` es el jsonb con las lineas; solo se usa para contar cuantas van.
+ */
+@Serializable
+data class PedidoCatalogo(
+    val id: String = "",
+    @SerialName("negocio_id") val negocioId: String = "",
+    val detalle: JsonArray? = null,
+    val total: Double = 0.0,
+    val nota: String? = null,
+    val estado: String = "pendiente",
+    val creado: String? = null,
+    val telefono: String? = null,
+    val nombre: String? = null,
+    val cedula: String? = null,
+    @SerialName("metodo_pago") val metodoPago: String? = null,
+    val correo: String? = null,
+    @SerialName("descuento_usd") val descuentoUsd: Double? = null,
+    @SerialName("descuento_pct") val descuentoPct: Double? = null
 )
 
 @Serializable

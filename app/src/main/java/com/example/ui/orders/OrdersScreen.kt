@@ -77,6 +77,20 @@ fun OrdersScreen(
         allOrderItems.groupBy { it.orderLocalId }
     }
 
+    // Pedidos que entraron por la tienda publica: se bajan al abrir la pantalla y quedan
+    // como PENDIENTE con origen CATALOGO. Si el panel de la tienda ya los cobro o anulo,
+    // se refleja el estado. Nunca se pisa un pedido hecho en la caja.
+    LaunchedEffect(Unit) {
+        val prefs = PreferencesManager(context)
+        val negocioId = prefs.catalogoNegocioId
+        if (negocioId.isNotBlank()) {
+            val catalogoRepo = com.example.data.repository.CatalogoRepository(context, prefs)
+            catalogoRepo.listarPedidos(negocioId).onSuccess { pedidos ->
+                if (pedidos.isNotEmpty()) viewModel.importarPedidosCatalogo(pedidos)
+            }
+        }
+    }
+
     var selectedFilter by remember { mutableStateOf(OrderFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedOrderForDetail by remember { mutableStateOf<Order?>(null) }
