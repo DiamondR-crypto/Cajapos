@@ -176,8 +176,13 @@ object TicketUtils {
         }
         canvas.drawText("IVA (16%): Bs. ${String.format("%.2f", ivaBs)}", xRight, y, paint)
         y += if (is80mm) 22f else 18f
+        if (sale.divisasDiscountUsd > 0.001) {
+            val descBs = sale.divisasDiscountUsd * rate
+            canvas.drawText("Descuento pago divisas (${String.format("%.0f", sale.divisasDiscountPct)}%): -Bs. ${String.format("%.2f", descBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
         if (igtfBs > 0.001) {
-            canvas.drawText("IGTF (3% Divisas): Bs. ${String.format("%.2f", igtfBs)}", xRight, y, paint)
+            canvas.drawText("IGTF (3% Divisas, impuesto): Bs. ${String.format("%.2f", igtfBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
         if (sale.retencionIvaUsd > 0.001) {
@@ -788,8 +793,15 @@ object TicketUtils {
             TotalRow("Base Imponible (G):", formatMoney(baseTaxableUsd), formatMoney(baseTaxableBs)),
             TotalRow("Alícuota I.V.A. (16.00%):", formatMoney(ivaUsd), formatMoney(ivaBs))
         )
+        if (sale.divisasDiscountUsd > 0.001) {
+            rows.add(TotalRow(
+                "Descuento divisas (${String.format("%.0f", sale.divisasDiscountPct)}%):",
+                "-" + formatMoney(sale.divisasDiscountUsd),
+                "-" + formatMoney(sale.divisasDiscountUsd * rate)
+            ))
+        }
         if (igtfUsd > 0.001 || igtfBs > 0.001) {
-            rows.add(TotalRow("IGTF (3.00%):", formatMoney(igtfUsd), formatMoney(igtfBs)))
+            rows.add(TotalRow("IGTF (3.00% impuesto):", formatMoney(igtfUsd), formatMoney(igtfBs)))
         }
         rows.add(TotalRow("Total:", formatMoney(totalUsd), formatMoney(totalBs)))
 
@@ -1447,6 +1459,13 @@ object TicketUtils {
             }
         }
 
+        if (sale.divisasDiscountUsd > 0.001) {
+            paint.textSize = 13f
+            paint.color = Color.parseColor("#047857")
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            canvas.drawText("Descuento pago divisas (${String.format("%.0f", sale.divisasDiscountPct)}%): -USD ${formatMoney(sale.divisasDiscountUsd)} (Bs. ${formatMoney(sale.divisasDiscountUsd * sale.rateBcv)})", padX, ly, paint)
+            ly += 19f
+        }
         if (sale.igtfUsd > 0.001 || sale.igtfBs > 0.001) {
             paint.textSize = 13f
             paint.color = Color.parseColor("#334155")

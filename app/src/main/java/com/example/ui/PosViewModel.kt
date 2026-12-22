@@ -2956,8 +2956,16 @@ class PosViewModel(
         val igtfUsd = if (paymentCashUsd > 0.001) paymentCashUsd * 0.03 else 0.0
         val igtfBs = igtfUsd * rate
 
-        val finalTotalUsd = productsTotalUsd + igtfUsd
-        val finalTotalBs = (productsTotalUsd * rate) + igtfBs
+        // Descuento por pagar en divisas: se RESTA del total y es configurable.
+        // No confundir con el IGTF, que es un impuesto del 3% y se SUMA.
+        val divisasPct = prefs.divisasDiscountPct.coerceIn(0.0, 100.0)
+        val pagaEnDivisas = paymentCashUsd > 0.001
+        val divisasDiscountUsd = if (pagaEnDivisas && divisasPct > 0.0) {
+            productsTotalUsd * (divisasPct / 100.0)
+        } else 0.0
+
+        val finalTotalUsd = productsTotalUsd - divisasDiscountUsd + igtfUsd
+        val finalTotalBs = ((productsTotalUsd - divisasDiscountUsd) * rate) + igtfBs
 
         val currentCashier = _currentUser.value?.username ?: "Cajero"
         val currentRegister = prefs.cashRegisterNumber.ifBlank { "01" }
@@ -3011,6 +3019,8 @@ class PosViewModel(
             creditNotes = creditNotes,
             igtfUsd = igtfUsd,
             igtfBs = igtfBs,
+            divisasDiscountUsd = divisasDiscountUsd,
+            divisasDiscountPct = if (pagaEnDivisas) divisasPct else 0.0,
             baseTaxableUsd = baseTaxableUsd,
             baseExemptUsd = baseExemptUsd,
             ivaUsd = ivaUsd,
@@ -5696,6 +5706,15 @@ class PosViewModel(
 
     fun clearAiLearningMemory() {
         aiLearningMemory.clearAllMemory()
+    }
+
+    private val _divisasDiscountPct = MutableStateFlow(prefs.divisasDiscountPct)
+    val divisasDiscountPct = _divisasDiscountPct.asStateFlow()
+
+    fun setDivisasDiscountPct(pct: Double) {
+        val clean = pct.coerceIn(0.0, 100.0)
+        prefs.divisasDiscountPct = clean
+        _divisasDiscountPct.value = clean
     }
 
     fun setGeminiCustomApiKey(key: String) {
