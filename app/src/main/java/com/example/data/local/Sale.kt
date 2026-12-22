@@ -28,6 +28,9 @@ data class Sale(
     val creditNotes: String = "",
     val igtfUsd: Double = 0.0,
     val igtfBs: Double = 0.0,
+    /** Descuento por pagar en divisas: se resta. El IGTF es un impuesto y se suma. */
+    val divisasDiscountUsd: Double = 0.0,
+    val divisasDiscountPct: Double = 0.0,
     val baseTaxableUsd: Double = 0.0,
     val baseExemptUsd: Double = 0.0,
     val ivaUsd: Double = 0.0,
