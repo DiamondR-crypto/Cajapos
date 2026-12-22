@@ -560,14 +560,21 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     /** Sube a la cuenta la configuracion de imprenta que acaba de guardar el dueno. */
-    suspend fun pushImprentaSettings(): Boolean = withContext(Dispatchers.IO) {
-        val client = supabase ?: return@withContext false
+    suspend fun pushImprentaSettings(): Boolean = withContext(Dispatchers.IO) {        val client = supabase ?: return@withContext false
         val identity = resolvedOwnerIdentity() ?: return@withContext false
         if (!hasActiveSupabaseSession() || !isHostReachable()) {
             localRepository.prefs.imprentaSettingsPendingPush = true
             return@withContext false
         }
         ImprentaSettingsSync.push(client, identity.first, identity.second, localRepository.prefs)
+    }
+
+    /** Sube a la cuenta el logo de la tienda que acaba de cambiar el dueno. */
+    suspend fun pushStoreLogo(): Boolean = withContext(Dispatchers.IO) {
+        val client = supabase ?: return@withContext false
+        val identity = resolvedOwnerIdentity() ?: return@withContext false
+        if (!hasActiveSupabaseSession() || !isHostReachable()) return@withContext false
+        StoreLogoSync.push(client, identity.first, identity.second, localRepository.prefs)
     }
 
     fun enqueueCompanyProfile() {

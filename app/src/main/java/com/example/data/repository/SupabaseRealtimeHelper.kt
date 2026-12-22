@@ -108,6 +108,13 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                 Log.d(TAG, "Configuracion de imprenta desde la cuenta: ${e.message}")
             }
 
+            // 1c. Logo de la tienda compartido con la web (misma fila de perfil)
+            try {
+                StoreLogoSync.pull(client, cleanEmail, prefs)
+            } catch (e: Exception) {
+                Log.d(TAG, "Logo de la tienda desde la cuenta: ${e.message}")
+            }
+
             // 2. Products (non-combos first, then combos, preserving existing local stock)
             val remoteProducts = client.postgrest["pos_products"]
                 .select { filter { eq("ownerEmail", cleanEmail) } }

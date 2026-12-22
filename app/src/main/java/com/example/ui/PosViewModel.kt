@@ -37,6 +37,7 @@ import com.example.data.repository.FirestoreSyncRepository
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
+import com.example.data.repository.StoreLogoSync
 import com.example.data.repository.leerControlDeRespuesta
 import com.example.data.repository.leerRangoAsignado
 import com.example.data.repository.leerUrlConsulta
@@ -1869,6 +1870,15 @@ class PosViewModel(
     fun updateStoreLogo(path: String) {
         prefs.storeLogoPath = path
         _storeLogoPath.value = path
+        // El logo tambien se guarda como data URL para compartirlo con la web por la cuenta.
+        viewModelScope.launch {
+            val dataUrl = StoreLogoSync.encodeFileToDataUrl(prefs.appContext, path)
+            if (dataUrl.isNotBlank()) {
+                prefs.storeLogoDataUrl = dataUrl
+                prefs.storeLogoUpdatedAtMs = System.currentTimeMillis()
+                cloudSyncRepository.pushStoreLogo()
+            }
+        }
     }
 
     private val _lastPartialBackupTimestamp = MutableStateFlow(prefs.lastPartialBackupTimestamp)

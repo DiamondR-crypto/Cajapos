@@ -32,6 +32,16 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("storeLogoPath", "") ?: ""
         set(value) = prefs.edit().putString("storeLogoPath", value).apply()
 
+    /** Logo de la tienda como data URL, para compartirlo con la web por la cuenta. */
+    var storeLogoDataUrl: String
+        get() = prefs.getString("storeLogoDataUrl", "") ?: ""
+        set(value) = prefs.edit().putString("storeLogoDataUrl", value).apply()
+
+    /** Cuando se cambio el logo en este equipo; se usa para no pisar el de otro dispositivo. */
+    var storeLogoUpdatedAtMs: Long
+        get() = prefs.getLong("storeLogoUpdatedAtMs", 0L)
+        set(value) = prefs.edit().putLong("storeLogoUpdatedAtMs", value).apply()
+
     var cashRegisterNumber: String
         get() = prefs.getString("cashRegisterNumber", "01") ?: "01"
         set(value) = prefs.edit().putString("cashRegisterNumber", value).apply()
