@@ -17,9 +17,9 @@ declare
   v_item jsonb; v_var uuid; v_prod uuid; v_cant integer;
   v_origen text; v_email text;
 begin
-  select lower(u.email) into v_email
+  select coalesce(nullif(lower(n.pos_email), ''), lower(u.email)) into v_email
     from public.negocios n
-    join auth.users u on u.id = n.dueno
+    left join auth.users u on u.id = n.dueno
    where n.id = p_negocio_id;
 
   for v_item in select * from jsonb_array_elements(coalesce(p_detalle, '[]'::jsonb)) loop
@@ -55,9 +55,10 @@ begin
 
         -- Productos que vienen del POS: se mueve el stock real.
         if v_origen is not null and v_email is not null then
-          update public.pos_products
-             set stock = greatest(0, coalesce(stock, 0) + (p_signo * v_cant))
-           where id = v_origen and lower("ownerEmail") = v_email;
+          update public.pos_products pp
+             set stock = greatest(0, coalesce(pp.stock, 0) + (p_signo * v_cant))
+           where lower(pp."ownerEmail") = v_email
+             and lower(regexp_replace(pp.id, '^p:', '')) = lower(regexp_replace(v_origen, '^p:', ''));
         end if;
       end if;
     end if;
