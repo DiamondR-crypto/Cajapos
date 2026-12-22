@@ -88,6 +88,8 @@ declare
   v_id uuid; v_pub boolean;
   v_nombre text; v_cedula text; v_pago text; v_nota text;
   v_parts text[]; v_i integer; v_part text;
+  v_det jsonb := '[]'::jsonb; v_elem jsonb; v_origen text;
+  v_precio numeric; v_oferta numeric; v_cant integer; v_total numeric := 0;
 begin
   select publicado into v_pub from public.negocios where id = p_negocio_id;
   if v_pub is not true then
@@ -118,6 +120,38 @@ begin
       end if;
       v_i := v_i + 1;
     end loop;
+  end if;
+
+  -- El precio que se congela en el pedido es el del inventario en ese momento.
+  -- Para productos que vienen del POS se toma pos_products."priceUsd"; si el
+  -- catalogo tiene oferta propia, se respeta el precio que mando la tienda.
+  for v_elem in select * from jsonb_array_elements(coalesce(p_detalle, '[]'::jsonb)) loop
+    v_origen := nullif(v_elem ->> 'origen_id', '');
+    if v_origen is not null then
+      select coalesce(pp."priceUsd", 0) into v_precio
+        from public.pos_products pp
+        join auth.users u on lower(u.email) = lower(pp."ownerEmail")
+        join public.negocios n on n.dueno = u.id
+       where pp.id = v_origen and n.id = p_negocio_id
+       limit 1;
+
+      select coalesce(p.oferta_precio, 0) into v_oferta
+        from public.productos p
+       where p.negocio_id = p_negocio_id and p.origen_id = v_origen
+       limit 1;
+
+      if coalesce(v_precio, 0) > 0 and coalesce(v_oferta, 0) = 0 then
+        v_elem := v_elem || jsonb_build_object('precio', v_precio);
+      end if;
+    end if;
+    v_cant := greatest(0, coalesce((v_elem ->> 'cantidad')::integer, 0));
+    v_total := v_total + (coalesce((v_elem ->> 'precio')::numeric, 0) * v_cant);
+    v_det := v_det || jsonb_build_array(v_elem);
+  end loop;
+
+  if jsonb_array_length(v_det) > 0 then
+    p_detalle := v_det;
+    p_total := round(v_total, 2);
   end if;
 
   insert into public.pedidos (
