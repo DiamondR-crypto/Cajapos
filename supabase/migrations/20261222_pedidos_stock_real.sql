@@ -152,7 +152,8 @@ begin
 
   if jsonb_array_length(v_det) > 0 then
     p_detalle := v_det;
-    p_total := round(v_total, 2);
+    -- El total es la suma de las lineas menos el descuento por pago en divisas.
+    p_total := round(v_total - greatest(0, coalesce(p_descuento_usd, 0)), 2);
   end if;
 
   insert into public.pedidos (
