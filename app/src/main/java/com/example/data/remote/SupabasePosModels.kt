@@ -31,6 +31,19 @@ data class SupaCompanyProfile(
 )
 
 /**
+ * Logo de la tienda dentro de pos_company_profiles (una fila por cuenta).
+ * Va como DTO aparte, igual que la imprenta, para que el guardado del perfil de
+ * empresa no toque estas columnas y para que el logo de la web no se pierda.
+ */
+@Serializable
+data class SupaStoreLogo(
+    val ownerEmail: String,
+    val ownerUid: String,
+    val logoDataUrl: String = "",
+    val logoUpdatedAtMs: Long = 0L
+)
+
+/**
  * Configuracion de la Imprenta Digital dentro de pos_company_profiles (una fila por cuenta).
  * Va como DTO aparte para que el guardado del perfil de empresa no toque estas columnas.
  * Todos los campos son obligatorios: se codifican siempre, incluso cuando valen false o "".
