@@ -35,6 +35,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_KEY:-}" ]; then
@@ -58,6 +59,14 @@ jobs:
           {
             printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
             printf 'SUPABASE_KEY=%s\n' "$SUPABASE_KEY"
+            # La clave de Gemini va embebida en el APK para el asistente "Oli".
+            # Si el secreto no esta cargado, se avisa y el APK sale sin asistente
+            # (la app lo dice en pantalla en vez de fallar).
+            if [ -n "${GEMINI_API_KEY:-}" ]; then
+              printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY"
+            else
+              echo "::warning::Falta el secreto GEMINI_API_KEY: el APK se compila sin asistente de IA."
+            fi
           } > .env
           awk -F= '{print $1" (largo "length($2)")"}' .env
 

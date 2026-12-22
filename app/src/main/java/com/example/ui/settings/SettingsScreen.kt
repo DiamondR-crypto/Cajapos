@@ -1373,6 +1373,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // --- ASISTENTE OLI & IA ADAPTATIVA ---
             val isLearningEnabled by viewModel.isGeminiLearningAiEnabled.collectAsStateWithLifecycle()
             val aiLearnedRules by viewModel.aiLearnedRules.collectAsStateWithLifecycle()
+            val customApiKey by viewModel.geminiCustomApiKey.collectAsStateWithLifecycle()
+            var apiKeyDraft by remember { mutableStateOf(customApiKey) }
+            var apiKeySaved by remember { mutableStateOf(false) }
             var isLearningRulesExpanded by remember { mutableStateOf(false) }
             var selectedRuleIdsForDeletion by remember { mutableStateOf(setOf<String>()) }
             var showClearLearningMemoryDialog by remember { mutableStateOf(false) }
@@ -1449,6 +1452,65 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+
+                    // Clave propia de Gemini: la app puede traer una de fabrica; si no,
+                    // el usuario pega la suya y queda guardada solo en este equipo.
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Clave de Gemini (opcional)",
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Solo si el asistente dice que no esta configurado: pega aca tu clave de Google AI Studio. Se guarda en este equipo y no se sincroniza.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (customApiKey.isNotBlank()) "Usando una clave propia en este equipo." else "Usando la clave de fabrica de la app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            OutlinedTextField(
+                                value = apiKeyDraft,
+                                onValueChange = { apiKeyDraft = it; apiKeySaved = false },
+                                label = { Text("Clave de API") },
+                                placeholder = { Text("AIza...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    viewModel.setGeminiCustomApiKey(apiKeyDraft)
+                                    apiKeySaved = true
+                                }) {
+                                    Text("Guardar clave")
+                                }
+                                OutlinedButton(onClick = {
+                                    apiKeyDraft = ""
+                                    viewModel.setGeminiCustomApiKey("")
+                                    apiKeySaved = true
+                                }) {
+                                    Text("Volver a la de fabrica")
+                                }
+                            }
+                            if (apiKeySaved) {
+                                Text(
+                                    "Clave guardada. Cierra y vuelve a abrir el asistente.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
 
