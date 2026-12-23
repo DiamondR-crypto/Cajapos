@@ -38,6 +38,7 @@ import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
 import com.example.data.repository.CatalogoRepository
+import com.example.data.remote.PedidoCatalogo
 import com.example.data.repository.StoreLogoSync
 import com.example.data.repository.leerControlDeRespuesta
 import com.example.data.repository.leerRangoAsignado
@@ -50,6 +51,7 @@ import com.example.utils.GeminiLiveStatus
 import com.example.utils.SpeechToTextManager
 import com.example.utils.ExtractedInvoiceItem
 import com.example.utils.InvoiceReadStatus
+import com.example.utils.OrderNotificationHelper
 import com.example.utils.ParsedInvoiceOcrResult
 import com.example.utils.ParsedPosTicketResult
 import com.example.utils.PosTicketOcrParser
@@ -319,6 +321,45 @@ class PosViewModel(
 
     fun onAppForeground() {
         cloudSyncRepository.onAppForeground()
+        ensurePedidosRealtime()
+    }
+
+    private var pedidosRealtimeNegocioId: String = ""
+
+    /**
+     * Deja escuchando los pedidos de la tienda publica (tabla `pedidos`) del negocio del cliente,
+     * para que un pedido entre a la app al instante, como una venta de otro dispositivo.
+     * Si el equipo no tiene guardado el negocio del catalogo, se busca una vez y se guarda.
+     */
+    private fun ensurePedidosRealtime() {
+        if (!prefs.ordersEnabled) return
+        viewModelScope.launch {
+            var negocioId = prefs.catalogoNegocioId
+            if (negocioId.isBlank()) {
+                val ctx = lastAppContext ?: return@launch
+                CatalogoRepository(ctx, prefs).buscarNegocioDelDueno()
+                    .onSuccess { negocio -> negocioId = negocio?.id.orEmpty() }
+            }
+            if (negocioId.isBlank() || negocioId == pedidosRealtimeNegocioId) return@launch
+            pedidosRealtimeNegocioId = negocioId
+            cloudSyncRepository.startPedidosRealtime(negocioId) { pedido ->
+                onPedidoCatalogoRecibido(pedido)
+            }
+        }
+    }
+
+    private suspend fun onPedidoCatalogoRecibido(pedido: PedidoCatalogo) {
+        val nuevos = importarPedidosCatalogo(listOf(pedido))
+        if (nuevos > 0) {
+            lastAppContext?.let { ctx ->
+                OrderNotificationHelper.notifyCatalogOrder(
+                    context = ctx,
+                    count = nuevos,
+                    ordersLabel = prefs.ordersLabel,
+                    totalUsd = pedido.total
+                )
+            }
+        }
     }
 
     fun syncSupabaseNow(onResult: ((Boolean, String) -> Unit)? = null) {
@@ -403,6 +444,7 @@ class PosViewModel(
         if (mode == "SUPABASE") {
             prefs.isCloudConnected = true
             cloudSyncRepository.startSync()
+            ensurePedidosRealtime()
             firestoreSyncRepository.stopSync()
         } else if (mode == "GOOGLE_CLOUD") {
             if (!prefs.supabaseOnly) {
@@ -984,6 +1026,7 @@ class PosViewModel(
             isOnline = online,
             isLiveSessionActive = _isGeminiLiveActive.value
         )
+        ensurePedidosRealtime()
     }
 
     fun selectAssistantPath(path: AssistantPath) {
@@ -2198,6 +2241,7 @@ class PosViewModel(
             try {
                 if (cloudSyncRepository.isConfigured() && cloudSyncRepository.hasActiveSupabaseSession()) {
                     cloudSyncRepository.startSync()
+                    ensurePedidosRealtime()
                 }
                 if (!prefs.supabaseOnly && !googleAuthUserEmail.value.isNullOrBlank()) {
                     firestoreSyncRepository.startSync()

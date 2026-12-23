@@ -61,6 +61,63 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
     private val pullMutex = Mutex()
     private val activeChannels = mutableListOf<RealtimeChannel>()
     private var realtimeJobs = mutableListOf<Job>()
+    private var pedidosChannel: RealtimeChannel? = null
+    private var pedidosJob: Job? = null
+
+    /**
+     * Pedidos de la tienda publica (tabla `pedidos`). Se escuchan por negocio, no por correo,
+     * y cada alta o cambio se entrega al callback para que la app lo importe al instante.
+     */
+    fun startPedidosRealtime(
+        client: SupabaseClient,
+        negocioId: String,
+        scope: CoroutineScope,
+        onPedido: suspend (PedidoCatalogo) -> Unit
+    ) {
+        if (negocioId.isBlank()) return
+        scope.launch {
+            stopPedidosRealtime(client)
+            try {
+                val channel = client.channel("catalogo_pedidos_rt")
+                val flow = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    table = "pedidos"
+                    filter("negocio_id", FilterOperator.EQ, negocioId)
+                }
+                pedidosJob = flow.onEach { action ->
+                    val pedido = when (action) {
+                        is PostgresAction.Insert -> runCatching { action.decodeRecord<PedidoCatalogo>() }.getOrNull()
+                        is PostgresAction.Update -> runCatching { action.decodeRecord<PedidoCatalogo>() }.getOrNull()
+                        else -> null
+                    }
+                    if (pedido != null) {
+                        try {
+                            onPedido(pedido)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Pedido del catalogo no procesado: ${e.message}")
+                        }
+                    }
+                }.launchIn(scope)
+                channel.subscribe()
+                pedidosChannel = channel
+                Log.i(TAG, "Realtime de pedidos del catalogo activo ($negocioId).")
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo suscribir a pedidos del catalogo: ${e.message}")
+            }
+        }
+    }
+
+    suspend fun stopPedidosRealtime(client: SupabaseClient?) {
+        pedidosJob?.cancel()
+        pedidosJob = null
+        val channel = pedidosChannel
+        pedidosChannel = null
+        if (client != null && channel != null) {
+            try {
+                client.realtime.removeChannel(channel)
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     /**
      * Single full pull from Supabase (executed on app launch, reconnect, or manual sync trigger).

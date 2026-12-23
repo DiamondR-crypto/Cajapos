@@ -318,7 +318,23 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         stopSafetyPull()
         scope.launch {
             realtimeHelper.stopRealtimeSubscriptions(supabase)
+            realtimeHelper.stopPedidosRealtime(supabase)
         }
+    }
+
+    /**
+     * Pedidos de la tienda publica en vivo: cada pedido que entra en `pedidos` para el negocio
+     * del cliente se entrega al callback para que la app lo registre como un pedido mas.
+     */
+    fun startPedidosRealtime(negocioId: String, onPedido: suspend (PedidoCatalogo) -> Unit) {
+        if (!isConfigured() || !hasActiveSupabaseSession()) return
+        if (negocioId.isBlank()) return
+        val client = supabase ?: return
+        scope.launch { realtimeHelper.startPedidosRealtime(client, negocioId, scope, onPedido) }
+    }
+
+    fun stopPedidosRealtime() {
+        scope.launch { realtimeHelper.stopPedidosRealtime(supabase) }
     }
 
     private var safetyPullJob: Job? = null
