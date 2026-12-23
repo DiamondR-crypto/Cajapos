@@ -960,9 +960,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        }
         // --- OPTIONAL MINIMUM FIXED PROFIT PERCENTAGE ---
         if (isAdmin || currentUser?.role == "SUPERVISOR") {
-        }
             SettingsSectionHeader(
                 title = "Ganancia Mínima Automática (Opcional)",
                 expanded = openSection == "PROFIT",
@@ -1164,9 +1164,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        }
         // --- COMMISSION MANAGEMENT BY CASH REGISTER (ADMIN ONLY) ---
         if (currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR") {
-            }
             SettingsSectionHeader(
                 title = "Configuración de Comisiones de Venta",
                 expanded = openSection == "COMMISSIONS",
@@ -2704,9 +2704,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        }
         // --- ENCRYPTED JSON DATA EXPORT / IMPORT SECTION (ADMINISTRATOR PROFILE) ---
         if (isAdmin) {
-        }
             SettingsSectionHeader(
                 title = "Exportación Segura de Datos Encriptados (Perfil Administrador)",
                 expanded = openSection == "EXPORT",
