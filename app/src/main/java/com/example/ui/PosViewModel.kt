@@ -337,8 +337,17 @@ class PosViewModel(
             var negocioId = prefs.catalogoNegocioId
             if (negocioId.isBlank()) {
                 val ctx = lastAppContext ?: return@launch
-                CatalogoRepository(ctx, prefs).buscarNegocioDelDueno()
+                val repo = CatalogoRepository(ctx, prefs)
+                // El cliente del catálogo tiene su propia sesión: hay que cargarla antes de consultar.
+                repo.supabase.cargarSesionGuardada()
+                repo.buscarNegocioDelDueno()
                     .onSuccess { negocio -> negocioId = negocio?.id.orEmpty() }
+                    .onFailure { err ->
+                        android.util.Log.i(
+                            "PosViewModel",
+                            "Pedidos: no se pudo resolver el negocio del catálogo (${err.message})."
+                        )
+                    }
             }
             if (negocioId.isBlank() || negocioId == pedidosRealtimeNegocioId) return@launch
             pedidosRealtimeNegocioId = negocioId

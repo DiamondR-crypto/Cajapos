@@ -7,7 +7,9 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
@@ -120,6 +122,32 @@ class CatalogoSupabase(context: Context) {
             }
             val session = client.auth.currentSessionOrNull()
                 ?: return Result.failure(IllegalStateException("No se pudo iniciar la sesión del catálogo."))
+            Result.success(session)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Firma el cliente del catálogo con el mismo ID token de Google del cliente principal.
+     * Así negocios, productos y pedidos de la tienda funcionan con el ingreso de Google,
+     * sin pedir una contraseña aparte. Cada cliente guarda su propia sesión.
+     */
+    suspend fun entrarConIdTokenGoogle(idToken: String): Result<UserSession> {
+        if (!isConfigured()) {
+            return Result.failure(IllegalStateException("Supabase no está configurado en esta compilación."))
+        }
+        val token = idToken.trim()
+        if (token.isBlank()) {
+            return Result.failure(IllegalArgumentException("Token de Google vacío."))
+        }
+        return try {
+            client.auth.signInWith(IDToken) {
+                this.idToken = token
+                provider = Google
+            }
+            val session = client.auth.currentSessionOrNull()
+                ?: return Result.failure(IllegalStateException("El catálogo no devolvió una sesión activa."))
             Result.success(session)
         } catch (e: Exception) {
             Result.failure(e)

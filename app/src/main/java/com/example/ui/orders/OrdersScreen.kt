@@ -80,15 +80,32 @@ fun OrdersScreen(
     // Pedidos que entraron por la tienda publica: se bajan al abrir la pantalla y quedan
     // como PENDIENTE con origen CATALOGO. Si el panel de la tienda ya los cobro o anulo,
     // se refleja el estado. Nunca se pisa un pedido hecho en la caja.
+    // Si no se pueden bajar, se avisa aqui: antes se quedaba en silencio con la lista vacia.
+    var catalogoAviso by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val prefs = PreferencesManager(context)
+        if (!prefs.ordersEnabled) return@LaunchedEffect
+        val catalogoRepo = com.example.data.repository.CatalogoRepository(context, prefs)
+        // El cliente del catalogo tiene su propia sesion: hay que cargarla antes de consultar.
+        catalogoRepo.supabase.cargarSesionGuardada()
+        if (catalogoRepo.supabase.usuarioId() == null) {
+            catalogoAviso = "Inicia sesion con Google para ver los pedidos de la tienda."
+            return@LaunchedEffect
+        }
         val negocioId = prefs.catalogoNegocioId
-        if (negocioId.isNotBlank()) {
-            val catalogoRepo = com.example.data.repository.CatalogoRepository(context, prefs)
-            catalogoRepo.listarPedidos(negocioId).onSuccess { pedidos ->
+        if (negocioId.isBlank()) {
+            catalogoAviso = "No encontramos tu tienda en el catalogo. Abre el modulo Catalogo una vez y vuelve a Pedidos."
+            return@LaunchedEffect
+        }
+        catalogoRepo.listarPedidos(negocioId)
+            .onSuccess { pedidos ->
+                catalogoAviso = null
                 if (pedidos.isNotEmpty()) viewModel.importarPedidosCatalogo(pedidos)
             }
-        }
+            .onFailure { err ->
+                catalogoAviso = "No se pudieron cargar los pedidos de la tienda: " +
+                    (err.localizedMessage ?: "error de conexion")
+            }
     }
 
     var selectedFilter by remember { mutableStateOf(OrderFilter.ALL) }
@@ -141,6 +158,23 @@ fun OrdersScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            catalogoAviso?.let { aviso ->
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("orders_catalog_warning")
+                ) {
+                    Text(
+                        text = aviso,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
             // Search + summary
             Row(
                 modifier = Modifier.fillMaxWidth(),

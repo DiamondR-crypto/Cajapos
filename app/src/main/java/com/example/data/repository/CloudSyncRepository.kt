@@ -212,12 +212,31 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             if (client.auth.currentSessionOrNull() == null) {
                 return@withContext Result.failure(IllegalStateException("Supabase no devolvió una sesión activa."))
             }
+            // El catálogo (negocios, productos y pedidos) vive en un segundo cliente Supabase con
+            // su propia sesión: se firma aquí, en el único lugar donde llega el ID token de Google.
+            sincronizarSesionDelCatalogo(cleanToken)
             Log.i(TAG, "Sesión de Supabase iniciada correctamente con Google.")
             Result.success(Unit)
         } catch (e: Exception) {
             markHostUnreachableIfNetworkError(e)
             Log.w(TAG, "Error en Supabase Google Auth: ${e.message}")
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Firma el cliente del catálogo con el mismo ID token de Google del cliente principal.
+     * Nunca hace fallar el ingreso: si algo sale mal, solo se anota en el log.
+     */
+    private suspend fun sincronizarSesionDelCatalogo(idToken: String) {
+        try {
+            val catalogo = CatalogoSupabase(localRepository.prefs.appContext)
+            if (!catalogo.isConfigured()) return
+            catalogo.entrarConIdTokenGoogle(idToken).onFailure { err ->
+                Log.w(TAG, "No se pudo firmar el cliente del catálogo con Google: ${err.message}")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo firmar el cliente del catálogo con Google: ${t.message}")
         }
     }
 
@@ -271,6 +290,8 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         stopSync()
         try { supabase?.auth?.signOut() } catch (_: Exception) {}
         try { supabase?.auth?.sessionManager?.deleteSession() } catch (_: Exception) {}
+        // La sesión del catálogo es aparte; si no se limpia, queda un usuario viejo pegado.
+        try { CatalogoSupabase(localRepository.prefs.appContext).salir() } catch (_: Exception) {}
     }
 
     private fun resolvedOwnerIdentity(): Pair<String, String>? {
