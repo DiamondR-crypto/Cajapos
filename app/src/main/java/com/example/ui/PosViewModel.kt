@@ -91,6 +91,17 @@ class PosViewModel(
 
     val prefs = repository.prefs
 
+    private val _searchMode = MutableStateFlow(
+        prefs.searchModeFor(prefs.ownerEmail).ifBlank { SEARCH_MODE_LIVE }
+    )
+    val searchMode = _searchMode.asStateFlow()
+
+    fun setSearchMode(mode: String) {
+        val clean = mode.trim().uppercase()
+        prefs.setSearchModeFor(prefs.ownerEmail, clean)
+        _searchMode.value = clean
+    }
+
     val allProducts = repository.allProducts.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allCustomers = repository.allCustomers.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allSales = repository.allSales.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -6064,3 +6075,8 @@ enum class NotificationType {
     LICENSE_EXPIRY,
     SYSTEM_ALERT
 }
+
+/** Modos de busqueda de productos, configurables por cuenta en Ajustes. */
+const val SEARCH_MODE_LIVE = "LIVE"      // busca mientras escribe, con una pausa corta (por defecto)
+const val SEARCH_MODE_SUBMIT = "SUBMIT"  // busca al terminar de escribir: lupa o enter
+const val SEARCH_MODE_BUTTON = "BUTTON"  // solo con la lupa

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,7 +36,9 @@ import com.example.data.local.ComboComponent
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Supplier
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
 import com.example.ui.PosViewModel
+import com.example.ui.SEARCH_MODE_LIVE
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.LicenseDialog
@@ -100,22 +104,40 @@ fun InventoryScreen(viewModel: PosViewModel) {
         }
     }
 
-    val categories = products.map { it.category }.distinct().sorted()
+    val categories = remember(products) { products.map { it.category }.distinct().sorted() }
 
-    val filteredProducts = products.filter { product ->
-        val trimmedInvoice = product.invoiceNumber.trim()
-        val supplier = invoiceToSupplierMap[trimmedInvoice]
+    val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
+    var appliedQuery by remember { mutableStateOf("") }
 
-        val matchesSearch = searchQuery.isBlank() ||
-            product.name.contains(searchQuery, ignoreCase = true) ||
-            product.code.contains(searchQuery, ignoreCase = true) ||
-            (trimmedInvoice.isNotEmpty() && trimmedInvoice.contains(searchQuery, ignoreCase = true)) ||
-            (supplier?.name?.contains(searchQuery, ignoreCase = true) == true) ||
-            (supplier?.documentId?.contains(searchQuery, ignoreCase = true) == true)
+    // Modo de búsqueda elegido en Ajustes: mientras escribes (con pausa corta),
+    // al terminar de escribir (lupa o enter) o solo con la lupa.
+    LaunchedEffect(searchQuery, searchMode) {
+        when (searchMode) {
+            SEARCH_MODE_LIVE -> {
+                delay(300)
+                appliedQuery = searchQuery
+            }
+            else -> if (searchQuery.isBlank()) appliedQuery = ""
+        }
+    }
 
-        val matchesCategory = selectedCategory == null || product.category == selectedCategory
-        val matchesLowStockFilter = !showOnlyLowStockAlerts || product.isLowStockAlertTriggered(products)
-        matchesSearch && matchesCategory && matchesLowStockFilter
+    val filteredProducts = remember(products, appliedQuery, selectedCategory, showOnlyLowStockAlerts, invoiceToSupplierMap) {
+        val query = appliedQuery.trim()
+        products.filter { product ->
+            val trimmedInvoice = product.invoiceNumber.trim()
+            val supplier = invoiceToSupplierMap[trimmedInvoice]
+
+            val matchesSearch = query.isBlank() ||
+                product.name.contains(query, ignoreCase = true) ||
+                product.code.contains(query, ignoreCase = true) ||
+                (trimmedInvoice.isNotEmpty() && trimmedInvoice.contains(query, ignoreCase = true)) ||
+                (supplier?.name?.contains(query, ignoreCase = true) == true) ||
+                (supplier?.documentId?.contains(query, ignoreCase = true) == true)
+
+            val matchesCategory = selectedCategory == null || product.category == selectedCategory
+            val matchesLowStockFilter = !showOnlyLowStockAlerts || product.isLowStockAlertTriggered(products)
+            matchesSearch && matchesCategory && matchesLowStockFilter
+        }
     }
 
     val sortedAndFilteredProducts = remember(filteredProducts, sortOption) {
@@ -151,141 +173,51 @@ fun InventoryScreen(viewModel: PosViewModel) {
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            // License status and inventory capacity banner
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isLicensed) Color(0xFF059669).copy(alpha = 0.1f) else Color(0xFFD97706).copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, if (isLicensed) Color(0xFF059669).copy(alpha = 0.3f) else Color(0xFFD97706).copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                ResponsiveActionRow(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    breakpoint = 340.dp,
-                    verticalSpacing = 6.dp,
-                    content = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                if (isLicensed) Icons.Filled.VerifiedUser else Icons.Filled.LockClock,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = if (isLicensed) Color(0xFF059669) else Color(0xFFD97706)
-                            )
-                            Column {
-                                Text(
-                                    text = if (isLicensed) {
-                                        "Licencia Activa: ${products.size} / ${if (isUnlimitedInventory) "Ilimitado" else "$customProductLimit prod."}"
-                                    } else {
-                                        "Modo Sin Licencia: ${products.size} / 10 productos máx."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isLicensed) Color(0xFF059669) else Color(0xFFD97706)
-                                )
-                                if (!isLicensed && products.size >= 10) {
-                                    Text(
-                                        "Límite de 10 productos alcanzado",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    action = {
-                        TextButton(
-                            onClick = { showLicenseDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
+            // Aviso de stock bajo compacto: el botón sirve de filtro al tocarlo
+            if (lowStockAlertProducts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = showOnlyLowStockAlerts,
+                        onClick = { showOnlyLowStockAlerts = !showOnlyLowStockAlerts },
+                        label = {
                             Text(
-                                if (isLicensed) "Configurar" else "Activar Clave",
+                                "Stock bajo (${lowStockAlertProducts.size})",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                        }
-                    }
-                )
-            }
-
-            if (lowStockAlertProducts.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFEF4444).copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("inventory_low_stock_banner")
-                ) {
-                    ResponsiveActionRow(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        breakpoint = 340.dp,
-                        verticalSpacing = 6.dp,
-                        content = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = Color(0xFFDC2626),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = "${lowStockAlertProducts.size} producto(s) en stock mínimo o agotado",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFDC2626)
-                                    )
-                                    Text(
-                                        text = lowStockAlertProducts.take(2).joinToString(", ") { it.name } +
-                                            if (lowStockAlertProducts.size > 2) " y ${lowStockAlertProducts.size - 2} más" else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
                         },
-                        action = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(
-                                    onClick = { showOnlyLowStockAlerts = !showOnlyLowStockAlerts },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                ) {
-                                    Text(
-                                        if (showOnlyLowStockAlerts) "Ver todos" else "Filtrar",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { showAlertsDialog = true },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                ) {
-                                    Text(
-                                        "Alertas",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFDC2626)
-                                    )
-                                }
-                            }
-                        }
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (showOnlyLowStockAlerts) Icons.Filled.FilterAltOff else Icons.Filled.FilterAlt,
+                                contentDescription = null,
+                                tint = if (showOnlyLowStockAlerts) MaterialTheme.colorScheme.primary else Color(0xFFDC2626),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("inventory_low_stock_banner")
                     )
+                    IconButton(
+                        onClick = { showAlertsDialog = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = "Ver alertas de stock",
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
+
 
             // Actions bar (Export/Import buttons)
             FlowRow(
@@ -383,16 +315,33 @@ fun InventoryScreen(viewModel: PosViewModel) {
 
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = {
+                    searchQuery = it
+                    if (it.isBlank()) appliedQuery = ""
+                },
                 label = { Text("Buscar por nombre, código, factura o proveedor...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Limpiar búsqueda")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = {
+                                searchQuery = ""
+                                appliedQuery = ""
+                            }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                        IconButton(onClick = { appliedQuery = searchQuery.trim() }) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = "Buscar",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { appliedQuery = searchQuery.trim() }),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()

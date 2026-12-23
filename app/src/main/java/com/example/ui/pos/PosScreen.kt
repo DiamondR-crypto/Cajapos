@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,8 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import com.example.data.local.Customer
@@ -60,6 +64,7 @@ import com.example.ui.components.DeliveryNoteDialog
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.LicenseDialog
+import com.example.ui.SEARCH_MODE_LIVE
 import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.TicketDialog
 import com.example.ui.components.bringIntoViewOnFocus
@@ -145,13 +150,31 @@ fun PosScreen(
         }
     }
 
-    val filteredProducts = remember(products, searchQuery, selectedCategory) {
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
+    var appliedQuery by remember { mutableStateOf("") }
+
+    // Modo de busqueda elegido en Ajustes: mientras escribes (con pausa corta),
+    // al terminar de escribir (lupa o enter) o solo con la lupa.
+    LaunchedEffect(searchQuery, searchMode) {
+        when (searchMode) {
+            SEARCH_MODE_LIVE -> {
+                delay(300)
+                appliedQuery = searchQuery
+            }
+            else -> if (searchQuery.isBlank()) appliedQuery = ""
+        }
+    }
+
+    val filteredProducts = remember(products, appliedQuery, selectedCategory) {
+        val query = appliedQuery.trim()
         products.filter { product ->
             val productCategory = product.category.trim().ifBlank { "General" }
             val matchesCategory = selectedCategory == "Todas" || productCategory.equals(selectedCategory, ignoreCase = true)
-            val matchesSearch = searchQuery.isBlank() ||
-                product.name.contains(searchQuery, ignoreCase = true) ||
-                product.code.contains(searchQuery, ignoreCase = true)
+            val matchesSearch = query.isBlank() ||
+                product.name.contains(query, ignoreCase = true) ||
+                product.code.contains(query, ignoreCase = true)
             matchesCategory && matchesSearch
         }
     }
@@ -544,104 +567,128 @@ fun PosScreen(
                 }
             }
 
-            // Compact Customer Selector & Icon-only Add Customer Button (collapses when selected)
-            CustomerSelectorCard(
-                customerDoc = customerDoc,
-                customerName = customerName,
-                onCustomerSelected = { name, doc ->
-                    customerName = name
-                    customerDoc = doc
-                    customerEmail = filteredCustomers.find { it.documentId == doc }?.email.orEmpty()
-                },
-                filteredCustomers = filteredCustomers,
-                isCustomerDropdownExpanded = isCustomerDropdownExpanded,
-                onExpandedChange = { isCustomerDropdownExpanded = it },
-                onAddNewCustomer = { showAddCustomerDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-            )
-
-            // Slim Product Search / Scanner Bar
-            ExposedDropdownMenuBox(
-                expanded = isDropdownExpanded,
-                onExpandedChange = { isDropdownExpanded = !isDropdownExpanded },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 3.dp)
-            ) {
-                CompactPosSearchField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        isDropdownExpanded = true
+            // El selector de cliente se oculta mientras el teclado está abierto
+            // para dejar ver la búsqueda y los productos.
+            if (!imeVisible) {
+                CustomerSelectorCard(
+                    customerDoc = customerDoc,
+                    customerName = customerName,
+                    onCustomerSelected = { name, doc ->
+                        customerName = name
+                        customerDoc = doc
+                        customerEmail = filteredCustomers.find { it.documentId == doc }?.email.orEmpty()
                     },
+                    filteredCustomers = filteredCustomers,
+                    isCustomerDropdownExpanded = isCustomerDropdownExpanded,
+                    onExpandedChange = { isCustomerDropdownExpanded = it },
+                    onAddNewCustomer = { showAddCustomerDialog = true },
                     modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryEditable)
                         .fillMaxWidth()
-                        .testTag("pos_portrait_search_input")
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
                 )
-                if ((searchQuery.isNotEmpty() || selectedCategory != "Todas") && filteredProducts.isNotEmpty()) {
-                    ExposedDropdownMenu(
-                        expanded = isDropdownExpanded,
-                        onDismissRequest = { isDropdownExpanded = false }
-                    ) {
-                        filteredProducts.forEach { product ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text(product.name, fontWeight = FontWeight.Bold)
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(
-                                                    if (product.isRecipe) "Código: ${product.code} • Receta (Ilimitado)" else "Código: ${product.code} • Stock: ${product.stock}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Surface(
-                                                    shape = RoundedCornerShape(4.dp),
-                                                    color = if (product.isTaxExempt) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
-                                                ) {
+            }
+
+            // Barra de búsqueda con lupa + menú de categorías al lado
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExposedDropdownMenuBox(
+                    expanded = isDropdownExpanded,
+                    onExpandedChange = { isDropdownExpanded = !isDropdownExpanded },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    CompactPosSearchField(
+                        value = searchQuery,
+                        onValueChange = {
+                            searchQuery = it
+                            if (it.isBlank()) appliedQuery = ""
+                        },
+                        onSearch = {
+                            appliedQuery = searchQuery.trim()
+                            isDropdownExpanded = appliedQuery.isNotBlank()
+                        },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryEditable)
+                            .fillMaxWidth()
+                            .testTag("pos_portrait_search_input")
+                    )
+                    if ((appliedQuery.isNotBlank() || selectedCategory != "Todas") && filteredProducts.isNotEmpty()) {
+                        ExposedDropdownMenu(
+                            expanded = isDropdownExpanded,
+                            onDismissRequest = { isDropdownExpanded = false }
+                        ) {
+                            filteredProducts.take(MAX_POS_SEARCH_RESULTS).forEach { product ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text(product.name, fontWeight = FontWeight.Bold)
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Text(
-                                                        text = if (product.isTaxExempt) "Exento" else "IVA 16%",
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (product.isTaxExempt) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        if (product.isRecipe) "Código: ${product.code} • Receta (Ilimitado)" else "Código: ${product.code} • Stock: ${product.stock}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = if (product.isTaxExempt) Color(0xFF10B981).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant
+                                                    ) {
+                                                        Text(
+                                                            text = if (product.isTaxExempt) "Exento" else "IVA 16%",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (product.isTaxExempt) Color(0xFF047857) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
+                                            Text("\$${String.format("%.2f", product.priceUsd)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         }
-                                        Text("\$${String.format("%.2f", product.priceUsd)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    },
+                                    onClick = {
+                                        viewModel.addToCart(product)
+                                        searchQuery = ""
+                                        appliedQuery = ""
+                                        isDropdownExpanded = false
                                     }
-                                },
-                                onClick = {
-                                    viewModel.addToCart(product)
-                                    searchQuery = ""
-                                    isDropdownExpanded = false
-                                }
-                            )
+                                )
+                            }
+                            if (filteredProducts.size > MAX_POS_SEARCH_RESULTS) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Mostrando $MAX_POS_SEARCH_RESULTS de ${filteredProducts.size}. Afina la búsqueda.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {},
+                                    enabled = false
+                                )
+                            }
                         }
                     }
                 }
+                PosCategoryMenuButton(
+                    selected = selectedCategory,
+                    categories = availableCategories,
+                    onSelect = { selectedCategory = it },
+                    modifier = Modifier.testTag("pos_category_menu_button")
+                )
             }
 
-            // Category Filter Chips (Portrait)
-            CategoryFilterChipsRow(
-                categories = availableCategories,
-                selectedCategory = selectedCategory,
-                onCategorySelected = { selectedCategory = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-            )
 
             // Quick filtered product strip when a category is selected in Portrait
-            if (selectedCategory != "Todas") {
+            if (!imeVisible && selectedCategory != "Todas") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -796,42 +843,45 @@ fun PosScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        // Breakdown row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                "Base Gravable: \$${String.format("%.2f", baseTaxableUsd)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (baseExemptUsd > 0.001) {
+                    Column(modifier = Modifier.padding(if (imeVisible) 8.dp else 14.dp)) {
+                        // Con el teclado abierto se oculta el desglose para que el botón
+                        // de cobro quede siempre a la vista.
+                        if (!imeVisible) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Text(
-                                    "Exento: \$${String.format("%.2f", baseExemptUsd)}",
+                                    "Base Gravable: \$${String.format("%.2f", baseTaxableUsd)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF047857),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (baseExemptUsd > 0.001) {
+                                    Text(
+                                        "Exento: \$${String.format("%.2f", baseExemptUsd)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF047857),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Text(
+                                    "IVA (16%): \$${String.format("%.2f", ivaUsd)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
+                                Text(
+                                    "Tasa: Bs. ${String.format("%.2f", bcvRate)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Text(
-                                "IVA (16%): \$${String.format("%.2f", ivaUsd)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                "Tasa: Bs. ${String.format("%.2f", bcvRate)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
                             )
                         }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                        )
 
                         // Clean, balanced Total (Comfortable 16.sp font, elegant layout)
                         Row(
@@ -2326,11 +2376,84 @@ fun CategoryFilterChipsRow(
     }
 }
 
+private const val MAX_POS_SEARCH_RESULTS = 20
+
+@Composable
+fun PosCategoryMenuButton(
+    selected: String,
+    categories: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val isFiltered = selected != "Todas"
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            border = BorderStroke(
+                1.dp,
+                if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+            ),
+            modifier = Modifier
+                .height(44.dp)
+                .clickable { expanded = true }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.FilterList,
+                    contentDescription = "Categorías",
+                    tint = if (isFiltered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (isFiltered) selected else "Cat.",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isFiltered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 76.dp)
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 320.dp)
+        ) {
+            DropdownMenuItem(
+                text = { Text("Todas las categorías", fontWeight = if (!isFiltered) FontWeight.Bold else FontWeight.Normal) },
+                onClick = {
+                    onSelect("Todas")
+                    expanded = false
+                }
+            )
+            categories.forEach { cat ->
+                DropdownMenuItem(
+                    text = { Text(cat, fontWeight = if (selected == cat) FontWeight.Bold else FontWeight.Normal) },
+                    onClick = {
+                        onSelect(cat)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun CompactPosSearchField(
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {}
 ) {
     Surface(
         modifier = modifier.height(44.dp),
@@ -2368,6 +2491,8 @@ fun CompactPosSearchField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
@@ -2389,6 +2514,20 @@ fun CompactPosSearchField(
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
+            IconButton(
+                onClick = onSearch,
+                modifier = Modifier
+                    .size(32.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("pos_search_action_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "Buscar",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

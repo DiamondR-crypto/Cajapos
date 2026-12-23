@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -30,6 +31,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -38,10 +40,14 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -201,7 +207,10 @@ fun KeyboardAwareDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        Box(
+        // El teclado de un Dialog no redimensiona su ventana por si solo: sin esto
+        // el contenido queda detras del teclado (el imePadding nunca llega).
+        DialogImeResizeEffect()
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
@@ -227,6 +236,7 @@ fun KeyboardAwareDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = maxWidth)
+                    .heightIn(max = maxHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -326,5 +336,23 @@ fun KeyboardAwareAlertDialog(
                 confirmButton()
             }
         }
+    }
+}
+
+/**
+ * Ajusta la ventana del Dialog para que el teclado la redimensione.
+ * Sin esto, [androidx.compose.ui.window.Dialog] mantiene su altura completa
+ * y los botones del formulario quedan detras del teclado.
+ */
+@Composable
+private fun DialogImeResizeEffect() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.parent as? DialogWindowProvider)?.window
+        if (window != null) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+        }
+        onDispose { }
     }
 }

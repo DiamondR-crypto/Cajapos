@@ -101,6 +101,34 @@ class PreferencesManager(context: Context) {
         backupModeByAccount = filtered.joinToString(";")
     }
 
+    /** Modo de busqueda elegido por cuenta: LIVE (con pausa corta), SUBMIT o BUTTON. */
+    var searchModeByAccount: String
+        get() = prefs.getString("searchModeByAccount", "") ?: ""
+        set(value) = prefs.edit().putString("searchModeByAccount", value).apply()
+
+    fun searchModeFor(email: String): String {
+        if (email.isBlank()) return ""
+        for (pair in searchModeByAccount.split(";")) {
+            val parts = pair.split("=")
+            if (parts.size == 2 && parts[0].trim().equals(email.trim(), ignoreCase = true)) {
+                return parts[1].trim()
+            }
+        }
+        return ""
+    }
+
+    fun setSearchModeFor(email: String, mode: String) {
+        if (email.isBlank()) return
+        val cleanEmail = email.trim()
+        val cleanMode = mode.trim()
+        val pairs = searchModeByAccount.split(";").toMutableList()
+        val filtered = pairs
+            .filter { it.isNotBlank() && !it.startsWith("$cleanEmail=", ignoreCase = true) }
+            .toMutableList()
+        filtered.add("$cleanEmail=$cleanMode")
+        searchModeByAccount = filtered.joinToString(";")
+    }
+
     var googleAccount: String
         get() = prefs.getString("googleAccount", "") ?: ""
         set(value) = prefs.edit().putString("googleAccount", value).apply()

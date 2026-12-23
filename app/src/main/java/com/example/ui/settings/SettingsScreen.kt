@@ -31,6 +31,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.ui.PosViewModel
+import com.example.ui.SEARCH_MODE_BUTTON
+import com.example.ui.SEARCH_MODE_LIVE
+import com.example.ui.SEARCH_MODE_SUBMIT
 import com.example.ui.components.ChangePasswordDialog
 import com.example.ui.components.LicenseDialog
 import com.example.ui.components.PrinterScanDialog
@@ -190,6 +193,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
+    val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
     val lastFirebaseBackupSummary by viewModel.lastFirebaseBackupSummary.collectAsStateWithLifecycle()
     val remoteEncryptedBackupInfo by viewModel.remoteEncryptedBackupInfo.collectAsStateWithLifecycle()
@@ -293,6 +297,70 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
                 }
             }
+
+            // --- BÚSQUEDA DE PRODUCTOS ---
+        Text(
+            "Búsqueda de productos",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(2.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column {
+                        Text(
+                            "Cuándo buscar en Facturación e Inventario",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "El tope de resultados es fijo: nunca se pintan más de 20 coincidencias a la vez.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                SearchModeOption(
+                    title = "Mientras escribes",
+                    subtitle = "Busca solo, con una pausa corta de 0,3 s al dejar de teclear.",
+                    selected = searchMode == SEARCH_MODE_LIVE,
+                    onSelect = { viewModel.setSearchMode(SEARCH_MODE_LIVE) }
+                )
+                SearchModeOption(
+                    title = "Al terminar de escribir",
+                    subtitle = "Busca con la lupa o al dar enter en el teclado.",
+                    selected = searchMode == SEARCH_MODE_SUBMIT,
+                    onSelect = { viewModel.setSearchMode(SEARCH_MODE_SUBMIT) }
+                )
+                SearchModeOption(
+                    title = "Solo con la lupa",
+                    subtitle = "No busca al teclear. Solo al tocar la lupa.",
+                    selected = searchMode == SEARCH_MODE_BUTTON,
+                    onSelect = { viewModel.setSearchMode(SEARCH_MODE_BUTTON) }
+                )
+            }
+        }
 
             // --- VISUAL THEME SECTION ---
         Text(
@@ -3239,3 +3307,34 @@ private fun TermSection(title: String, body: String) {
     }
 }
 
+@Composable
+private fun SearchModeOption(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
