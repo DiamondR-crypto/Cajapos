@@ -10,7 +10,9 @@ import retrofit2.http.Query
 @JsonClass(generateAdapter = true)
 data class GenerationConfig(
     val maxOutputTokens: Int? = null,
-    val temperature: Double? = null
+    val temperature: Double? = null,
+    val responseMimeType: String? = null,
+    val responseSchema: PropertySchema? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -106,7 +108,8 @@ data class GenerateContentResponse(
 @JsonClass(generateAdapter = true)
 data class Candidate(
     val content: Content? = null,
-    val groundingMetadata: GroundingMetadata? = null
+    val groundingMetadata: GroundingMetadata? = null,
+    val finishReason: String? = null
 )
 
 interface GeminiApiService {

@@ -10,6 +10,7 @@ import android.util.Base64
 import com.example.data.local.Product
 import com.example.data.local.Supplier
 import com.example.data.repository.GeminiRepository
+import com.example.data.repository.InvoiceExtractionResponse
 import com.example.ui.assistant.ConversationalAssistantEngine
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -41,81 +42,135 @@ object PurchaseInvoiceOcrScanner {
     ): Result<ParsedInvoiceOcrResult> = withContext(Dispatchers.IO) {
         try {
             // 1. Reconocimiento de texto en dispositivo con ML Kit + reconstrucción espacial de filas/columnas
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val inputImage = InputImage.fromFilePath(context, imageUri)
-            val visionText = try {
-                recognizer.process(inputImage).await()
-            } finally {
-                recognizer.close()
+            val rawOcrText = recognizeInvoiceText(context, imageUri)
+
+            // 2. Lectura con IA. No hay respaldo automático a expresiones regulares: si la IA no
+            //    devuelve renglones, la pantalla muestra el texto OCR y la tabla vacía para teclear.
+            if (!geminiRepository.hasValidApiKey()) {
+                return@withContext Result.success(
+                    unreadInvoiceResult(
+                        rawOcrText = rawOcrText,
+                        message = "El asistente en línea no está configurado en este equipo, así que no se leyó la factura. Revisa el texto OCR y agrega los renglones a mano."
+                    )
+                )
             }
-            val rawOcrText = buildStructuredOcrText(visionText)
 
-            // 2. Pre-procesamiento inteligente con Gemini (Imagen + texto OCR alineado, o texto OCR solo si falla imagen)
-            if (geminiRepository.hasValidApiKey()) {
-                val suppliersSummary = ConversationalAssistantEngine.buildSuppliersSummary(existingSuppliers)
-                val catalogSummary = ConversationalAssistantEngine.buildCatalogSummary(existingProducts)
-                val base64Image = encodeUriToJpegBase64(context, imageUri)
+            val suppliersSummary = ConversationalAssistantEngine.buildSuppliersSummary(existingSuppliers)
+            val catalogSummary = ConversationalAssistantEngine.buildCatalogSummary(existingProducts)
+            val base64Image = encodeUriToJpegBase64(context, imageUri)
+            val problems = mutableListOf<String>()
 
-                if (base64Image.isNotBlank() || rawOcrText.isNotBlank()) {
-                    val aiImageJson = geminiRepository.extractPurchaseInvoiceFromImage(
-                        imageBase64 = base64Image,
-                        ocrRawText = rawOcrText,
-                        suppliersSummary = suppliersSummary,
-                        catalogSummary = catalogSummary
-                    ).getOrNull()
-
-                    val parsedFromImage = aiImageJson?.let {
-                        PurchaseInvoiceOcrParser.parseFromGeminiJson(
-                            jsonText = it,
-                            rawOcrText = rawOcrText,
-                            existingProducts = existingProducts,
-                            existingSuppliers = existingSuppliers
-                        )
-                    }
-                    if (parsedFromImage != null && hasUsefulExtraction(parsedFromImage)) {
-                        return@withContext Result.success(parsedFromImage)
-                    }
-
-                    // Segundo intento: pre-procesar exclusivamente el texto OCR si la imagen falló o no devolvió ítems
-                    if (rawOcrText.isNotBlank()) {
-                        val aiTextJson = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
-                            ocrRawText = rawOcrText,
-                            suppliersSummary = suppliersSummary,
-                            catalogSummary = catalogSummary
-                        ).getOrNull()
-
-                        val parsedFromText = aiTextJson?.let {
-                            PurchaseInvoiceOcrParser.parseFromGeminiJson(
-                                jsonText = it,
-                                rawOcrText = rawOcrText,
-                                existingProducts = existingProducts,
-                                existingSuppliers = existingSuppliers
-                            )
-                        }
-                        if (parsedFromText != null && hasUsefulExtraction(parsedFromText)) {
-                            return@withContext Result.success(parsedFromText)
-                        }
-                    }
+            // 2a. Imagen + texto OCR de apoyo
+            if (base64Image.isNotBlank() || rawOcrText.isNotBlank()) {
+                val aiImage = geminiRepository.extractPurchaseInvoiceFromImage(
+                    imageBase64 = base64Image,
+                    ocrRawText = rawOcrText,
+                    suppliersSummary = suppliersSummary,
+                    catalogSummary = catalogSummary
+                )
+                val parsedFromImage = aiImage.getOrNull()?.let { response ->
+                    PurchaseInvoiceOcrParser.parseFromGeminiJson(
+                        jsonText = response.jsonText,
+                        rawOcrText = rawOcrText,
+                        existingProducts = existingProducts,
+                        existingSuppliers = existingSuppliers
+                    )?.takeIf { it.items.isNotEmpty() }
                 }
+                if (parsedFromImage != null) {
+                    return@withContext Result.success(parsedFromImage)
+                }
+                problems += describeAiProblem(aiImage)
             }
 
-            // 3. Fallback determinista 100% local a partir del texto alineado por filas
-            val parsedLocal = PurchaseInvoiceOcrParser.parseFromRawText(
-                rawText = rawOcrText,
-                existingProducts = existingProducts,
-                existingSuppliers = existingSuppliers
-            )
-            Result.success(parsedLocal)
+            // 2b. Segundo intento: solo el texto OCR, sin imagen
+            if (rawOcrText.isNotBlank()) {
+                val aiText = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
+                    ocrRawText = rawOcrText,
+                    suppliersSummary = suppliersSummary,
+                    catalogSummary = catalogSummary
+                )
+                val parsedFromText = aiText.getOrNull()?.let { response ->
+                    PurchaseInvoiceOcrParser.parseFromGeminiJson(
+                        jsonText = response.jsonText,
+                        rawOcrText = rawOcrText,
+                        existingProducts = existingProducts,
+                        existingSuppliers = existingSuppliers
+                    )?.takeIf { it.items.isNotEmpty() }
+                }
+                if (parsedFromText != null) {
+                    return@withContext Result.success(parsedFromText)
+                }
+                problems += describeAiProblem(aiText)
+            }
+
+            val detail = problems.distinct().joinToString(" ")
+            val message = buildString {
+                append("No se pudo leer la factura con IA, así que no se agregó ningún producto.")
+                if (detail.isNotBlank()) append(" ").append(detail)
+                append(" Revisa el texto OCR y agrega los renglones a mano, o usa «Leer como texto» y revisa cada renglón.")
+            }
+            Result.success(unreadInvoiceResult(rawOcrText = rawOcrText, message = message))
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private fun hasUsefulExtraction(parsed: ParsedInvoiceOcrResult): Boolean {
-        return parsed.items.isNotEmpty() ||
-            parsed.supplierName.isNotBlank() ||
-            parsed.invoiceNumber.isNotBlank() ||
-            parsed.totalAmountUsd > 0.0
+    /**
+     * Lectura local por expresiones regulares. Solo se ejecuta cuando el usuario la pide
+     * con el botón explícito de la pantalla; nunca de forma automática.
+     */
+    suspend fun extractInvoiceLocally(
+        rawOcrText: String,
+        existingProducts: List<Product>,
+        existingSuppliers: List<Supplier>
+    ): Result<ParsedInvoiceOcrResult> = withContext(Dispatchers.IO) {
+        try {
+            if (rawOcrText.isBlank()) {
+                Result.failure(Exception("No hay texto OCR para leer. Toma la foto otra vez o agrega los renglones a mano."))
+            } else {
+                Result.success(
+                    PurchaseInvoiceOcrParser.parseFromRawText(
+                        rawText = rawOcrText,
+                        existingProducts = existingProducts,
+                        existingSuppliers = existingSuppliers
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun recognizeInvoiceText(context: Context, imageUri: Uri): String {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val inputImage = InputImage.fromFilePath(context, imageUri)
+        val visionText = try {
+            recognizer.process(inputImage).await()
+        } finally {
+            recognizer.close()
+        }
+        return buildStructuredOcrText(visionText)
+    }
+
+    private fun unreadInvoiceResult(rawOcrText: String, message: String) = ParsedInvoiceOcrResult(
+        supplierName = "",
+        invoiceNumber = "",
+        totalAmountUsd = 0.0,
+        items = emptyList(),
+        rawText = rawOcrText,
+        preProcessedText = "",
+        usedGeminiVision = false,
+        readStatus = InvoiceReadStatus.AI_FAILED,
+        readMessage = message
+    )
+
+    private fun describeAiProblem(result: Result<InvoiceExtractionResponse>): String {
+        val error = result.exceptionOrNull()
+        return when {
+            error != null -> "Motivo: ${error.localizedMessage ?: "error desconocido"}."
+            result.getOrNull()?.truncated == true -> "La respuesta de la IA se cortó por longitud."
+            else -> "La IA respondió pero no devolvió renglones."
+        }
     }
 
     /**

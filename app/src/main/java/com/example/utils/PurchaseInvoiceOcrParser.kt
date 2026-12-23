@@ -21,6 +21,16 @@ enum class InvoiceCurrency {
     VES
 }
 
+/** Cómo se obtuvo el resultado que se muestra en la pantalla de revisión. */
+enum class InvoiceReadStatus {
+    /** La IA leyó la factura y devolvió renglones. */
+    AI_OK,
+    /** La IA falló o no devolvió renglones: no se inventó nada, toca teclear o revisar el texto. */
+    AI_FAILED,
+    /** Lectura local por expresiones regulares, pedida a mano: cada renglón debe revisarse. */
+    LOCAL_REVIEW
+}
+
 data class IvaDetectionResult(
     val hasIva: Boolean = false,
     val ivaPercent: Double = 16.0,
@@ -30,6 +40,7 @@ data class IvaDetectionResult(
 
 data class ExtractedInvoiceItem(
     val id: String = UUID.randomUUID().toString(),
+    val code: String = "",
     val name: String,
     val quantity: Double,
     val unitCostUsd: Double,
@@ -42,7 +53,8 @@ data class ExtractedInvoiceItem(
     val matchedProductName: String? = null,
     val existingStock: Double = 0.0,
     val existingCostUsd: Double = 0.0,
-    val existingPriceUsd: Double = 0.0
+    val existingPriceUsd: Double = 0.0,
+    val needsReview: Boolean = false
 ) {
     val isExistingProduct: Boolean
         get() = matchedProductId != null
@@ -86,7 +98,10 @@ data class ParsedInvoiceOcrResult(
     val hasDetectedIva: Boolean = false,
     val detectedIvaPercent: Double = 16.0,
     val detectedIvaAmount: Double = 0.0,
-    val detectedSubtotalAmount: Double = 0.0
+    val detectedSubtotalAmount: Double = 0.0,
+    val readStatus: InvoiceReadStatus = InvoiceReadStatus.AI_OK,
+    val readMessage: String = "",
+    val doubts: List<String> = emptyList()
 )
 
 object PurchaseInvoiceOcrParser {
@@ -182,12 +197,26 @@ object PurchaseInvoiceOcrParser {
             .toSet()
     }
 
+    fun findProductByCode(code: String, existingProducts: List<Product>): Product? {
+        val target = normalizeCode(code)
+        if (target.length < 3) return null
+        return existingProducts.firstOrNull { normalizeCode(it.code) == target }
+    }
+
+    private fun normalizeCode(raw: String): String {
+        val clean = raw.filter { it.isLetterOrDigit() }.lowercase(Locale.US)
+        if (clean.isBlank()) return ""
+        return clean.trimStart('0').ifBlank { clean }
+    }
+
     fun linkWithExistingInventory(
         items: List<ExtractedInvoiceItem>,
         existingProducts: List<Product>
     ): List<ExtractedInvoiceItem> {
         return items.map { item ->
-            val matched = findBestMatchingProduct(item.name, existingProducts)
+            // El código del artículo es la llave más confiable; el nombre queda como respaldo.
+            val matched = findProductByCode(item.code, existingProducts)
+                ?: findBestMatchingProduct(item.name, existingProducts)
             if (matched != null) {
                 item.copy(
                     matchedProductId = matched.id,
@@ -261,6 +290,7 @@ object PurchaseInvoiceOcrParser {
                     val itemObj = runCatching { element.jsonObject }.getOrNull() ?: continue
                     val rawName = jsonString(itemObj["name"])
                     if (rawName.isBlank()) continue
+                    val itemCode = jsonString(itemObj["code"])
                     val (cleanName, markerExempt) = stripExemptMarker(rawName)
                     val isExempt = jsonBoolean(itemObj["isTaxExempt"]) ?: markerExempt
 
@@ -281,6 +311,7 @@ object PurchaseInvoiceOcrParser {
 
                     rawItems.add(
                         ExtractedInvoiceItem(
+                            code = itemCode,
                             name = cleanName,
                             quantity = qty,
                             unitCostUsd = unitCost,
@@ -293,17 +324,22 @@ object PurchaseInvoiceOcrParser {
                 }
             }
 
-            val finalItems = if (rawItems.isNotEmpty()) {
-                rawItems
-            } else {
-                extractLineItems(fallbackSourceText)
-            }
+            // Sin respaldo silencioso: si la IA no devolvió renglones, la lista queda vacía
+            // y la pantalla pide revisar el texto o teclear los renglones a mano.
+            val finalItems = rawItems
+
+            val doubts = runCatching {
+                obj["dudas"]?.jsonArray
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+                    ?.filter { it.isNotBlank() }
+            }.getOrNull().orEmpty()
 
             val linkedItems = linkWithExistingInventory(finalItems, existingProducts)
             val jsonTotal = jsonDouble(obj["totalAmountUsd"]) ?: 0.0
+            // Si la IA no vio la línea TOTAL impresa, el total es la suma de los renglones:
+            // no se adivina del texto OCR, para no inventar un total que nadie imprimió.
             val parsedTotal = if (jsonTotal.isNaN() || jsonTotal <= 0.0) {
-                val ocrTotal = extractTotalAmount(fallbackSourceText)
-                if (ocrTotal > 0.0) ocrTotal else linkedItems.sumOf { item -> item.invoiceLineTotal }
+                linkedItems.sumOf { item -> item.invoiceLineTotal }
             } else {
                 jsonTotal
             }
@@ -320,7 +356,9 @@ object PurchaseInvoiceOcrParser {
                 hasDetectedIva = hasIva || ivaAmount > 0.0,
                 detectedIvaPercent = ivaPercent,
                 detectedIvaAmount = round2(ivaAmount),
-                detectedSubtotalAmount = round2(subtotalAmount)
+                detectedSubtotalAmount = round2(subtotalAmount),
+                readStatus = InvoiceReadStatus.AI_OK,
+                doubts = doubts
             )
         } catch (_: Exception) {
             null
@@ -346,9 +384,11 @@ object PurchaseInvoiceOcrParser {
             supplierName = supplier,
             invoiceNumber = invoiceNumber,
             totalAmountUsd = round2(finalTotal),
-            items = linkedItems,
+            items = linkedItems.map { it.copy(needsReview = true) },
             rawText = rawText,
             usedGeminiVision = false,
+            readStatus = InvoiceReadStatus.LOCAL_REVIEW,
+            readMessage = "Renglones leídos por texto, sin IA. Revisa cada uno antes de importar.",
             detectedCurrency = detectedCurrency,
             hasDetectedIva = ivaInfo.hasIva,
             detectedIvaPercent = ivaInfo.ivaPercent,

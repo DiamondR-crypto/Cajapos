@@ -46,6 +46,7 @@ import com.example.ui.components.ResponsivePair
 import com.example.ui.components.bringIntoViewOnFocus
 import com.example.utils.ExtractedInvoiceItem
 import com.example.utils.InvoiceCurrency
+import com.example.utils.InvoiceReadStatus
 import com.example.utils.ParsedInvoiceOcrResult
 import com.example.utils.PurchaseInvoiceOcrParser
 import com.example.utils.PurchaseInvoiceOcrScanner
@@ -76,7 +77,10 @@ fun InvoiceOcrImportDialog(
     var isReparsing by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
-    var usedGeminiVision by remember { mutableStateOf(false) }
+    var readStatus by remember { mutableStateOf(InvoiceReadStatus.AI_OK) }
+    var doubts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var scannedInvoiceTotal by remember { mutableStateOf(0.0) }
+    var scannedIvaAmount by remember { mutableStateOf(0.0) }
 
     var supplierName by remember { mutableStateOf("") }
     var invoiceNumber by remember { mutableStateOf("") }
@@ -121,6 +125,20 @@ fun InvoiceOcrImportDialog(
 
     val itemsSubtotalInvoiceCurrency = remember(extractedItems) {
         round2(extractedItems.sumOf { it.invoiceLineTotal })
+    }
+
+    // Cuadre: lo que suman los renglones contra el total impreso en la factura
+    val invoiceTotalMismatch = remember(extractedItems, scannedInvoiceTotal, scannedIvaAmount) {
+        if (extractedItems.isEmpty() || scannedInvoiceTotal <= 0.0) {
+            false
+        } else {
+            val sum = round2(extractedItems.sumOf { it.invoiceLineTotal })
+            val esperados = buildList {
+                add(scannedInvoiceTotal)
+                if (scannedIvaAmount > 0.0) add(round2(scannedInvoiceTotal - scannedIvaAmount))
+            }
+            esperados.none { esperado -> abs(sum - esperado) <= maxOf(0.05, esperado * 0.01) }
+        }
     }
     val taxableSubtotalInvoiceCurrency = remember(extractedItems) {
         round2(extractedItems.filter { !it.isTaxExempt }.sumOf { it.invoiceLineTotal })
@@ -171,7 +189,14 @@ fun InvoiceOcrImportDialog(
         extractedItems = parsed.items
         rawOcrText = parsed.rawText
         preProcessedOcrText = parsed.preProcessedText
-        usedGeminiVision = parsed.usedGeminiVision
+        readStatus = parsed.readStatus
+        doubts = parsed.doubts
+        scannedInvoiceTotal = parsed.totalAmountUsd
+        scannedIvaAmount = parsed.detectedIvaAmount
+        if (parsed.readStatus != InvoiceReadStatus.AI_OK) {
+            scanError = parsed.readMessage
+            showRawOcrText = parsed.rawText.isNotBlank()
+        }
         isTotalManuallyEdited = false
         val initialTotal = if (parsed.totalAmountUsd > 0.0) parsed.totalAmountUsd else parsed.items.sumOf { it.invoiceLineTotal }
         totalAmountText = if (initialTotal > 0.0) fmt2(initialTotal) else ""
@@ -187,12 +212,8 @@ fun InvoiceOcrImportDialog(
             result.fold(
                 onSuccess = { parsed ->
                     applyParsedResult(parsed)
-                    if (parsed.items.isEmpty()) {
-                        scanError = if (parsed.rawText.isBlank()) {
-                            "No se detectó texto legible en la imagen. Prueba con otra foto más nítida o agrega los productos manualmente."
-                        } else {
-                            "Se reconoció texto pero no se identificaron líneas claras de productos. Puedes revisar el texto OCR o agregar los ítems manualmente."
-                        }
+                    if (parsed.readStatus == InvoiceReadStatus.AI_OK && parsed.items.isEmpty()) {
+                        scanError = "La IA no devolvió renglones de producto. Agrega los ítems a mano o revisa el texto OCR."
                     }
                 },
                 onFailure = { err ->
@@ -476,12 +497,16 @@ fun InvoiceOcrImportDialog(
                                                     )
                                                 } else {
                                                     Text(
-                                                        text = if (usedGeminiVision) {
-                                                            "Pre-procesado y asignado con Gemini IA"
-                                                        } else {
-                                                            "Análisis completado (OCR en dispositivo)"
+                                                        text = when (readStatus) {
+                                                            InvoiceReadStatus.AI_OK -> if (doubts.isEmpty()) {
+                                                                "Leído con IA"
+                                                            } else {
+                                                                "Leído con IA, con ${doubts.size} duda(s)"
+                                                            }
+                                                            InvoiceReadStatus.AI_FAILED -> "Sin lectura automática"
+                                                            InvoiceReadStatus.LOCAL_REVIEW -> "Leído por texto: revisa cada renglón"
                                                         },
-                                                        color = Color(0xFF34D399),
+                                                        color = if (readStatus == InvoiceReadStatus.AI_OK) Color(0xFF34D399) else Color(0xFFFBBF24),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 12.5.sp
                                                     )
@@ -515,6 +540,29 @@ fun InvoiceOcrImportDialog(
                                                     fontSize = 11.5.sp,
                                                     modifier = Modifier.padding(8.dp)
                                                 )
+                                            }
+                                        }
+
+                                        if (doubts.isNotEmpty()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFF78350F).copy(alpha = 0.55f)
+                                            ) {
+                                                Column(modifier = Modifier.padding(8.dp)) {
+                                                    Text(
+                                                        text = "La IA no pudo leer con certeza:",
+                                                        color = Color(0xFFFDE68A),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    doubts.forEach { duda ->
+                                                        Text(
+                                                            text = "• $duda",
+                                                            color = Color(0xFFFDE68A),
+                                                            fontSize = 11.sp
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -588,6 +636,36 @@ fun InvoiceOcrImportDialog(
                                                         Spacer(Modifier.width(6.dp))
                                                         Text("Pre-procesar y asignar con IA", fontSize = 12.sp)
                                                     }
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (rawOcrText.isBlank() || isReparsing || isScanning) return@OutlinedButton
+                                                        isReparsing = true
+                                                        scanError = null
+                                                        scope.launch {
+                                                            viewModel.reparsePurchaseInvoiceTextLocally(rawOcrText).fold(
+                                                                onSuccess = { parsedLocal ->
+                                                                    isReparsing = false
+                                                                    applyParsedResult(parsedLocal)
+                                                                    if (parsedLocal.items.isEmpty()) {
+                                                                        scanError = "La lectura por texto no encontró renglones. Agrega los productos a mano."
+                                                                    }
+                                                                },
+                                                                onFailure = { err ->
+                                                                    isReparsing = false
+                                                                    scanError = "No se pudo leer el texto: ${err.localizedMessage ?: "error desconocido"}"
+                                                                }
+                                                            )
+                                                        }
+                                                    },
+                                                    enabled = !isReparsing && !isScanning && rawOcrText.isNotBlank(),
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("invoice_ocr_local_parse_button")
+                                                ) {
+                                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Leer como texto (revisar)", fontSize = 12.sp)
                                                 }
                                             }
                                         }
@@ -1033,6 +1111,26 @@ fun InvoiceOcrImportDialog(
                             )
                         }
 
+                        if (invoiceTotalMismatch) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF7C2D12).copy(alpha = 0.8f),
+                                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("invoice_ocr_total_mismatch")
+                                ) {
+                                    Text(
+                                        text = "La suma de los renglones ($currencySymbol${fmt2(itemsSubtotalInvoiceCurrency)}) no coincide con el total de la factura ($currencySymbol${fmt2(scannedInvoiceTotal)}). Revisa antes de importar.",
+                                        color = Color(0xFFFED7AA),
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         if (extractedItems.isEmpty()) {
                             item {
                                 Surface(
@@ -1053,7 +1151,11 @@ fun InvoiceOcrImportDialog(
                                             modifier = Modifier.size(32.dp)
                                         )
                                         Text(
-                                            "Toma una foto o carga la imagen de la factura para listar los productos aquí.",
+                                            if (selectedImageUri != null) {
+                                                "No hay renglones cargados. Agrega los productos a mano con «Agregar Ítem» o revisa el texto OCR."
+                                            } else {
+                                                "Toma una foto o carga la imagen de la factura para listar los productos aquí."
+                                            },
                                             color = Color(0xFF94A3B8),
                                             fontSize = 12.sp
                                         )
@@ -1392,6 +1494,29 @@ private fun ExtractedInvoiceItemCard(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
+                }
+
+                if (item.needsReview) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF78350F)) {
+                        Text(
+                            text = "Revisar",
+                            color = Color(0xFFFDE68A),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                if (item.code.isNotBlank()) {
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF1E293B)) {
+                        Text(
+                            text = "Cód. ${item.code}",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        )
+                    }
                 }
 
                 if (item.isExistingProduct) {

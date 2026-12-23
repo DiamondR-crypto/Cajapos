@@ -49,6 +49,7 @@ import com.example.utils.GeminiLiveManager
 import com.example.utils.GeminiLiveStatus
 import com.example.utils.SpeechToTextManager
 import com.example.utils.ExtractedInvoiceItem
+import com.example.utils.InvoiceReadStatus
 import com.example.utils.ParsedInvoiceOcrResult
 import com.example.utils.ParsedPosTicketResult
 import com.example.utils.PosTicketOcrParser
@@ -5506,29 +5507,52 @@ class PosViewModel(
         )
     }
 
+    /**
+     * Relee el texto OCR con IA. Si la IA no devuelve renglones, no se cae al lector local:
+     * devuelve el resultado marcado como fallo de lectura para que la pantalla pida teclear.
+     */
     suspend fun reparsePurchaseInvoiceText(rawText: String): ParsedInvoiceOcrResult {
         val products = repository.allProducts.firstOrNull().orEmpty()
         val suppliers = repository.allSuppliers.firstOrNull().orEmpty()
         if (geminiRepository.hasValidApiKey() && rawText.isNotBlank()) {
-            val aiJson = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
+            val aiResponse = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
                 ocrRawText = rawText,
                 suppliersSummary = ConversationalAssistantEngine.buildSuppliersSummary(suppliers),
                 catalogSummary = ConversationalAssistantEngine.buildCatalogSummary(products)
             ).getOrNull()
-            if (!aiJson.isNullOrBlank()) {
+            if (aiResponse != null) {
                 val parsedAi = PurchaseInvoiceOcrParser.parseFromGeminiJson(
-                    jsonText = aiJson,
+                    jsonText = aiResponse.jsonText,
                     rawOcrText = rawText,
                     existingProducts = products,
                     existingSuppliers = suppliers
                 )
-                if (parsedAi != null && (parsedAi.items.isNotEmpty() || parsedAi.supplierName.isNotBlank() || parsedAi.totalAmountUsd > 0.0)) {
+                if (parsedAi != null && parsedAi.items.isNotEmpty()) {
                     return parsedAi
                 }
             }
         }
-        return PurchaseInvoiceOcrParser.parseFromRawText(
+        return ParsedInvoiceOcrResult(
+            supplierName = "",
+            invoiceNumber = "",
+            totalAmountUsd = 0.0,
+            items = emptyList(),
             rawText = rawText,
+            readStatus = InvoiceReadStatus.AI_FAILED,
+            readMessage = if (rawText.isBlank()) {
+                "No hay texto OCR para releer."
+            } else {
+                "La IA no pudo leer renglones en este texto. Revisa el texto y agrega los renglones a mano, o usa «Leer como texto»."
+            }
+        )
+    }
+
+    /** Lectura local por expresiones regulares, solo cuando el usuario la pide a mano. */
+    suspend fun reparsePurchaseInvoiceTextLocally(rawText: String): Result<ParsedInvoiceOcrResult> {
+        val products = repository.allProducts.firstOrNull().orEmpty()
+        val suppliers = repository.allSuppliers.firstOrNull().orEmpty()
+        return PurchaseInvoiceOcrScanner.extractInvoiceLocally(
+            rawOcrText = rawText,
             existingProducts = products,
             existingSuppliers = suppliers
         )

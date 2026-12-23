@@ -9,6 +9,18 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Tope de salida para la lectura de facturas: una tabla larga necesita espacio para no cortarse. */
+private const val INVOICE_MAX_OUTPUT_TOKENS = 3000
+
+/** Texto devuelto por la IA al leer una factura, con el motivo de cierre de la respuesta. */
+data class InvoiceExtractionResponse(
+    val jsonText: String,
+    val finishReason: String?
+) {
+    val truncated: Boolean
+        get() = finishReason?.uppercase() == "MAX_TOKENS"
+}
+
 class GeminiRepository(private val prefs: PreferencesManager? = null) {
     private val service = RetrofitClient.geminiService
 
@@ -515,7 +527,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         useTools: Boolean = false,
         customTools: List<Tool>? = null,
         maxOutputTokens: Int = 220,
-        temperature: Double = 0.2
+        temperature: Double = 0.2,
+        responseMimeType: String? = null,
+        responseSchema: PropertySchema? = null
     ): GenerateContentResponse {
         val model = getEffectiveModel()
         val requestTools = customTools ?: if (useTools) tools else null
@@ -527,7 +541,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             tools = requestTools,
             generationConfig = GenerationConfig(
                 maxOutputTokens = maxOutputTokens,
-                temperature = temperature
+                temperature = temperature,
+                responseMimeType = responseMimeType,
+                responseSchema = responseSchema
             )
         )
         return try {
@@ -781,6 +797,41 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         }
     }
 
+    private val invoiceItemSchema = PropertySchema(
+        type = "OBJECT",
+        description = "Un renglón de la tabla de la factura",
+        properties = mapOf(
+            "code" to PropertySchema(type = "STRING", description = "Código o referencia del artículo tal como está impreso. Vacío si no tiene."),
+            "name" to PropertySchema(type = "STRING", description = "Nombre del producto, unido en una sola frase si venía partido o repetido en dos columnas."),
+            "quantity" to PropertySchema(type = "NUMBER", description = "Cantidad comprada, solo el número (5 para '5.00 Unid.')"),
+            "unitCostUsd" to PropertySchema(type = "NUMBER", description = "Precio o costo unitario en la moneda de la factura"),
+            "lineTotalUsd" to PropertySchema(type = "NUMBER", description = "Subtotal del renglón (cantidad por precio unitario, menos descuento)"),
+            "isTaxExempt" to PropertySchema(type = "BOOLEAN", description = "True si el renglón está marcado como exento")
+        ),
+        required = listOf("name", "quantity", "unitCostUsd", "lineTotalUsd")
+    )
+
+    private val invoiceExtractionSchema = PropertySchema(
+        type = "OBJECT",
+        properties = mapOf(
+            "supplierName" to PropertySchema(type = "STRING", description = "Nombre o razón social del proveedor emisor, no el cliente ni el comprador"),
+            "invoiceNumber" to PropertySchema(type = "STRING", description = "Número de factura o comprobante"),
+            "currency" to PropertySchema(type = "STRING", description = "USD o VES según la moneda impresa"),
+            "subtotalAmount" to PropertySchema(type = "NUMBER", description = "Subtotal impreso antes de impuestos"),
+            "hasIva" to PropertySchema(type = "BOOLEAN", description = "True si la factura desglosa IVA"),
+            "ivaPercentage" to PropertySchema(type = "NUMBER", description = "Porcentaje de IVA impreso"),
+            "ivaAmount" to PropertySchema(type = "NUMBER", description = "Monto de IVA impreso"),
+            "totalAmountUsd" to PropertySchema(type = "NUMBER", description = "Total impreso, solo si la línea TOTAL se ve completa en la imagen. Si no se ve, omite este campo."),
+            "items" to PropertySchema(type = "ARRAY", description = "Renglones de producto de la tabla", items = invoiceItemSchema),
+            "dudas" to PropertySchema(
+                type = "ARRAY",
+                description = "Renglones o datos que no se pudieron leer con certeza y por eso no se incluyeron en items",
+                items = PropertySchema(type = "STRING")
+            )
+        ),
+        required = listOf("supplierName", "invoiceNumber", "currency", "items")
+    )
+
     private fun buildInvoiceExtractionPrompt(
         ocrRawText: String,
         suppliersSummary: String,
@@ -788,43 +839,36 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         hasImage: Boolean
     ): String {
         val sourceLabel = if (hasImage) {
-            "Analiza cuidadosamente la imagen de esta factura de compra junto con el texto OCR extraído en dispositivo."
+            "Analiza la imagen de esta factura de compra junto con el texto OCR extraído en dispositivo."
         } else {
-            "Analiza cuidadosamente este texto OCR crudo extraído de una factura de compra."
+            "Analiza este texto OCR extraído de una factura de compra."
         }
         return """
             $sourceLabel
-            IMPORTANTE: Antes de llenar el JSON, PRE-PROCESA y NORMALIZA el texto OCR para corregir columnas partidas, saltos de línea erróneos o errores de lectura (ej. 'O'/'0', 'l'/'1', 'B5'/'Bs', comas/puntos decimales), reconstruye cada fila de producto alineando Cantidad, Descripción, Costo Unitario y Total de Línea, y determina con exactitud en qué cuadro/campo del formulario va cada valor.
 
-            Extrae ÚNICAMENTE un objeto JSON válido (sin bloques markdown ```json ni texto fuera del JSON) con esta estructura exacta:
-            {
-              "preProcessedText": "Resumen limpio y alineado por filas del documento leído (Proveedor, N° Factura, Moneda, luego cada producto como 'Cant | Nombre | P.Unit | Total', y finalmente Subtotal, IVA, Total)",
-              "supplierName": "Nombre o razón social exacta del proveedor emisor (NO el nombre del cliente/comprador)",
-              "invoiceNumber": "Número de factura o control limpio",
-              "currency": "USD o VES (según estén impresos los precios en la factura: $ / USD / REF = USD, Bs / Bs.S / VES = VES)",
-              "subtotalAmount": 0.00,
-              "hasIva": false,
-              "ivaPercentage": 16.0,
-              "ivaAmount": 0.00,
-              "totalAmountUsd": 0.00,
-              "items": [
-                {
-                  "name": "Nombre limpio del producto (sin códigos basura ni precios pegados)",
-                  "quantity": 1.0,
-                  "unitCostUsd": 0.00,
-                  "lineTotalUsd": 0.00,
-                  "isTaxExempt": false
-                }
-              ]
-            }
+            Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura exacta:
+            {"supplierName":"","invoiceNumber":"","currency":"USD","subtotalAmount":0.00,"hasIva":false,"ivaPercentage":0.0,"ivaAmount":0.00,"totalAmountUsd":0.00,"items":[{"code":"","name":"","quantity":1.0,"unitCostUsd":0.00,"lineTotalUsd":0.00,"isTaxExempt":false}],"dudas":[]}
 
-            REGLAS ESTRICTAS DE PRE-PROCESAMIENTO Y ASIGNACIÓN DE CUADROS:
-            1. SEPARACIÓN DE CUADROS: No confundas el nombre del proveedor con el del cliente ni con encabezados ('SENIAT', 'FACTURA', 'RIF'). No metas líneas de 'SUBTOTAL', 'BASE IMPONIBLE', 'EXENTO', 'IVA', 'DESCUENTO', 'RETENCION' o 'TOTAL' dentro de "items".
-            2. VALIDACIÓN MATEMÁTICA POR FILA: Para cada ítem verifica que quantity * unitCostUsd ≈ lineTotalUsd. Si el OCR solo mostró la cantidad y el total de la línea, calcula unitCostUsd = lineTotalUsd / quantity. Si mostró cantidad y costo unitario, calcula lineTotalUsd = quantity * unitCostUsd. Si una columna tenía el código SKU del producto (ej. 7591234), NO lo confundas con cantidad ni con precio.
-            3. MONEDA: NO conviertas monedas entre sí. Devuelve subtotalAmount, ivaAmount, totalAmountUsd, unitCostUsd y lineTotalUsd en la moneda original impresa en la factura ('USD' o 'VES') e indica ese código en "currency". Usa punto decimal (ej. 1250.50).
-            4. IVA Y EXENTOS: Si la factura desglosa IVA (ej. 16% u 8%), pon "hasIva": true, el porcentaje en "ivaPercentage" y el monto del impuesto en "ivaAmount". Si algún ítem tiene marca (E), * o EXENTO, pon "isTaxExempt": true.
-            5. COINCIDENCIA CON CATÁLOGO Y PROVEEDORES: Si el producto coincide con alguno del catálogo actual, usa preferiblemente el nombre del catálogo para facilitar la suma de inventario. Si el proveedor coincide con uno registrado, usa su nombre exacto.
-            6. Todos los montos numéricos deben ser números JSON válidos (>= 0). No inventes productos inexistentes.
+            REGLA DE ORO: es preferible devolver menos renglones que inventar uno. Si un renglón no se puede leer con certeza, NO lo incluyas en "items" y descríbelo en "dudas".
+
+            CÓMO LEER LA TABLA:
+            1. IGNORA la fila de encabezados de la tabla (Cantidad, Código, Bien/Servicio, Detalle, Precio, % desc, Desc, Subtotal y similares). No es un producto.
+            2. IGNORA los datos de la cabecera del documento: fecha, vencimiento, cliente, RIF o C.I., teléfono, estado, bodega, dirección. Un dato como "Vencimiento: 0 días" no es un producto.
+            3. CÓDIGO: la columna Código, Referencia o SKU va en "code", tal como está impresa (por ejemplo 002215). Un código NUNCA es precio ni cantidad.
+            4. NOMBRE: el nombre puede venir repetido en dos columnas (Bien/Servicio y Detalle) o partido en varias líneas dentro de la misma celda. Únelo en un solo nombre, sin duplicar palabras ni repetir el nombre dos veces.
+            5. CANTIDAD: viene como "5.00 Unid." o "2,00 UND". Usa solo el número.
+            6. PRECIO: un precio puede venir partido en dos líneas (11.000 y debajo 000). Junta las partes. Si el precio unitario multiplicado por la cantidad no da el subtotal del renglón, usa subtotal dividido entre cantidad como precio unitario.
+            7. COLUMNAS QUE NO SON MONTO: Ret IR, ReteFuente, % desc y Desc suelen venir vacías o en cero. Si están vacías o en cero, ignóralas. Si traen un descuento real, resta el descuento del subtotal del renglón.
+            8. Cada fila de la tabla es un ítem. Si el mismo código aparece en dos filas, son dos ítems distintos: consérvalos.
+            9. No metas líneas de SUBTOTAL, BASE IMPONIBLE, EXENTO, IVA, DESCUENTO, RETENCIÓN o TOTAL dentro de "items".
+
+            REGLAS DE DATOS:
+            10. PROVEEDOR: nombre o razón social del emisor, no el del cliente ni el comprador.
+            11. MONEDA: no conviertas monedas. Devuelve los montos en la moneda impresa ('USD' o 'VES') e indícala en "currency". Usa punto decimal.
+            12. IVA: si la factura desglosa IVA, "hasIva": true con su porcentaje y su monto. Si un ítem trae marca (E), * o EXENTO, "isTaxExempt": true.
+            13. CATÁLOGO: si un producto coincide claramente con uno del catálogo, usa el nombre del catálogo. Si no coincide con seguridad, deja el nombre tal como está impreso. Si el proveedor coincide con uno registrado, usa su nombre exacto.
+            14. CUADRE: al final verifica que la suma de lineTotalUsd de los ítems coincida con el total impreso, o con el subtotal si el IVA va aparte. Si no coincide, revisa los renglones antes de responder; si aun así no coincide, indícalo en "dudas".
+            15. TOTAL: copia el número de la línea "TOTAL" impresa SOLO si esa línea se ve completa en la imagen. Si no se ve, omite el campo totalAmountUsd. NUNCA sumes los renglones para rellenar este campo: la app lo calcula sola.
 
             PROVEEDORES REGISTRADOS:
             $suppliersSummary
@@ -842,7 +886,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         ocrRawText: String,
         suppliersSummary: String,
         catalogSummary: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<InvoiceExtractionResponse> = withContext(Dispatchers.IO) {
         val apiKey = getEffectiveApiKeyOrNull()
             ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
 
@@ -858,25 +902,16 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         if (imageBase64.isNotBlank()) {
             parts.add(Part(inlineData = InlineData(mimeType = "image/jpeg", data = imageBase64)))
         }
+        val systemText = "Eres un especialista contable en lectura de facturas comerciales. Devuelve estrictamente el JSON pedido, en español."
 
         try {
-            val response = generateWithModelFallback(
+            val response = requestInvoiceExtraction(
                 apiKey = apiKey,
-                primaryModel = model,
-                contents = listOf(Content(role = "user", parts = parts)),
-                systemInstructionText = "Eres un especialista contable en lectura y pre-procesamiento OCR de facturas comerciales. Devuelve estrictamente JSON válido en español.",
-                useTools = false
+                model = model,
+                parts = parts,
+                systemText = systemText
             )
-            val text = response.candidates?.firstOrNull()?.content?.parts
-                ?.mapNotNull { it.text }
-                ?.joinToString("\n")
-                ?.trim()
-                .orEmpty()
-            if (text.isNotBlank()) {
-                Result.success(text)
-            } else {
-                Result.failure(Exception("Gemini devolvió una respuesta vacía al analizar la factura."))
-            }
+            Result.success(response)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -886,7 +921,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         ocrRawText: String,
         suppliersSummary: String,
         catalogSummary: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<InvoiceExtractionResponse> = withContext(Dispatchers.IO) {
         val apiKey = getEffectiveApiKeyOrNull()
             ?: return@withContext Result.failure(Exception("No hay clave API de Gemini configurada."))
         if (ocrRawText.isBlank()) {
@@ -900,28 +935,72 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             catalogSummary = catalogSummary,
             hasImage = false
         )
+        val systemText = "Eres un especialista contable en lectura de facturas comerciales. Devuelve estrictamente el JSON pedido, en español."
 
         try {
-            val response = generateWithModelFallback(
+            val response = requestInvoiceExtraction(
                 apiKey = apiKey,
-                primaryModel = model,
-                contents = listOf(Content(role = "user", parts = listOf(Part(text = prompt)))),
-                systemInstructionText = "Eres un especialista contable en pre-procesamiento y estructuración de texto OCR de facturas. Devuelve estrictamente JSON válido.",
-                useTools = false
+                model = model,
+                parts = listOf(Part(text = prompt)),
+                systemText = systemText
             )
-            val text = response.candidates?.firstOrNull()?.content?.parts
-                ?.mapNotNull { it.text }
-                ?.joinToString("\n")
-                ?.trim()
-                .orEmpty()
-            if (text.isNotBlank()) {
-                Result.success(text)
-            } else {
-                Result.failure(Exception("Gemini devolvió una respuesta vacía al pre-procesar el texto OCR."))
-            }
+            Result.success(response)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Pide la lectura de la factura con salida JSON estructurada y un tope de tokens suficiente
+     * para una tabla larga. Si el modelo rechaza el esquema, reintenta una vez sin él.
+     * Devuelve el texto y el motivo de cierre (finishReason) para detectar respuestas cortadas.
+     */
+    private suspend fun requestInvoiceExtraction(
+        apiKey: String,
+        model: String,
+        parts: List<Part>,
+        systemText: String
+    ): InvoiceExtractionResponse {
+        val contents = listOf(Content(role = "user", parts = parts))
+        val response = try {
+            generateWithModelFallback(
+                apiKey = apiKey,
+                primaryModel = model,
+                contents = contents,
+                systemInstructionText = systemText,
+                useTools = false,
+                maxOutputTokens = INVOICE_MAX_OUTPUT_TOKENS,
+                temperature = 0.1,
+                responseMimeType = "application/json",
+                responseSchema = invoiceExtractionSchema
+            )
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 400) {
+                generateWithModelFallback(
+                    apiKey = apiKey,
+                    primaryModel = model,
+                    contents = contents,
+                    systemInstructionText = systemText,
+                    useTools = false,
+                    maxOutputTokens = INVOICE_MAX_OUTPUT_TOKENS,
+                    temperature = 0.1
+                )
+            } else {
+                throw e
+            }
+        }
+
+        val candidate = response.candidates?.firstOrNull()
+        val text = candidate?.content?.parts
+            ?.mapNotNull { it.text }
+            ?.joinToString("\n")
+            ?.trim()
+            .orEmpty()
+        val finishReason = candidate?.finishReason
+        if (text.isBlank()) {
+            throw Exception("La IA no devolvió contenido al leer la factura (motivo: ${finishReason ?: "desconocido"}).")
+        }
+        return InvoiceExtractionResponse(jsonText = text, finishReason = finishReason)
     }
 
     private fun buildPosTicketExtractionPrompt(ocrRawText: String, hasImage: Boolean): String {
