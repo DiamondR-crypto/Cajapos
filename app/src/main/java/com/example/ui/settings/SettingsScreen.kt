@@ -1242,10 +1242,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
             }
 
+            }
             // --- ADMIN THERMAL PRINTER MANAGEMENT (BLE, CLASSIC BT, USB) ---
             val isPrinterConfigured = viewModel.isPrinterConfigured()
 
-            }
             SettingsSectionHeader(
                 title = "Impresoras Térmicas y Facturación (Bluetooth / USB)",
                 expanded = openSection == "PRINTERS",
@@ -1454,6 +1454,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
             }
 
+            }
             // --- ASISTENTE OLI & IA ADAPTATIVA ---
             val isLearningEnabled by viewModel.isGeminiLearningAiEnabled.collectAsStateWithLifecycle()
             val aiLearnedRules by viewModel.aiLearnedRules.collectAsStateWithLifecycle()
@@ -1477,7 +1478,6 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
             }
 
-            }
             SettingsSectionHeader(
                 title = "Descuento por pago en divisas",
                 expanded = openSection == "DIVISAS",
