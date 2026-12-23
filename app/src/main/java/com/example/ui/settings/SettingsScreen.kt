@@ -251,6 +251,16 @@ fun SettingsScreen(viewModel: PosViewModel) {
         }
     }
 
+    // Secciones plegables: solo una abierta a la vez. Se recuerda la ultima usada
+    // y la primera (Busqueda) queda abierta por defecto para no ver la pantalla vacia.
+    var openSection by remember {
+        mutableStateOf(viewModel.prefs.settingsOpenSection.ifBlank { "SEARCH" })
+    }
+    val toggleSection: (String) -> Unit = { key ->
+        openSection = if (openSection == key) "" else key
+        viewModel.prefs.settingsOpenSection = openSection
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -299,12 +309,12 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
 
             // --- BÚSQUEDA DE PRODUCTOS ---
-        Text(
-            "Búsqueda de productos",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        SettingsSectionHeader(
+            title = "Búsqueda de productos",
+            expanded = openSection == "SEARCH",
+            onToggle = { toggleSection("SEARCH") }
         )
+        if (openSection == "SEARCH") {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -362,13 +372,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        }
             // --- VISUAL THEME SECTION ---
-        Text(
-            "Apariencia y Tema Visual",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        SettingsSectionHeader(
+            title = "Apariencia y Tema Visual",
+            expanded = openSection == "THEME",
+            onToggle = { toggleSection("THEME") }
         )
+        if (openSection == "THEME") {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -449,13 +460,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        }
         // --- LICENSE SECTION ---
-        Text(
-            "Licencia del Sistema y Capacidades",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        SettingsSectionHeader(
+            title = "Licencia del Sistema y Capacidades",
+            expanded = openSection == "LICENSE",
+            onToggle = { toggleSection("LICENSE") }
         )
+        if (openSection == "LICENSE") {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -591,12 +603,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
-        Text(
-            "Registro Único de la Empresa (Datos Fiscales)",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        }
+        SettingsSectionHeader(
+            title = "Registro Único de la Empresa (Datos Fiscales)",
+            expanded = openSection == "COMPANY",
+            onToggle = { toggleSection("COMPANY") }
         )
+        if (openSection == "COMPANY") {
 
         if (!isCompanyRegistered) {
             // Company Registration Form - Immutable Once Created (No Google Sign-In required)
@@ -949,12 +962,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
         // --- OPTIONAL MINIMUM FIXED PROFIT PERCENTAGE ---
         if (isAdmin || currentUser?.role == "SUPERVISOR") {
-            Text(
-                "Ganancia Mínima Automática (Opcional)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+        }
+            SettingsSectionHeader(
+                title = "Ganancia Mínima Automática (Opcional)",
+                expanded = openSection == "PROFIT",
+                onToggle = { toggleSection("PROFIT") }
             )
+            if (openSection == "PROFIT") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1152,12 +1166,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
         // --- COMMISSION MANAGEMENT BY CASH REGISTER (ADMIN ONLY) ---
         if (currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR") {
-            Text(
-                "Configuración de Comisiones de Venta",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            }
+            SettingsSectionHeader(
+                title = "Configuración de Comisiones de Venta",
+                expanded = openSection == "COMMISSIONS",
+                onToggle = { toggleSection("COMMISSIONS") }
             )
+            if (openSection == "COMMISSIONS") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1230,12 +1245,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // --- ADMIN THERMAL PRINTER MANAGEMENT (BLE, CLASSIC BT, USB) ---
             val isPrinterConfigured = viewModel.isPrinterConfigured()
 
-            Text(
-                "Impresoras Térmicas y Facturación (Bluetooth / USB)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            }
+            SettingsSectionHeader(
+                title = "Impresoras Térmicas y Facturación (Bluetooth / USB)",
+                expanded = openSection == "PRINTERS",
+                onToggle = { toggleSection("PRINTERS") }
             )
+            if (openSection == "PRINTERS") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1461,12 +1477,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
             }
 
-            Text(
-                "Descuento por pago en divisas",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            }
+            SettingsSectionHeader(
+                title = "Descuento por pago en divisas",
+                expanded = openSection == "DIVISAS",
+                onToggle = { toggleSection("DIVISAS") }
             )
+            if (openSection == "DIVISAS") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1503,12 +1520,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
             }
 
-            Text(
-                "Asistente Conversacional (Oli)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+            }
+            SettingsSectionHeader(
+                title = "Asistente Conversacional (Oli)",
+                expanded = openSection == "ASSISTANT",
+                onToggle = { toggleSection("ASSISTANT") }
             )
+            if (openSection == "ASSISTANT") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1978,15 +1996,16 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
                 )
             }
+            }
         }
 
         // --- GOOGLE SIGN-IN & CLOUD BACKUP / RESTORE ---
-        Text(
-            if (supabaseOnly) "Cuenta Google y Respaldo en la Nube" else "Respaldo en la Nube de Google (Firebase)",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        SettingsSectionHeader(
+            title = if (supabaseOnly) "Cuenta Google y Respaldo en la Nube" else "Respaldo en la Nube de Google (Firebase)",
+            expanded = openSection == "GOOGLE",
+            onToggle = { toggleSection("GOOGLE") }
         )
+        if (openSection == "GOOGLE") {
 
         val isFirebaseGoogleActive = !googleAuthUserEmail.isNullOrBlank()
         Card(
@@ -2210,13 +2229,15 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
 
 
+        }
+        }
         // --- IMPRENTA DIGITAL API (FACTURACIÓN FISCAL PRINCIPAL) ---
-        Text(
-            "Imprenta Digital API (Facturación Fiscal Principal)",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        SettingsSectionHeader(
+            title = "Imprenta Digital API (Facturación Fiscal Principal)",
+            expanded = openSection == "IMPRENTA",
+            onToggle = { toggleSection("IMPRENTA") }
         )
+        if (openSection == "IMPRENTA") {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -2444,12 +2465,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
         }
 
         // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---
-        Text(
-            "Sincronización Supabase y Respaldos",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        }
+        SettingsSectionHeader(
+            title = "Sincronización Supabase y Respaldos",
+            expanded = openSection == "SUPABASE",
+            onToggle = { toggleSection("SUPABASE") }
         )
+        if (openSection == "SUPABASE") {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -2684,12 +2706,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
         // --- ENCRYPTED JSON DATA EXPORT / IMPORT SECTION (ADMINISTRATOR PROFILE) ---
         if (isAdmin) {
-            Text(
-                "Exportación Segura de Datos Encriptados (Perfil Administrador)",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+        }
+            SettingsSectionHeader(
+                title = "Exportación Segura de Datos Encriptados (Perfil Administrador)",
+                expanded = openSection == "EXPORT",
+                onToggle = { toggleSection("EXPORT") }
             )
+            if (openSection == "EXPORT") {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -2838,6 +2861,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         }
                     )
                 }
+            }
             }
         }
 
@@ -3238,7 +3262,6 @@ fun SettingsScreen(viewModel: PosViewModel) {
         TermsAndConditionsDialog(onDismiss = { showTermsDialog = false })
     }
 }
-}
 
 @Composable
 fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
@@ -3334,6 +3357,44 @@ private fun SearchModeOption(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = if (expanded) 0.45f else 0.2f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Cerrar sección" else "Abrir sección",
+                tint = MaterialTheme.colorScheme.primary
             )
         }
     }

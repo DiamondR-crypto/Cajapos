@@ -101,6 +101,11 @@ class PreferencesManager(context: Context) {
         backupModeByAccount = filtered.joinToString(";")
     }
 
+    /** Ultima seccion de Ajustes que el usuario abrio, para reabrirla al volver. */
+    var settingsOpenSection: String
+        get() = prefs.getString("settingsOpenSection", "") ?: ""
+        set(value) = prefs.edit().putString("settingsOpenSection", value).apply()
+
     /** Modo de busqueda elegido por cuenta: LIVE (con pausa corta), SUBMIT o BUTTON. */
     var searchModeByAccount: String
         get() = prefs.getString("searchModeByAccount", "") ?: ""
