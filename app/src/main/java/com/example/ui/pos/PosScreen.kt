@@ -162,6 +162,7 @@ fun PosScreen(
             SEARCH_MODE_LIVE -> {
                 delay(300)
                 appliedQuery = searchQuery
+                if (searchQuery.isNotBlank()) isDropdownExpanded = true
             }
             else -> if (searchQuery.isBlank()) appliedQuery = ""
         }
@@ -257,7 +258,14 @@ fun PosScreen(
 
                         CompactPosSearchField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = {
+                                searchQuery = it
+                                if (it.isBlank()) appliedQuery = ""
+                            },
+                            onSearch = {
+                                appliedQuery = searchQuery.trim()
+                                isDropdownExpanded = appliedQuery.isNotBlank()
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 2.dp)
