@@ -65,8 +65,6 @@ fun InventoryScreen(viewModel: PosViewModel) {
     val canEdit = currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR"
 
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
-    val isUnlimitedInventory by viewModel.isUnlimitedInventory.collectAsStateWithLifecycle()
-    val customProductLimit by viewModel.customProductLimit.collectAsStateWithLifecycle()
     val maxProducts = viewModel.getMaxProductsAllowed()
     val isMinProfitMarginEnabled by viewModel.isMinProfitMarginEnabled.collectAsStateWithLifecycle()
     val minProfitMarginPercent by viewModel.minProfitMarginPercent.collectAsStateWithLifecycle()
@@ -626,7 +624,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
         }
         val filterParts = buildList {
             if (selectedCategory != null) add("Cat: $selectedCategory")
-            if (searchQuery.isNotBlank()) add("Búsqueda: \"$searchQuery\"")
+            if (appliedQuery.isNotBlank()) add("Búsqueda: \"$appliedQuery\"")
         }
         val activeFilterLabel = if (filterParts.isEmpty()) {
             "Todo el inventario ($sortLabel)"
