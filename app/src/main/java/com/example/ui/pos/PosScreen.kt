@@ -695,36 +695,39 @@ fun PosScreen(
             }
 
 
-            // Quick filtered product strip when a category is selected in Portrait
-            if (!imeVisible && selectedCategory != "Todas") {
+            // Tira de productos (Portrait): se muestra siempre, con o sin categoria elegida,
+            // para que elegir una categoria no deje la pantalla vacia.
+            if (!imeVisible) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Categoría: $selectedCategory (${filteredProducts.size})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        TextButton(
-                            onClick = { selectedCategory = "Todas" },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                    if (selectedCategory != "Todas") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Ver todas", fontSize = 12.sp)
+                            Text(
+                                "Categoría: $selectedCategory (${filteredProducts.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(
+                                onClick = { selectedCategory = "Todas" },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 36.dp)
+                            ) {
+                                Text("Ver todas", fontSize = 12.sp)
+                            }
                         }
                     }
                     if (filteredProducts.isEmpty()) {
                         Text(
-                            "No hay productos en esta categoría.",
+                            "No hay productos coincidentes.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2409,7 +2412,8 @@ fun PosCategoryMenuButton(
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxHeight()
+                    .wrapContentWidth()
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -2421,13 +2425,13 @@ fun PosCategoryMenuButton(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = if (isFiltered) selected else "Cat.",
+                    text = if (isFiltered) selected else "Categorías",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isFiltered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 76.dp)
+                    modifier = Modifier.widthIn(max = 118.dp)
                 )
             }
         }
