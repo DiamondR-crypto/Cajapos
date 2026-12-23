@@ -37,6 +37,7 @@ import com.example.data.repository.FirestoreSyncRepository
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
+import com.example.data.repository.CatalogoRepository
 import com.example.data.repository.StoreLogoSync
 import com.example.data.repository.leerControlDeRespuesta
 import com.example.data.repository.leerRangoAsignado
@@ -1947,7 +1948,56 @@ class PosViewModel(
                 prefs.storeLogoDataUrl = dataUrl
                 prefs.storeLogoUpdatedAtMs = System.currentTimeMillis()
                 cloudSyncRepository.pushStoreLogo()
+                publicarLogoEnTienda(dataUrl)
             }
+        }
+    }
+
+    /**
+     * Sube el logo a la tienda web (negocios.logo_url) para que la pagina publica y el
+     * panel muestren el mismo logo que la app. Necesita la sesion del catalogo; si no
+     * hay sesion o la cuenta no tiene tienda, se queda callado y no rompe nada.
+     */
+    private suspend fun publicarLogoEnTienda(dataUrl: String) {
+        try {
+            val commaIndex = dataUrl.indexOf(',')
+            if (commaIndex <= 0) return
+            val bytes = android.util.Base64.decode(dataUrl.substring(commaIndex + 1), android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) return
+            val repo = CatalogoRepository(prefs.appContext, prefs)
+            repo.supabase.cargarSesionGuardada()
+            if (repo.supabase.usuarioId() == null) return
+            val negocio = repo.buscarNegocioDelDueno().getOrNull() ?: return
+            if (negocio.id.isBlank()) return
+            repo.subirLogoNegocio(negocio.id, bytes)
+        } catch (_: Exception) {
+            // El logo local ya quedo guardado; la tienda se puede actualizar luego.
+        }
+    }
+
+    /**
+     * Al abrir la app: si hay un logo local y la tienda web todavia no tiene ninguno,
+     * lo publica solo. Asi el arreglo se ve apenas se instala la version nueva, sin
+     * tener que volver a elegir el logo.
+     */
+    private suspend fun sincronizarLogoConTienda() {
+        try {
+            val dataUrl = prefs.storeLogoDataUrl
+            if (dataUrl.isBlank()) return
+            val commaIndex = dataUrl.indexOf(',')
+            if (commaIndex <= 0) return
+            val repo = CatalogoRepository(prefs.appContext, prefs)
+            repo.supabase.cargarSesionGuardada()
+            if (repo.supabase.usuarioId() == null) return
+            val negocio = repo.buscarNegocioDelDueno().getOrNull() ?: return
+            if (negocio.id.isBlank()) return
+            // Si la tienda ya tiene logo, no lo pisamos: puede haberlo puesto el panel web.
+            if (!negocio.logoUrl.isNullOrBlank()) return
+            val bytes = android.util.Base64.decode(dataUrl.substring(commaIndex + 1), android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) return
+            repo.subirLogoNegocio(negocio.id, bytes)
+        } catch (_: Exception) {
+            // Si falla, no molesta: se reintenta la proxima vez que se abra la app.
         }
     }
 
@@ -2060,6 +2110,11 @@ class PosViewModel(
         refreshCompanyAndLicenseStateFromPrefs()
         checkDeviceLimit()
         checkAndForceDailyBcvRateUpdate()
+
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(6_000)
+            sincronizarLogoConTienda()
+        }
 
         viewModelScope.launch {
             firestoreSyncRepository.encryptedBackupAppliedAt.collect { appliedAt ->
