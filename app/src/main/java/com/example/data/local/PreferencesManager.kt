@@ -42,6 +42,11 @@ class PreferencesManager(context: Context) {
         get() = prefs.getLong("storeLogoUpdatedAtMs", 0L)
         set(value) = prefs.edit().putLong("storeLogoUpdatedAtMs", value).apply()
 
+    /** Ultima URL del logo publicada en la tienda web; evita subirlo de nuevo sin cambios. */
+    var catalogoLogoUrl: String
+        get() = prefs.getString("catalogoLogoUrl", "") ?: ""
+        set(value) = prefs.edit().putString("catalogoLogoUrl", value).apply()
+
     var cashRegisterNumber: String
         get() = prefs.getString("cashRegisterNumber", "01") ?: "01"
         set(value) = prefs.edit().putString("cashRegisterNumber", value).apply()

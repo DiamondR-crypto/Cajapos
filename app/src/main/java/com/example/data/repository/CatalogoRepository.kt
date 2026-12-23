@@ -303,6 +303,62 @@ class CatalogoRepository(
         throw lastError ?: IllegalStateException("Error desconocido")
     }
 
+    // --- LOGO DE LA TIENDA COMPARTIDO CON LA WEB ---
+
+    /**
+     * Publica el logo de la tienda en el negocio del catalogo: lo sube al bucket
+     * `catalogo` en la carpeta del dueno y deja la URL publica en `negocios.logo_url`,
+     * que es lo que muestran la tienda web y el panel. Requiere la sesion del catalogo.
+     */
+    suspend fun subirLogoNegocio(negocioId: String, jpegBytes: ByteArray): Result<String> = withContext(Dispatchers.IO) {
+        if (negocioId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("La cuenta no tiene tienda creada."))
+        }
+        if (jpegBytes.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("El logo esta vacio."))
+        }
+        val uid = supabase.usuarioId()
+            ?: return@withContext Result.failure(IllegalStateException(CatalogoError.SessionExpired.userMessage))
+        try {
+            val epochSec = System.currentTimeMillis() / 1000L
+            val path = "$uid/logo-$epochSec.jpg"
+            val bucket = supabase.client.storage.from(CATALOGO_BUCKET)
+            bucket.upload(path = path, data = jpegBytes) {
+                contentType = ContentType.Image.JPEG
+                upsert = true
+            }
+            val publicUrl = bucket.publicUrl(path)
+            supabase.client.postgrest["negocios"].update(
+                buildJsonObject {
+                    put("logo_url", publicUrl)
+                }
+            ) {
+                filter { eq("id", negocioId) }
+            }
+            prefs.catalogoLogoUrl = publicUrl
+            Result.success(publicUrl)
+        } catch (e: Exception) {
+            Result.failure(Exception(CatalogoLogic.translateError(e).userMessage, e))
+        }
+    }
+
+    /** Logo publicado en la tienda web del dueno, o null si todavia no tiene. */
+    suspend fun leerLogoNegocio(): Result<String?> = withContext(Dispatchers.IO) {
+        val uid = supabase.usuarioId()
+            ?: return@withContext Result.failure(IllegalStateException(CatalogoError.SessionExpired.userMessage))
+        try {
+            val list = supabase.client.postgrest["negocios"]
+                .select {
+                    filter { eq("dueno", uid) }
+                    limit(1)
+                }
+                .decodeList<NegocioCatalogo>()
+            Result.success(list.firstOrNull()?.logoUrl?.takeIf { it.isNotBlank() })
+        } catch (e: Exception) {
+            Result.failure(Exception(CatalogoLogic.translateError(e).userMessage, e))
+        }
+    }
+
     // --- PHOTOS (BLOQUE 4 + BLOQUE 12) ---
 
     suspend fun subirFotoProducto(
