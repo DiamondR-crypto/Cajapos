@@ -689,7 +689,13 @@ fun PosScreen(
                 PosCategoryMenuButton(
                     selected = selectedCategory,
                     categories = availableCategories,
-                    onSelect = { selectedCategory = it },
+                    onSelect = {
+                        selectedCategory = it
+                        // Una busqueda vieja no debe vaciar la lista al cambiar de categoria.
+                        searchQuery = ""
+                        appliedQuery = ""
+                        isDropdownExpanded = false
+                    },
                     modifier = Modifier.testTag("pos_category_menu_button")
                 )
             }

@@ -1998,7 +1998,13 @@ object TicketUtils {
         return FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
     }
 
-    fun shareFile(context: Context, file: File, mimeType: String, packageName: String? = null) {
+    fun shareFile(
+        context: Context,
+        file: File,
+        mimeType: String,
+        packageName: String? = null,
+        caption: String? = null
+    ) {
         if (ExportGate.isTrialExpired(context)) {
             Toast.makeText(context, ExportGate.MESSAGE, Toast.LENGTH_LONG).show()
             return
@@ -2008,6 +2014,7 @@ object TicketUtils {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, file.name)
+            if (!caption.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, caption)
             clipData = ClipData.newUri(context.contentResolver, file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             packageName?.let { setPackage(it) }
@@ -2050,6 +2057,10 @@ object TicketUtils {
             else -> ""
         }
 
+        // El numero del cliente va en el texto: asi se puede crear un grupo de control,
+        // mandar ahi la imagen y abrir el chat del cliente desde el propio mensaje.
+        val finalCaption = captionConTelefono(captionText, formattedPhone)
+
         if (formattedPhone.isNotBlank()) {
             val jid = "$formattedPhone@s.whatsapp.net"
             var sent = false
@@ -2059,7 +2070,7 @@ object TicketUtils {
                     type = "image/png"
                     putExtra(Intent.EXTRA_STREAM, uri)
                     putExtra("jid", jid)
-                    putExtra(Intent.EXTRA_TEXT, captionText)
+                    putExtra(Intent.EXTRA_TEXT, finalCaption)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     setPackage("com.whatsapp")
                 }
@@ -2072,7 +2083,7 @@ object TicketUtils {
                         type = "image/png"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         putExtra("jid", jid)
-                        putExtra(Intent.EXTRA_TEXT, captionText)
+                        putExtra(Intent.EXTRA_TEXT, finalCaption)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         setPackage("com.whatsapp.w4b")
                     }
@@ -2086,10 +2097,26 @@ object TicketUtils {
             if (sent) {
                 android.widget.Toast.makeText(context, "Enviando ticket directo a WhatsApp ($formattedPhone)", android.widget.Toast.LENGTH_SHORT).show()
             } else {
-                shareFile(context, file, "image/png", "com.whatsapp")
+                shareFile(context, file, "image/png", "com.whatsapp", caption = finalCaption)
             }
         } else {
-            shareFile(context, file, "image/png", "com.whatsapp")
+            // Sin telefono cargado: se comparte igual, con el texto sin la linea del numero.
+            shareFile(context, file, "image/png", "com.whatsapp", caption = finalCaption)
         }
+    }
+
+    /**
+     * Agrega al texto que acompaña la imagen el telefono del cliente, en formato internacional
+     * y con un enlace wa.me para poder tocarlo. Si no hay telefono, devuelve el texto tal cual.
+     */
+    private fun captionConTelefono(captionText: String, formattedPhone: String): String {
+        if (formattedPhone.isBlank()) return captionText
+        val legible = if (formattedPhone.length == 12 && formattedPhone.startsWith("58")) {
+            "+58 ${formattedPhone.substring(2, 5)}-${formattedPhone.substring(5, 8)}-${formattedPhone.substring(8)}"
+        } else {
+            "+$formattedPhone"
+        }
+        val linea = "Teléfono: $legible · https://wa.me/$formattedPhone"
+        return if (captionText.isBlank()) linea else captionText.trimEnd() + "\n" + linea
     }
 }
