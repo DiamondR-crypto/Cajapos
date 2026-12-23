@@ -1975,6 +1975,32 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Al abrir la app: si hay un logo local y la tienda web todavia no tiene ninguno,
+     * lo publica solo. Asi el arreglo se ve apenas se instala la version nueva, sin
+     * tener que volver a elegir el logo.
+     */
+    private suspend fun sincronizarLogoConTienda() {
+        try {
+            val dataUrl = prefs.storeLogoDataUrl
+            if (dataUrl.isBlank()) return
+            val commaIndex = dataUrl.indexOf(',')
+            if (commaIndex <= 0) return
+            val repo = CatalogoRepository(prefs.appContext, prefs)
+            repo.supabase.cargarSesionGuardada()
+            if (repo.supabase.usuarioId() == null) return
+            val negocio = repo.buscarNegocioDelDueno().getOrNull() ?: return
+            if (negocio.id.isBlank()) return
+            // Si la tienda ya tiene logo, no lo pisamos: puede haberlo puesto el panel web.
+            if (!negocio.logoUrl.isNullOrBlank()) return
+            val bytes = android.util.Base64.decode(dataUrl.substring(commaIndex + 1), android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) return
+            repo.subirLogoNegocio(negocio.id, bytes)
+        } catch (_: Exception) {
+            // Si falla, no molesta: se reintenta la proxima vez que se abra la app.
+        }
+    }
+
     private val _lastPartialBackupTimestamp = MutableStateFlow(prefs.lastPartialBackupTimestamp)
     val lastPartialBackupTimestamp = _lastPartialBackupTimestamp.asStateFlow()
 
@@ -2084,6 +2110,11 @@ class PosViewModel(
         refreshCompanyAndLicenseStateFromPrefs()
         checkDeviceLimit()
         checkAndForceDailyBcvRateUpdate()
+
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(6_000)
+            sincronizarLogoConTienda()
+        }
 
         viewModelScope.launch {
             firestoreSyncRepository.encryptedBackupAppliedAt.collect { appliedAt ->
