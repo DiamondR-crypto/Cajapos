@@ -5958,6 +5958,10 @@ class PosViewModel(
         onResult: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
+            if (!AssistantGate.canUseCloudText(_assistantGrant.value)) {
+                onResult(false, "Tu licencia no incluye IA. Organización IA no está disponible.")
+                return@launch
+            }
             val productsList = repository.allProducts.firstOrNull().orEmpty()
             if (productsList.isEmpty()) {
                 onResult(false, "El inventario está vacío.")

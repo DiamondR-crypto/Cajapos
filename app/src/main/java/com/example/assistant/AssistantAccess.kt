@@ -21,6 +21,9 @@ enum class AssistantLevel {
 
     companion object {
         fun fromLicenseRaw(raw: String?, licenseActive: Boolean): AssistantLevel {
+            // Una licencia vencida, limitada o desactivada no incluye el asistente,
+            // aunque el campo assistantMode haya quedado en un nivel alto.
+            if (!licenseActive) return OFF
             val clean = raw?.trim()?.uppercase()
             return when (clean) {
                 "OFF" -> OFF

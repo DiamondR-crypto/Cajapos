@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.assistant.AssistantLevel
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.local.Product
@@ -63,6 +64,9 @@ fun InventoryScreen(viewModel: PosViewModel) {
     val suppliers by viewModel.allSuppliers.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val canEdit = currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR"
+    // Organizacion IA llama a la IA: solo se muestra si la licencia incluye IA (nivel TEXT o LIVE)
+    val assistantModeState by viewModel.assistantModeState.collectAsStateWithLifecycle()
+    val canUseAiFeatures = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
 
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
     val maxProducts = viewModel.getMaxProductsAllowed()
@@ -271,6 +275,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 var isOrganizingInventory by remember { mutableStateOf(false) }
                 var organizingProgressText by remember { mutableStateOf("Organizando IA...") }
 
+                if (canUseAiFeatures) {
                 OutlinedButton(
                     onClick = {
                         if (!canEdit) {
@@ -308,6 +313,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Organización IA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
+                }
                 }
             }
 

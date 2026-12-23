@@ -229,6 +229,9 @@ fun AssistantChatDialog(
         }
     }
 
+    // Escaner de facturas y demas funciones que llaman a la IA: solo si la licencia incluye IA
+    // (nivel TEXT o LIVE). Con una licencia "Solo local" el chat abre, pero sin estos accesos.
+    val canUseAiFeatures = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
     val canShowLiveControl = assistantModeState.effectiveLevel == AssistantLevel.LIVE
     val canShowDictationButton = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
     val usageBadge = assistantModeState.usageBadgeText()
@@ -526,11 +529,13 @@ fun AssistantChatDialog(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        item {
-                            SuggestionChip(
-                                text = "📸 Escanear Factura",
-                                onClick = { showInvoiceOcrDialog = true }
-                            )
+                        if (canUseAiFeatures) {
+                            item {
+                                SuggestionChip(
+                                    text = "📸 Escanear Factura",
+                                    onClick = { showInvoiceOcrDialog = true }
+                                )
+                            }
                         }
                         item {
                             SuggestionChip(
@@ -643,7 +648,7 @@ fun AssistantChatDialog(
                         val compactInputBar = maxWidth < 460.dp
 
                         val ocrButton: @Composable () -> Unit = {
-                            IconButton(
+                            if (canUseAiFeatures) IconButton(
                                 onClick = { showInvoiceOcrDialog = true },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -817,8 +822,10 @@ fun AssistantChatDialog(
                                     Text(
                                         text = if (isGeminiLiveActive || geminiLiveStatus != GeminiLiveStatus.DISCONNECTED) {
                                             "● Modo Live activo • Escribe o habla"
-                                        } else {
+                                        } else if (canUseAiFeatures) {
                                             "Escáner OCR de factura o carga CSV"
+                                        } else {
+                                            "Carga CSV de inventario"
                                         },
                                         color = if (isGeminiLiveActive || geminiLiveStatus != GeminiLiveStatus.DISCONNECTED) {
                                             Color(0xFF34D399)
@@ -848,7 +855,7 @@ fun AssistantChatDialog(
             )
         }
 
-        if (showInvoiceOcrDialog) {
+        if (showInvoiceOcrDialog && canUseAiFeatures) {
             InvoiceOcrImportDialog(
                 viewModel = viewModel,
                 onDismiss = { showInvoiceOcrDialog = false }
@@ -862,7 +869,7 @@ fun AssistantChatDialog(
                 onTryCommand = { exampleCmd ->
                     showAssistantCapabilitiesDialog = false
                     if (exampleCmd == "__OPEN_INVOICE_OCR__") {
-                        showInvoiceOcrDialog = true
+                        if (canUseAiFeatures) showInvoiceOcrDialog = true
                     } else {
                         viewModel.sendAssistantMessage(exampleCmd)
                     }
