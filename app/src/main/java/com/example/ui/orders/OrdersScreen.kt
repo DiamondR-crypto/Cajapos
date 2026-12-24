@@ -92,9 +92,19 @@ fun OrdersScreen(
             catalogoAviso = "Inicia sesion con Google para ver los pedidos de la tienda."
             return@LaunchedEffect
         }
-        val negocioId = prefs.catalogoNegocioId
+        var negocioId = prefs.catalogoNegocioId
         if (negocioId.isBlank()) {
-            catalogoAviso = "No encontramos tu tienda en el catalogo. Abre el modulo Catalogo una vez y vuelve a Pedidos."
+            // Igual que PosViewModel: se resuelve aqui y se guarda, en vez de mandar al duenio
+            // a abrir el modulo Catalogo para que recien despues aparezcan los pedidos.
+            catalogoRepo.buscarNegocioDelDueno()
+                .onSuccess { negocio -> negocioId = negocio?.id.orEmpty() }
+                .onFailure { err ->
+                    catalogoAviso = "No se pudo encontrar tu tienda en el catalogo: " +
+                        (err.localizedMessage ?: "error de conexion")
+                }
+        }
+        if (negocioId.isBlank()) {
+            if (catalogoAviso == null) catalogoAviso = "No encontramos tu tienda en el catalogo."
             return@LaunchedEffect
         }
         catalogoRepo.listarPedidos(negocioId)
