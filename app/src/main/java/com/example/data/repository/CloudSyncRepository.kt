@@ -347,18 +347,41 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
      * Pedidos de la tienda publica en vivo: cada pedido que entra en `pedidos` para el negocio
      * del cliente se entrega al callback para que la app lo registre como un pedido mas.
      */
-    fun startPedidosRealtime(negocioId: String, onPedido: suspend (PedidoCatalogo) -> Unit) {
-        if (!isConfigured() || !hasActiveSupabaseSession()) return
-        if (negocioId.isBlank()) return
-        val client = supabase ?: return
+    fun startPedidosRealtime(negocioId: String, onPedido: suspend (PedidoCatalogo) -> Unit): Boolean {
+        if (!isConfigured() || !hasActiveSupabaseSession()) return false
+        if (negocioId.isBlank()) return false
+        val client = supabase ?: return false
+        pedidosRealtimeNegocioId = negocioId
+        pedidosRealtimeCallback = onPedido
+        pedidosRealtimeActivo = true
         scope.launch { realtimeHelper.startPedidosRealtime(client, negocioId, scope, onPedido) }
+        return true
     }
 
+    /** Si hay un negocio conocido y sesion, vuelve a levantar el canal de pedidos (p. ej. al reconectar). */
+    fun reanudarPedidosRealtime() {
+        val negocioId = pedidosRealtimeNegocioId
+        val callback = pedidosRealtimeCallback
+        if (negocioId.isBlank() || callback == null) return
+        if (!isConfigured() || !hasActiveSupabaseSession()) return
+        val client = supabase ?: return
+        pedidosRealtimeActivo = true
+        scope.launch { realtimeHelper.startPedidosRealtime(client, negocioId, scope, callback) }
+    }
+
+    fun pedidosRealtimeEstaActivo(): Boolean = pedidosRealtimeActivo && hasActiveSupabaseSession()
+
     fun stopPedidosRealtime() {
+        pedidosRealtimeActivo = false
         scope.launch { realtimeHelper.stopPedidosRealtime(supabase) }
     }
 
     private var safetyPullJob: Job? = null
+    // Pedidos de la tienda: se recuerda el negocio y el callback para poder rehacer el canal
+    // cuando la sesion quede lista o cuando vuelva la red.
+    private var pedidosRealtimeNegocioId: String = ""
+    private var pedidosRealtimeCallback: (suspend (PedidoCatalogo) -> Unit)? = null
+    private var pedidosRealtimeActivo: Boolean = false
     private var saleArrivedCallback: (suspend () -> Unit) = {}
 
     /**
@@ -404,6 +427,9 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                     realtimeHelper.pullAllFromSupabaseOnce(client, email)
                 }
                 realtimeHelper.startRealtimeSubscriptions(client, email, scope, saleArrivedCallback)
+                // Al reconectar tambien se rehace el canal de pedidos de la tienda: si se cayo
+                // con la red, antes quedaba muerto hasta reiniciar la app.
+                reanudarPedidosRealtime()
             } catch (_: Exception) {
             }
         }
