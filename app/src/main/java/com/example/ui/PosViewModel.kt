@@ -490,45 +490,7 @@ class PosViewModel(
             val existente = repository.getOrderByCloudId(cloudId)
             if (existente == null) {
                 nextNum += 1
-                val lineas = p.lineasDetalle()
-                val catalogoLocal = repository.allProducts.firstOrNull().orEmpty()
-                val items = mutableListOf<OrderItem>()
-                lineas.forEachIndexed { idx, linea ->
-                    val nombre = linea.nombre.trim().ifBlank { "Producto" }
-                    val cantidad = if (linea.cantidad > 0.0) linea.cantidad else 1.0
-                    val precio = linea.precio
-                    val origen = linea.origenId?.trim().orEmpty()
-                    // Primero por el id del producto en la app (origen_id), despues por nombre.
-                    var prod = catalogoLocal.firstOrNull {
-                        origen.isNotBlank() &&
-                            com.example.data.remote.FirestoreMappers.canonicalProductDocId(it) == origen
-                    } ?: catalogoLocal.firstOrNull { it.name.trim().equals(nombre, ignoreCase = true) }
-                    if (prod == null) {
-                        // La linea no esta en el inventario local: se crea para poder facturarla.
-                        // Stock 0 y sin publicarla al catalogo; el duenio la puede borrar despues.
-                        val nuevo = Product(
-                            code = "PED-" + (origen.ifBlank { p.id + "-" + idx }).takeLast(12),
-                            name = nombre,
-                            category = "Pedidos",
-                            priceUsd = precio,
-                            stock = 0.0
-                        )
-                        val nuevoId = repository.insertProductAndGetId(nuevo).toInt()
-                        prod = nuevo.copy(id = nuevoId)
-                    }
-                    items += OrderItem(
-                        cloudId = com.example.data.remote.FirestoreMappers.canonicalOrderItemDocId(cloudId, idx),
-                        orderLocalId = 0,
-                        orderCloudId = cloudId,
-                        productCloudId = com.example.data.remote.FirestoreMappers.canonicalProductDocId(prod),
-                        productName = nombre,
-                        quantity = cantidad,
-                        priceUsd = precio,
-                        taxExempt = prod.isTaxExempt,
-                        notes = "",
-                        position = idx
-                    )
-                }
+                val items = construirItemsPedido(p, cloudId, 0)
                 val cliente = asegurarClienteDesdePedido(p)
                 val nombreCliente = cliente?.name?.trim().orEmpty()
                     .ifBlank { p.nombre?.trim().orEmpty() }
@@ -568,6 +530,26 @@ class PosViewModel(
                 }
                 nuevos += 1
             } else {
+                // Pedidos importados antes de este cambio quedaron guardados sin lineas:
+                // se completan aqui para que se puedan facturar sin crear otro pedido.
+                if (repository.getItemsByOrderCloudId(cloudId).isEmpty()) {
+                    val items = construirItemsPedido(p, cloudId, existente.id)
+                    if (items.isNotEmpty()) {
+                        repository.insertOrderItems(items)
+                        val cliente = asegurarClienteDesdePedido(p)
+                        repository.updateOrder(
+                            existente.copy(
+                                linesCount = items.size,
+                                customerName = existente.customerName
+                                    .ifBlank { cliente?.name?.trim().orEmpty() }
+                                    .ifBlank { "Pedido de la tienda" },
+                                customerDocument = existente.customerDocument
+                                    .ifBlank { cliente?.documentId?.trim().orEmpty() },
+                                updatedAtMs = nowMs
+                            )
+                        )
+                    }
+                }
                 val objetivo = when (estado) {
                     "cobrado" -> OrderStatus.ENTREGADO
                     "anulado" -> OrderStatus.CANCELADO
@@ -588,6 +570,59 @@ class PosViewModel(
             }
         }
         return nuevos
+    }
+
+    /**
+     * Arma las lineas (OrderItem) de un pedido de la tienda. Vincula cada linea con el producto
+     * local por origen_id o por nombre; si no existe, crea el producto en la categoria "Pedidos"
+     * con el precio de la linea y stock 0, para que el pedido se pueda facturar.
+     */
+    private suspend fun construirItemsPedido(
+        p: com.example.data.remote.PedidoCatalogo,
+        cloudId: String,
+        localOrderId: Int
+    ): List<OrderItem> {
+        val lineas = p.lineasDetalle()
+        if (lineas.isEmpty()) return emptyList()
+        val catalogoLocal = repository.allProducts.firstOrNull().orEmpty()
+        val items = mutableListOf<OrderItem>()
+        lineas.forEachIndexed { idx, linea ->
+            val nombre = linea.nombre.trim().ifBlank { "Producto" }
+            val cantidad = if (linea.cantidad > 0.0) linea.cantidad else 1.0
+            val precio = linea.precio
+            val origen = linea.origenId?.trim().orEmpty()
+            // Primero por el id del producto en la app (origen_id), despues por nombre.
+            var prod = catalogoLocal.firstOrNull {
+                origen.isNotBlank() &&
+                    com.example.data.remote.FirestoreMappers.canonicalProductDocId(it) == origen
+            } ?: catalogoLocal.firstOrNull { it.name.trim().equals(nombre, ignoreCase = true) }
+            if (prod == null) {
+                // La linea no esta en el inventario local: se crea para poder facturarla.
+                // Stock 0 y sin publicarla al catalogo; el duenio la puede borrar despues.
+                val nuevo = Product(
+                    code = "PED-" + (origen.ifBlank { p.id + "-" + idx }).takeLast(12),
+                    name = nombre,
+                    category = "Pedidos",
+                    priceUsd = precio,
+                    stock = 0.0
+                )
+                val nuevoId = repository.insertProductAndGetId(nuevo).toInt()
+                prod = nuevo.copy(id = nuevoId)
+            }
+            items += OrderItem(
+                cloudId = com.example.data.remote.FirestoreMappers.canonicalOrderItemDocId(cloudId, idx),
+                orderLocalId = localOrderId,
+                orderCloudId = cloudId,
+                productCloudId = com.example.data.remote.FirestoreMappers.canonicalProductDocId(prod),
+                productName = nombre,
+                quantity = cantidad,
+                priceUsd = precio,
+                taxExempt = prod.isTaxExempt,
+                notes = "",
+                position = idx
+            )
+        }
+        return items
     }
 
     /**
