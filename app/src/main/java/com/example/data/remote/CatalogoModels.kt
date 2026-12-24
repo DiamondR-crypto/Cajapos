@@ -3,7 +3,10 @@ package com.example.data.remote
 import com.example.data.local.Product
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.Normalizer
@@ -50,14 +53,32 @@ data class ProductoCatalogo(
 )
 
 /**
+ * Una linea del pedido de la tienda publica. La tienda arma cada linea asi
+ * (tienda.smart286.store/assets/app.js): {origen_id, producto_id, variante_id, nombre, cantidad, precio},
+ * con el precio unitario en USD.
+ */
+@Serializable
+data class LineaPedidoCatalogo(
+    @SerialName("origen_id") val origenId: String? = null,
+    @SerialName("producto_id") val productoId: String? = null,
+    @SerialName("variante_id") val varianteId: String? = null,
+    val nombre: String = "",
+    val cantidad: Double = 0.0,
+    val precio: Double = 0.0
+)
+
+private val jsonPedido = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+/**
  * Pedido hecho desde la tienda publica (tabla `pedidos`).
- * `detalle` es el jsonb con las lineas; solo se usa para contar cuantas van.
+ * `detalle` es el jsonb con las lineas. Se lee como JsonElement a proposito: hay filas viejas
+ * que lo guardaron como objeto en vez de lista, y asi una fila rara no tumba el pedido entero.
  */
 @Serializable
 data class PedidoCatalogo(
     val id: String = "",
     @SerialName("negocio_id") val negocioId: String = "",
-    val detalle: JsonArray? = null,
+    val detalle: JsonElement? = null,
     val total: Double = 0.0,
     val nota: String? = null,
     val estado: String = "pendiente",
@@ -69,7 +90,20 @@ data class PedidoCatalogo(
     val correo: String? = null,
     @SerialName("descuento_usd") val descuentoUsd: Double? = null,
     @SerialName("descuento_pct") val descuentoPct: Double? = null
-)
+) {
+    /** Lineas del pedido, tolerando lista u objeto y filas que no se puedan leer. */
+    fun lineasDetalle(): List<LineaPedidoCatalogo> {
+        val el = detalle ?: return emptyList()
+        val arr = when (el) {
+            is JsonArray -> el
+            is JsonObject -> (el["lineas"] as? JsonArray) ?: (el["items"] as? JsonArray) ?: JsonArray(emptyList())
+            else -> return emptyList()
+        }
+        return arr.mapNotNull { item ->
+            runCatching { jsonPedido.decodeFromJsonElement(LineaPedidoCatalogo.serializer(), item) }.getOrNull()
+        }
+    }
+}
 
 @Serializable
 data class ProductoCatalogoInsert(
