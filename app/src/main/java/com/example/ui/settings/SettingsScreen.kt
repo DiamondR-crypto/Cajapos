@@ -193,6 +193,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
+    val isSupabaseSessionActive by viewModel.isSupabaseSessionActive.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
     val lastFirebaseBackupSummary by viewModel.lastFirebaseBackupSummary.collectAsStateWithLifecycle()
@@ -308,6 +309,240 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
             }
 
+
+        val isFirebaseGoogleActive = !googleAuthUserEmail.isNullOrBlank()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            border = BorderStroke(
+                1.5.dp,
+                if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            ),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.12f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.35f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ResponsiveActionRow(
+                        modifier = Modifier.padding(14.dp),
+                        breakpoint = 440.dp,
+                        stackedActionAlignment = Alignment.Start,
+                        content = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    if (isFirebaseGoogleActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                    contentDescription = "Estado de cuenta Google",
+                                    tint = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = when {
+                                            !isFirebaseGoogleActive -> "Cuenta de Google no vinculada"
+                                            supabaseOnly -> "Google + Supabase Activo (Tiempo Real)"
+                                            else -> "Google Firebase Activo (Cada 20 min)"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when {
+                                            isFirebaseGoogleActive && !isSupabaseSessionActive ->
+                                                "Cuenta: $googleAuthUserEmail · sesión caída, vuelve a conectar Google para sincronizar."
+                                            isFirebaseGoogleActive -> "Cuenta: $googleAuthUserEmail"
+                                            else -> "Inicia sesión con Google para activar la sincronización y respaldos en la nube."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        action = {
+                            // El boton se muestra cuando no hay sesion viva de Supabase, aunque el correo
+                            // siga guardado: asi se puede volver a entrar sin salir de la cuenta.
+                            if (!isFirebaseGoogleActive || !isSupabaseSessionActive) {
+                                Button(
+                                    onClick = {
+                                        viewModel.signInWithGoogle(context) { _, msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    enabled = !isGoogleAuthLoading,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_google_sign_in_button")
+                                ) {
+                                    if (isGoogleAuthLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Text(
+                                            if (isFirebaseGoogleActive) "Volver a conectar Google" else "Conectar Google",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                Text(
+                    if (supabaseOnly) {
+                        "La sincronización incremental con Supabase está activa en Modo Solo Supabase. Puedes restaurar tu último respaldo cifrado de Google cuando cambies de dispositivo."
+                    } else {
+                        "Cada 20 minutos se actualiza y sobrescribe el mismo archivo encriptado (AES-256 GCM) en Firebase bajo tu cuenta de Google para mantener todos tus dispositivos sincronizados."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val fbSdf = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault())
+                        val activeBackupTs = if (supabaseOnly) lastSupabaseBackupTimestamp else lastFirebaseBackupTimestamp
+                        val fbTimeText = if (activeBackupTs > 0L) {
+                            fbSdf.format(Date(activeBackupTs))
+                        } else {
+                            "Aún sin respaldo en la nube"
+                        }
+                        ResponsiveActionRow(
+                            breakpoint = 360.dp,
+                            verticalSpacing = 2.dp,
+                            stackedActionAlignment = Alignment.Start,
+                            content = {
+                                Text("Último Respaldo Encriptado:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
+                            action = {
+                                Text(fbTimeText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                            }
+                        )
+
+                        val remoteSummary = lastFirebaseBackupSummary.ifBlank {
+                            remoteEncryptedBackupInfo?.let {
+                                "${it.productsCount} prod. • ${it.salesCount} ventas • ${it.deviceModel}"
+                            }.orEmpty()
+                        }
+                        if (remoteSummary.isNotBlank()) {
+                            ResponsiveActionRow(
+                                breakpoint = 360.dp,
+                                verticalSpacing = 2.dp,
+                                stackedActionAlignment = Alignment.Start,
+                                content = {
+                                    Text("Registro en la Nube:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                },
+                                action = {
+                                    Text(remoteSummary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            if (!isFirebaseGoogleActive) {
+                                viewModel.signInWithGoogle(context) { success, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (success) {
+                                        showRestoreGoogleBackupDialog = true
+                                    }
+                                }
+                            } else {
+                                showRestoreGoogleBackupDialog = true
+                            }
+                        },
+                        enabled = !isRestoringFirebaseBackup && !isUploadingFirebaseBackup && !isGoogleAuthLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("restore_google_backup_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    ) {
+                        if (isRestoringFirebaseBackup) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Recuperando y Sincronizando...", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Recuperar Respaldo de Google y Sincronizar", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (!isFirebaseGoogleActive) {
+                                Toast.makeText(context, "Primero conecta tu cuenta de Google.", Toast.LENGTH_SHORT).show()
+                            } else if (supabaseOnly) {
+                                isUploadingSupabaseBackup = true
+                                viewModel.backupEncryptedToSupabaseNow { _, msg ->
+                                    isUploadingSupabaseBackup = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                viewModel.backupEncryptedJsonToFirebaseNow { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        enabled = !isUploadingFirebaseBackup && !isUploadingSupabaseBackup && !isRestoringFirebaseBackup && isFirebaseGoogleActive,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("backup_firebase_now_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.5f))
+                    ) {
+                        if (isUploadingFirebaseBackup || isUploadingSupabaseBackup) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (supabaseOnly) "Subiendo respaldo a Supabase..." else "Actualizando respaldo en Firebase...")
+                        } else {
+                            Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                if (supabaseOnly) "Respaldar Cifrado en Supabase" else "Actualizar Respaldo Encriptado Ahora",
+                                color = Color(0xFF0284C7),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+
+        }
             // --- BÚSQUEDA DE PRODUCTOS ---
         SettingsSectionHeader(
             title = "Búsqueda de productos",
@@ -1999,238 +2234,6 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
-        // --- GOOGLE SIGN-IN & CLOUD BACKUP / RESTORE ---
-        SettingsSectionHeader(
-            title = if (supabaseOnly) "Cuenta Google y Respaldo en la Nube" else "Respaldo en la Nube de Google (Firebase)",
-            expanded = openSection == "GOOGLE",
-            onToggle = { toggleSection("GOOGLE") }
-        )
-        if (openSection == "GOOGLE") {
-
-        val isFirebaseGoogleActive = !googleAuthUserEmail.isNullOrBlank()
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
-            border = BorderStroke(
-                1.5.dp,
-                if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            ),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.12f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.35f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    ResponsiveActionRow(
-                        modifier = Modifier.padding(14.dp),
-                        breakpoint = 440.dp,
-                        stackedActionAlignment = Alignment.Start,
-                        content = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    if (isFirebaseGoogleActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                    contentDescription = "Estado de cuenta Google",
-                                    tint = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = when {
-                                            !isFirebaseGoogleActive -> "Cuenta de Google no vinculada"
-                                            supabaseOnly -> "Google + Supabase Activo (Tiempo Real)"
-                                            else -> "Google Firebase Activo (Cada 20 min)"
-                                        },
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (isFirebaseGoogleActive) Color(0xFF0284C7) else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (isFirebaseGoogleActive) "Cuenta: $googleAuthUserEmail"
-                                        else "Inicia sesión con Google para activar la sincronización y respaldos en la nube.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
-                        action = {
-                            if (!isFirebaseGoogleActive) {
-                                Button(
-                                    onClick = {
-                                        viewModel.signInWithGoogle(context) { _, msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                        }
-                                    },
-                                    enabled = !isGoogleAuthLoading,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("settings_google_sign_in_button")
-                                ) {
-                                    if (isGoogleAuthLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    } else {
-                                        Text("Conectar Google", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
-
-                Text(
-                    if (supabaseOnly) {
-                        "La sincronización incremental con Supabase está activa en Modo Solo Supabase. Puedes restaurar tu último respaldo cifrado de Google cuando cambies de dispositivo."
-                    } else {
-                        "Cada 20 minutos se actualiza y sobrescribe el mismo archivo encriptado (AES-256 GCM) en Firebase bajo tu cuenta de Google para mantener todos tus dispositivos sincronizados."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val fbSdf = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault())
-                        val activeBackupTs = if (supabaseOnly) lastSupabaseBackupTimestamp else lastFirebaseBackupTimestamp
-                        val fbTimeText = if (activeBackupTs > 0L) {
-                            fbSdf.format(Date(activeBackupTs))
-                        } else {
-                            "Aún sin respaldo en la nube"
-                        }
-                        ResponsiveActionRow(
-                            breakpoint = 360.dp,
-                            verticalSpacing = 2.dp,
-                            stackedActionAlignment = Alignment.Start,
-                            content = {
-                                Text("Último Respaldo Encriptado:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            },
-                            action = {
-                                Text(fbTimeText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                            }
-                        )
-
-                        val remoteSummary = lastFirebaseBackupSummary.ifBlank {
-                            remoteEncryptedBackupInfo?.let {
-                                "${it.productsCount} prod. • ${it.salesCount} ventas • ${it.deviceModel}"
-                            }.orEmpty()
-                        }
-                        if (remoteSummary.isNotBlank()) {
-                            ResponsiveActionRow(
-                                breakpoint = 360.dp,
-                                verticalSpacing = 2.dp,
-                                stackedActionAlignment = Alignment.Start,
-                                content = {
-                                    Text("Registro en la Nube:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                },
-                                action = {
-                                    Text(remoteSummary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            if (!isFirebaseGoogleActive) {
-                                viewModel.signInWithGoogle(context) { success, msg ->
-                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    if (success) {
-                                        showRestoreGoogleBackupDialog = true
-                                    }
-                                }
-                            } else {
-                                showRestoreGoogleBackupDialog = true
-                            }
-                        },
-                        enabled = !isRestoringFirebaseBackup && !isUploadingFirebaseBackup && !isGoogleAuthLoading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("restore_google_backup_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-                    ) {
-                        if (isRestoringFirebaseBackup) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Recuperando y Sincronizando...", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Recuperar Respaldo de Google y Sincronizar", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            if (!isFirebaseGoogleActive) {
-                                Toast.makeText(context, "Primero conecta tu cuenta de Google.", Toast.LENGTH_SHORT).show()
-                            } else if (supabaseOnly) {
-                                isUploadingSupabaseBackup = true
-                                viewModel.backupEncryptedToSupabaseNow { _, msg ->
-                                    isUploadingSupabaseBackup = false
-                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                }
-                            } else {
-                                viewModel.backupEncryptedJsonToFirebaseNow { _, msg ->
-                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        },
-                        enabled = !isUploadingFirebaseBackup && !isUploadingSupabaseBackup && !isRestoringFirebaseBackup && isFirebaseGoogleActive,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("backup_firebase_now_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.5f))
-                    ) {
-                        if (isUploadingFirebaseBackup || isUploadingSupabaseBackup) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (supabaseOnly) "Subiendo respaldo a Supabase..." else "Actualizando respaldo en Firebase...")
-                        } else {
-                            Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                if (supabaseOnly) "Respaldar Cifrado en Supabase" else "Actualizar Respaldo Encriptado Ahora",
-                                color = Color(0xFF0284C7),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-
-        }
-        }
         // --- IMPRENTA DIGITAL API (FACTURACIÓN FISCAL PRINCIPAL) ---
         SettingsSectionHeader(
             title = "Imprenta Digital API (Facturación Fiscal Principal)",
