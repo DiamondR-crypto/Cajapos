@@ -193,7 +193,6 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
-    val isSupabaseSessionActive by viewModel.isSupabaseSessionActive.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
     val lastFirebaseBackupSummary by viewModel.lastFirebaseBackupSummary.collectAsStateWithLifecycle()
