@@ -307,6 +307,8 @@ class PosViewModel(
         _isSupabaseSessionActive.value = cloudSyncRepository.hasActiveSupabaseSession()
         _ownerEmail.value = prefs.ownerEmail
         _ownerUid.value = prefs.ownerUid
+        // Si la sesion acaba de quedar activa (login, reintento), se levanta el canal de pedidos.
+        if (_isSupabaseSessionActive.value && prefs.ordersEnabled) ensurePedidosRealtime()
     }
 
     fun setSupabaseOnly(enabled: Boolean) {
@@ -349,11 +351,15 @@ class PosViewModel(
                         )
                     }
             }
-            if (negocioId.isBlank() || negocioId == pedidosRealtimeNegocioId) return@launch
-            pedidosRealtimeNegocioId = negocioId
-            cloudSyncRepository.startPedidosRealtime(negocioId) { pedido ->
+            if (negocioId.isBlank()) return@launch
+            // Solo se salta si el canal esta vivo de verdad. Antes se guardaba el negocio antes
+            // de suscribir, asi que si la sesion todavia no estaba lista el canal no se creaba
+            // nunca mas en toda la sesion.
+            if (negocioId == pedidosRealtimeNegocioId && cloudSyncRepository.pedidosRealtimeEstaActivo()) return@launch
+            val ok = cloudSyncRepository.startPedidosRealtime(negocioId) { pedido ->
                 onPedidoCatalogoRecibido(pedido)
             }
+            pedidosRealtimeNegocioId = if (ok) negocioId else ""
         }
     }
 
@@ -484,6 +490,51 @@ class PosViewModel(
             val existente = repository.getOrderByCloudId(cloudId)
             if (existente == null) {
                 nextNum += 1
+                val lineas = p.lineasDetalle()
+                val catalogoLocal = repository.allProducts.firstOrNull().orEmpty()
+                val items = mutableListOf<OrderItem>()
+                lineas.forEachIndexed { idx, linea ->
+                    val nombre = linea.nombre.trim().ifBlank { "Producto" }
+                    val cantidad = if (linea.cantidad > 0.0) linea.cantidad else 1.0
+                    val precio = linea.precio
+                    val origen = linea.origenId?.trim().orEmpty()
+                    // Primero por el id del producto en la app (origen_id), despues por nombre.
+                    var prod = catalogoLocal.firstOrNull {
+                        origen.isNotBlank() &&
+                            com.example.data.remote.FirestoreMappers.canonicalProductDocId(it) == origen
+                    } ?: catalogoLocal.firstOrNull { it.name.trim().equals(nombre, ignoreCase = true) }
+                    if (prod == null) {
+                        // La linea no esta en el inventario local: se crea para poder facturarla.
+                        // Stock 0 y sin publicarla al catalogo; el duenio la puede borrar despues.
+                        val nuevo = Product(
+                            code = "PED-" + (origen.ifBlank { p.id + "-" + idx }).takeLast(12),
+                            name = nombre,
+                            category = "Pedidos",
+                            priceUsd = precio,
+                            stock = 0.0
+                        )
+                        val nuevoId = repository.insertProductAndGetId(nuevo).toInt()
+                        prod = nuevo.copy(id = nuevoId)
+                    }
+                    items += OrderItem(
+                        cloudId = com.example.data.remote.FirestoreMappers.canonicalOrderItemDocId(cloudId, idx),
+                        orderLocalId = 0,
+                        orderCloudId = cloudId,
+                        productCloudId = com.example.data.remote.FirestoreMappers.canonicalProductDocId(prod),
+                        productName = nombre,
+                        quantity = cantidad,
+                        priceUsd = precio,
+                        taxExempt = prod.isTaxExempt,
+                        notes = "",
+                        position = idx
+                    )
+                }
+                val cliente = asegurarClienteDesdePedido(p)
+                val nombreCliente = cliente?.name?.trim().orEmpty()
+                    .ifBlank { p.nombre?.trim().orEmpty() }
+                    .ifBlank { "Pedido de la tienda" }
+                val documentoCliente = cliente?.documentId?.trim().orEmpty()
+                    .ifBlank { p.cedula?.trim().orEmpty() }
                 val detalleNota = listOfNotNull(
                     p.nota?.trim()?.takeIf { it.isNotBlank() },
                     p.metodoPago?.trim()?.takeIf { it.isNotBlank() }?.let { "Pago: $it" },
@@ -496,22 +547,25 @@ class PosViewModel(
                     fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
                     fmt.parse(limpio)?.time ?: nowMs
                 }.getOrDefault(nowMs)
-                repository.insertOrder(
+                val localOrderId = repository.insertOrder(
                     Order(
                         cloudId = cloudId,
                         orderNumber = nextNum,
-                        customerName = p.nombre?.trim().orEmpty().ifBlank { "Pedido de la tienda" },
-                        customerDocument = p.cedula.orEmpty().trim(),
+                        customerName = nombreCliente,
+                        customerDocument = documentoCliente,
                         origin = OrderOrigin.CATALOGO,
                         status = OrderStatus.PENDIENTE,
                         paymentStatus = OrderPaymentStatus.POR_COBRAR,
-                        linesCount = p.detalle?.size ?: 0,
+                        linesCount = items.size,
                         totalUsd = p.total,
                         notes = detalleNota,
                         createdAtMs = creadoMs,
                         updatedAtMs = nowMs
                     )
-                )
+                ).toInt()
+                if (items.isNotEmpty()) {
+                    repository.insertOrderItems(items.map { it.copy(orderLocalId = localOrderId) })
+                }
                 nuevos += 1
             } else {
                 val objetivo = when (estado) {
@@ -534,6 +588,41 @@ class PosViewModel(
             }
         }
         return nuevos
+    }
+
+    /**
+     * Crea o reutiliza el cliente del pedido de la tienda. Deduplica por cedula, despues por
+     * telefono y al final por nombre. Si el pedido no trae ningun dato del cliente devuelve null.
+     */
+    private suspend fun asegurarClienteDesdePedido(
+        p: com.example.data.remote.PedidoCatalogo
+    ): Customer? {
+        val nombre = p.nombre?.trim().orEmpty()
+        val cedula = p.cedula?.trim().orEmpty()
+        val telefono = p.telefono?.trim().orEmpty()
+        val correo = p.correo?.trim().orEmpty()
+        if (nombre.isBlank() && cedula.isBlank() && telefono.isBlank()) return null
+
+        if (cedula.isNotBlank()) {
+            repository.getCustomerByDocument(cedula)?.let { return it }
+        }
+        val existentes = repository.allCustomers.firstOrNull().orEmpty()
+        if (telefono.isNotBlank()) {
+            existentes.firstOrNull { it.phone.trim() == telefono }?.let { return it }
+        }
+        if (nombre.isNotBlank()) {
+            existentes.firstOrNull { it.name.trim().equals(nombre, ignoreCase = true) }?.let { return it }
+        }
+
+        val nuevo = Customer(
+            name = nombre.ifBlank { "Cliente de la tienda" },
+            documentId = cedula,
+            address = "",
+            phone = telefono,
+            email = correo
+        )
+        val nuevoId = repository.insertCustomer(nuevo).toInt()
+        return nuevo.copy(id = nuevoId)
     }
 
     fun signInWithGoogle(context: Context, onResult: (Boolean, String) -> Unit) {
