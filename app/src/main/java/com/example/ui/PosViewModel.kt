@@ -1163,6 +1163,25 @@ class PosViewModel(
     private val _catalogEnabled = MutableStateFlow(prefs.catalogEnabled)
     val catalogEnabled = _catalogEnabled.asStateFlow()
 
+    // Escaner de facturas: interruptor por licencia, igual que asistente, pedidos y catalogo.
+    private val _invoiceScannerEnabled = MutableStateFlow(prefs.invoiceScannerEnabled)
+    val invoiceScannerEnabled = _invoiceScannerEnabled.asStateFlow()
+
+    private val _invoiceScannerLabel = MutableStateFlow(prefs.invoiceScannerLabel)
+    val invoiceScannerLabel = _invoiceScannerLabel.asStateFlow()
+
+    private val _invoiceScannerRoles = MutableStateFlow(prefs.invoiceScannerRoles)
+    val invoiceScannerRoles = _invoiceScannerRoles.asStateFlow()
+
+    /** El escaner de facturas solo existe si la licencia lo habilita y el rol lo permite. */
+    fun puedeEscanearFacturas(): Boolean {
+        if (!prefs.invoiceScannerEnabled) return false
+        val user = _currentUser.value
+        val esMaestra = BuildConfig.MASTER_USER.isNotBlank() &&
+            user?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true
+        return com.example.assistant.AssistantGate.roleAllowed(prefs.invoiceScannerRoles, user?.role, esMaestra)
+    }
+
     private val _catalogLabel = MutableStateFlow(prefs.catalogLabel)
     val catalogLabel = _catalogLabel.asStateFlow()
 
@@ -1983,6 +2002,10 @@ class PosViewModel(
         prefs.ordersLabel = record.resolvedOrdersLabel()
         prefs.ordersRoles = record.resolvedOrdersRoles()
 
+        prefs.invoiceScannerEnabled = valid && record.resolvedInvoiceScannerEnabled()
+        prefs.invoiceScannerLabel = record.resolvedInvoiceScannerLabel()
+        prefs.invoiceScannerRoles = record.resolvedInvoiceScannerRoles()
+
         prefs.catalogEnabled = valid && record.resolvedCatalogEnabled()
         prefs.catalogLabel = record.resolvedCatalogLabel()
         prefs.catalogRoles = record.resolvedCatalogRoles()
@@ -2166,6 +2189,10 @@ class PosViewModel(
         _ordersEnabled.value = prefs.ordersEnabled
         _ordersLabel.value = prefs.ordersLabel
         _ordersRoles.value = prefs.ordersRoles
+
+        _invoiceScannerEnabled.value = prefs.invoiceScannerEnabled
+        _invoiceScannerLabel.value = prefs.invoiceScannerLabel
+        _invoiceScannerRoles.value = prefs.invoiceScannerRoles
 
         _catalogEnabled.value = prefs.catalogEnabled
         _catalogLabel.value = prefs.catalogLabel
@@ -6237,12 +6264,17 @@ class PosViewModel(
     }
 
     suspend fun scanPurchaseInvoiceImage(context: Context, imageUri: Uri): Result<ParsedInvoiceOcrResult> {
+        if (!puedeEscanearFacturas()) {
+            return Result.failure(
+                IllegalStateException("El escáner de facturas no está habilitado en tu licencia.")
+            )
+        }
         val products = repository.allProducts.firstOrNull().orEmpty()
         val suppliers = repository.allSuppliers.firstOrNull().orEmpty()
         return PurchaseInvoiceOcrScanner.scanAndExtractInvoice(
             context = context,
             imageUri = imageUri,
-            geminiRepository = geminiRepository,
+            accessToken = cloudSyncRepository.accessTokenActual(),
             existingProducts = products,
             existingSuppliers = suppliers
         )

@@ -232,6 +232,11 @@ fun AssistantChatDialog(
     // Escaner de facturas y demas funciones que llaman a la IA: solo si la licencia incluye IA
     // (nivel TEXT o LIVE). Con una licencia "Solo local" el chat abre, pero sin estos accesos.
     val canUseAiFeatures = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
+
+    // El escaner de facturas es un interruptor aparte de la licencia: apagado, no aparece ni se
+    // puede invocar, y no se abre la camara para facturas.
+    val invoiceScannerEnabled by viewModel.invoiceScannerEnabled.collectAsStateWithLifecycle()
+    val puedeEscanearFacturas = canUseAiFeatures && invoiceScannerEnabled && viewModel.puedeEscanearFacturas()
     val canShowLiveControl = assistantModeState.effectiveLevel == AssistantLevel.LIVE
     val canShowDictationButton = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
     val usageBadge = assistantModeState.usageBadgeText()
@@ -529,7 +534,7 @@ fun AssistantChatDialog(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (canUseAiFeatures) {
+                        if (puedeEscanearFacturas) {
                             item {
                                 SuggestionChip(
                                     text = "📸 Escanear Factura",
@@ -648,7 +653,7 @@ fun AssistantChatDialog(
                         val compactInputBar = maxWidth < 460.dp
 
                         val ocrButton: @Composable () -> Unit = {
-                            if (canUseAiFeatures) IconButton(
+                            if (puedeEscanearFacturas) IconButton(
                                 onClick = { showInvoiceOcrDialog = true },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -855,7 +860,7 @@ fun AssistantChatDialog(
             )
         }
 
-        if (showInvoiceOcrDialog && canUseAiFeatures) {
+        if (showInvoiceOcrDialog && puedeEscanearFacturas) {
             InvoiceOcrImportDialog(
                 viewModel = viewModel,
                 onDismiss = { showInvoiceOcrDialog = false }
@@ -869,7 +874,7 @@ fun AssistantChatDialog(
                 onTryCommand = { exampleCmd ->
                     showAssistantCapabilitiesDialog = false
                     if (exampleCmd == "__OPEN_INVOICE_OCR__") {
-                        if (canUseAiFeatures) showInvoiceOcrDialog = true
+                        if (puedeEscanearFacturas) showInvoiceOcrDialog = true
                     } else {
                         viewModel.sendAssistantMessage(exampleCmd)
                     }

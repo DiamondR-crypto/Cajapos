@@ -28,7 +28,9 @@ enum class InvoiceReadStatus {
     /** La IA falló o no devolvió renglones: no se inventó nada, toca teclear o revisar el texto. */
     AI_FAILED,
     /** Lectura local por expresiones regulares, pedida a mano: cada renglón debe revisarse. */
-    LOCAL_REVIEW
+    LOCAL_REVIEW,
+    /** No se pudo leer porque no hay internet o no hay sesión del negocio. */
+    SIN_CONEXION
 }
 
 data class IvaDetectionResult(

@@ -367,7 +367,7 @@ fun InvoiceOcrImportDialog(
                     )
                     Column {
                         Text(
-                            "Escanear Factura (OCR)",
+                            "Escanear Factura (en la nube)",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
@@ -484,7 +484,7 @@ fun InvoiceOcrImportDialog(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 if (isScanning) {
                                                     Text(
-                                                        "Reconociendo texto de factura...",
+                                                        "Leyendo la factura en la nube...",
                                                         color = Color(0xFF38BDF8),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 13.sp
@@ -505,8 +505,13 @@ fun InvoiceOcrImportDialog(
                                                             }
                                                             InvoiceReadStatus.AI_FAILED -> "Sin lectura automática"
                                                             InvoiceReadStatus.LOCAL_REVIEW -> "Leído por texto: revisa cada renglón"
+                                                            InvoiceReadStatus.SIN_CONEXION -> "Sin internet: no se puede leer la factura"
                                                         },
-                                                        color = if (readStatus == InvoiceReadStatus.AI_OK) Color(0xFF34D399) else Color(0xFFFBBF24),
+                                                        color = when (readStatus) {
+                                                            InvoiceReadStatus.AI_OK -> Color(0xFF34D399)
+                                                            InvoiceReadStatus.SIN_CONEXION -> Color(0xFFF87171)
+                                                            else -> Color(0xFFFBBF24)
+                                                        },
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 12.5.sp
                                                     )

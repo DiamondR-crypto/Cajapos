@@ -342,6 +342,20 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("catalogRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
         set(value) = prefs.edit().putString("catalogRoles", value.trim().take(100).ifBlank { "ADMIN,SUPERVISOR" }).apply()
 
+    // --- ESCANER DE FACTURAS (LICENCIA) ---
+
+    var invoiceScannerEnabled: Boolean
+        get() = prefs.getBoolean("invoiceScannerEnabled", false)
+        set(value) = prefs.edit().putBoolean("invoiceScannerEnabled", value).apply()
+
+    var invoiceScannerLabel: String
+        get() = prefs.getString("invoiceScannerLabel", "Escanear factura")?.takeIf { it.isNotBlank() } ?: "Escanear factura"
+        set(value) = prefs.edit().putString("invoiceScannerLabel", value.trim().take(40).ifBlank { "Escanear factura" }).apply()
+
+    var invoiceScannerRoles: String
+        get() = prefs.getString("invoiceScannerRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
+        set(value) = prefs.edit().putString("invoiceScannerRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR" }).apply()
+
     var catalogoNegocioId: String
         get() = prefs.getString("catalogoNegocioId", "") ?: ""
         set(value) = prefs.edit().putString("catalogoNegocioId", value).apply()
