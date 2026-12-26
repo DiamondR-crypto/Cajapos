@@ -227,26 +227,26 @@ class SevenFixesVerificationTest {
             assertEquals("54", leerNumeroDeRespuesta(r1.getOrNull()))
             assertEquals(3, prefs.fiscalNextNumber)
 
-            val doc1 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
-            val header1 = doc1.getJSONObject("Encabezado")
-            val idDoc1 = header1.getJSONObject("IdentificacionDocumento")
+            val doc1 = JSONObject(capturedBody.get()).getJSONObject("documentoElectronico")
+            val header1 = doc1.getJSONObject("encabezado")
+            val idDoc1 = header1.getJSONObject("identificacionDocumento")
             assertEquals("00000001", idDoc1.getString("NumeroDocumento"))
             assertTrue(idDoc1.getString("HoraEmision").matches(Regex("^\\d{2}:\\d{2}:\\d{2}$")))
 
-            val buyer1 = header1.getJSONObject("Comprador")
+            val buyer1 = header1.getJSONObject("comprador")
             assertEquals("J", buyer1.getString("TipoIdentificacion"))
             assertEquals("123456789", buyer1.getString("NumeroIdentificacion"))
             assertEquals(0, buyer1.getJSONArray("Telefono").length())
 
-            val detalles = doc1.getJSONArray("DetallesItems")
+            val detalles = doc1.getJSONArray("detallesItems")
             var sumValorTotal = 0.0
             for (i in 0 until detalles.length()) {
                 sumValorTotal += detalles.getJSONObject(i).getString("ValorTotalItem").toDouble()
             }
-            val totales = header1.getJSONObject("Totales")
+            val totales = header1.getJSONObject("totales")
             val montoTotalConIva = totales.getString("MontoTotalConIVA").toDouble()
             val totalAPagar = totales.getString("TotalAPagar").toDouble()
-            val formasPago1 = totales.getJSONArray("FormasPago")
+            val formasPago1 = totales.getJSONArray("formasPago")
             var sumFormasPago1 = 0.0
             for (i in 0 until formasPago1.length()) {
                 sumFormasPago1 += formasPago1.getJSONObject(i).getString("Monto").toDouble()
@@ -256,7 +256,7 @@ class SevenFixesVerificationTest {
             assertEquals(28.20, totalAPagar, 0.01)
             assertEquals(totalAPagar, sumFormasPago1, 0.01)
 
-            val infoAdicional = doc1.getJSONArray("InfoAdicional")
+            val infoAdicional = doc1.getJSONArray("infoAdicional")
             var foundIgtf = false
             for (i in 0 until infoAdicional.length()) {
                 val obj = infoAdicional.getJSONObject(i)
@@ -271,9 +271,9 @@ class SevenFixesVerificationTest {
             assertTrue(r2.isSuccess)
             assertEquals("00000002", leerNumeroDeRespuesta(r2.getOrNull()))
 
-            val doc2 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
-            assertEquals("00000002", doc2.getJSONObject("Encabezado").getJSONObject("IdentificacionDocumento").getString("NumeroDocumento"))
-            assertEquals("04141234567", doc2.getJSONObject("Encabezado").getJSONObject("Comprador").getJSONArray("Telefono").getString(0))
+            val doc2 = JSONObject(capturedBody.get()).getJSONObject("documentoElectronico")
+            assertEquals("00000002", doc2.getJSONObject("encabezado").getJSONObject("identificacionDocumento").getString("NumeroDocumento"))
+            assertEquals("04141234567", doc2.getJSONObject("encabezado").getJSONObject("comprador").getJSONArray("Telefono").getString(0))
 
             // 3rd emission (HTTP 500) -> ImprentaSinConfirmar
             val r3 = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000003"), items, customerEmail = "test@demo.com")
@@ -300,18 +300,18 @@ class SevenFixesVerificationTest {
             assertTrue(r5.isSuccess)
             assertEquals("00000005", leerNumeroDeRespuesta(r5.getOrNull()))
 
-            val doc5 = JSONObject(capturedBody.get()).getJSONObject("DocumentoElectronico")
-            val header5 = doc5.getJSONObject("Encabezado")
-            assertEquals("00000005", header5.getJSONObject("IdentificacionDocumento").getString("NumeroDocumento"))
-            val detalles5 = doc5.getJSONArray("DetallesItems")
+            val doc5 = JSONObject(capturedBody.get()).getJSONObject("documentoElectronico")
+            val header5 = doc5.getJSONObject("encabezado")
+            assertEquals("00000005", header5.getJSONObject("identificacionDocumento").getString("NumeroDocumento"))
+            val detalles5 = doc5.getJSONArray("detallesItems")
             var sumValorTotal5 = 0.0
             for (i in 0 until detalles5.length()) {
                 sumValorTotal5 += detalles5.getJSONObject(i).getString("ValorTotalItem").toDouble()
             }
-            val totales5 = header5.getJSONObject("Totales")
+            val totales5 = header5.getJSONObject("totales")
             val montoTotalConIva5 = totales5.getString("MontoTotalConIVA").toDouble()
             val totalAPagar5 = totales5.getString("TotalAPagar").toDouble()
-            val formasPago5 = totales5.getJSONArray("FormasPago")
+            val formasPago5 = totales5.getJSONArray("formasPago")
             var sumFormasPago5 = 0.0
             for (i in 0 until formasPago5.length()) {
                 sumFormasPago5 += formasPago5.getJSONObject(i).getString("Monto").toDouble()

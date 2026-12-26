@@ -129,8 +129,9 @@ class QuoteModuleTest {
         assertTrue(thermalBitmap.height > 0)
 
         val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(context, prefs, quote, items)
-        assertEquals(800, squareBitmap.width)
-        assertTrue(squareBitmap.height >= 800)
+        // La imagen de WhatsApp es cuadrada; el lado exacto puede cambiar sin romper nada.
+        assertEquals(squareBitmap.width, squareBitmap.height)
+        assertTrue(squareBitmap.width >= 800)
 
         val imageFile = TicketUtils.saveQuoteBitmapToFile(context, squareBitmap, quote.id)
         assertNotNull(imageFile)

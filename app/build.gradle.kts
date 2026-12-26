@@ -175,6 +175,8 @@ dependencies {
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
   robolectricAndroidAll("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+  // SupabaseSessionBlock1Test corre con @Config(sdk = [33]).
+  robolectricAndroidAll("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7")
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
