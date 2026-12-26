@@ -82,7 +82,13 @@ android {
 // Robolectric descarga su jar android-all en tiempo de ejecucion. En CI ese fetch falla
 // (sin salida directa a Maven desde el proceso de pruebas), asi que se resuelve como
 // dependencia de Gradle y Robolectric corre en modo offline contra esa copia local.
-val robolectricAndroidAll by configurations.creating {
+// Una configuracion por version: en una sola, Gradle resuelve un unico artefacto por modulo
+// y descartaria el jar del otro SDK.
+val robolectricSdk34 by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+}
+val robolectricSdk33 by configurations.creating {
   isCanBeConsumed = false
   isCanBeResolved = true
 }
@@ -90,7 +96,8 @@ val robolectricAndroidAll by configurations.creating {
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 
 val copyRobolectricDeps by tasks.registering(Copy::class) {
-  from(robolectricAndroidAll)
+  from(robolectricSdk34)
+  from(robolectricSdk33)
   into(robolectricDepsDir)
 }
 
@@ -174,9 +181,9 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
-  robolectricAndroidAll("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+  robolectricSdk34("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
   // SupabaseSessionBlock1Test corre con @Config(sdk = [33]).
-  robolectricAndroidAll("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7")
+  robolectricSdk33("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7")
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
