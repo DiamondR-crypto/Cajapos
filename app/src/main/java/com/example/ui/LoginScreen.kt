@@ -528,6 +528,16 @@ private fun UserSelectionStep(
         val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
         val googleAuthEmail by viewModel.googleAuthUserEmail.collectAsStateWithLifecycle()
         val isGoogleSignedIn by viewModel.isGoogleSignedIn.collectAsStateWithLifecycle()
+        val cuentaRecordada = remember { viewModel.prefs.googleAccount.trim() }
+        var intentoSilenciosoHecho by remember { mutableStateOf(false) }
+
+        // Si este telefono ya tenia una cuenta de Google, se intenta reconectar sin molestar.
+        LaunchedEffect(isGoogleSignedIn, cuentaRecordada) {
+            if (!isGoogleSignedIn && cuentaRecordada.isNotBlank() && !intentoSilenciosoHecho) {
+                intentoSilenciosoHecho = true
+                viewModel.reintentarConexionGoogleSilenciosa(context)
+            }
+        }
 
         Button(
             onClick = {
@@ -553,7 +563,11 @@ private fun UserSelectionStep(
                 Icon(Icons.Filled.CloudSync, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = if (isGoogleSignedIn) "Google Conectado • ${googleAuthEmail.orEmpty()}" else "Iniciar Sesión con Google (Nube en Vivo)",
+                    text = when {
+                        isGoogleSignedIn -> "Google Conectado • ${googleAuthEmail.orEmpty()}"
+                        cuentaRecordada.isNotBlank() -> "Reconectar con Google ($cuentaRecordada)"
+                        else -> "Iniciar Sesión con Google (Nube en Vivo)"
+                    },
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp

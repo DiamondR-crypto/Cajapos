@@ -38,10 +38,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,6 +92,12 @@ fun InventoryAlertsDialog(
     val otherNotifications = remember(systemNotifications) {
         systemNotifications.filter { it.type != NotificationType.LOW_STOCK && it.type != NotificationType.ORDER }
     }
+
+    // Pestañas: Pedidos / Inventario / Sistema. Si hay pedidos, abre en Pedidos.
+    var tabNotificaciones by remember { mutableIntStateOf(if (orderNotifications.isNotEmpty()) 0 else 1) }
+    val pedidosVisibles = if (tabNotificaciones == 0) orderNotifications else emptyList()
+    val stockVisibles = if (tabNotificaciones == 1) lowStockProducts else emptyList()
+    val otrosVisibles = if (tabNotificaciones == 2) otherNotifications else emptyList()
 
     KeyboardAwareAlertDialog(
         onDismissRequest = onDismiss,
@@ -163,7 +172,33 @@ fun InventoryAlertsDialog(
                     }
                 }
 
-                orderNotifications.forEach { notif ->
+                TabRow(selectedTabIndex = tabNotificaciones) {
+                    Tab(
+                        selected = tabNotificaciones == 0,
+                        onClick = { tabNotificaciones = 0 },
+                        text = { Text("Pedidos (${orderNotifications.size})", fontSize = 12.sp) }
+                    )
+                    Tab(
+                        selected = tabNotificaciones == 1,
+                        onClick = { tabNotificaciones = 1 },
+                        text = { Text("Inventario (${lowStockProducts.size})", fontSize = 12.sp) }
+                    )
+                    Tab(
+                        selected = tabNotificaciones == 2,
+                        onClick = { tabNotificaciones = 2 },
+                        text = { Text("Sistema (${otherNotifications.size})", fontSize = 12.sp) }
+                    )
+                }
+
+                if (tabNotificaciones == 0 && pedidosVisibles.isEmpty()) {
+                    Text(
+                        "No hay pedidos por cobrar. Cuando entre uno de la tienda o de la caja, aparece acá arriba.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                pedidosVisibles.forEach { notif ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
@@ -199,7 +234,7 @@ fun InventoryAlertsDialog(
                     }
                 }
 
-                if (lowStockProducts.isEmpty()) {
+                if (tabNotificaciones == 1 && stockVisibles.isEmpty()) {
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF10B981).copy(alpha = 0.12f)),
@@ -231,15 +266,15 @@ fun InventoryAlertsDialog(
                             }
                         }
                     }
-                } else {
+                } else if (tabNotificaciones == 1) {
                     Text(
-                        text = "${lowStockProducts.size} producto(s) en stock mínimo o agotados:",
+                        text = "${stockVisibles.size} producto(s) en stock mínimo o agotados:",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    lowStockProducts.forEach { product ->
+                    stockVisibles.forEach { product ->
                         val effStock = product.effectiveStockForAlert(allProducts).coerceAtLeast(0.0)
                         val isOut = effStock <= 1e-6
                         val accent = if (isOut) Color(0xFFDC2626) else Color(0xFFD97706)
@@ -345,7 +380,15 @@ fun InventoryAlertsDialog(
                     }
                 }
 
-                if (otherNotifications.isNotEmpty()) {
+                if (tabNotificaciones == 2 && otrosVisibles.isEmpty()) {
+                    Text(
+                        "Sin avisos del sistema. Todo lo demás está en orden.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (otrosVisibles.isNotEmpty()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         text = "Otros avisos del sistema:",
@@ -353,7 +396,7 @@ fun InventoryAlertsDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    otherNotifications.forEach { notif ->
+                    otrosVisibles.forEach { notif ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(

@@ -801,7 +801,11 @@ fun MainApp(viewModel: PosViewModel) {
                                 val totalAlertBadge = lowStockAlertProducts.size + nonStockAlertsCount
                                 Box(modifier = Modifier.padding(end = 4.dp)) {
                                     IconButton(
-                                        onClick = { showStockAlertsDialog = true },
+                                        onClick = {
+                                            // Refresca los pedidos de la tienda antes de mostrar la lista.
+                                            viewModel.sincronizarPedidosDeLaTienda()
+                                            showStockAlertsDialog = true
+                                        },
                                         modifier = Modifier.testTag("topbar_notifications_button")
                                     ) {
                                         Icon(

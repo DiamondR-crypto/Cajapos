@@ -271,10 +271,66 @@ class PosViewModel(
     private val _isGoogleAuthLoading = MutableStateFlow(false)
     val isGoogleAuthLoading = _isGoogleAuthLoading.asStateFlow()
 
-    val isGoogleSignedIn: StateFlow<Boolean> = combine(_backupMode, _googleAccount, _googleAuthUserEmail) { mode, account, authEmail ->
+    // Hay sesion de nube de verdad (no solo una marca guardada en preferencias).
+    private val _haySesionNube = MutableStateFlow(false)
+
+    val isGoogleSignedIn: StateFlow<Boolean> = combine(
+        _backupMode,
+        _googleAccount,
+        _googleAuthUserEmail,
+        _haySesionNube
+    ) { mode, account, authEmail, sesionReal ->
         val hasAccount = account.isNotBlank() || !authEmail.isNullOrBlank()
-        hasAccount && (mode == "SUPABASE" || mode == "GOOGLE_CLOUD")
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, (prefs.backupMode == "SUPABASE" || prefs.backupMode == "GOOGLE_CLOUD") && prefs.googleAccount.isNotBlank())
+        hasAccount && sesionReal && (mode == "SUPABASE" || mode == "GOOGLE_CLOUD")
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * Comprueba si la sesion de nube existe de verdad (Supabase o Firebase). Si no existe,
+     * borra las marcas guardadas para que la pantalla no diga "conectado" cuando no lo esta.
+     */
+    fun verificarSesionNubeReal() {
+        val supa = cloudSyncRepository.hasActiveSupabaseSession()
+        val firebase = try {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null
+        } catch (_: Exception) {
+            false
+        }
+        val real = supa || firebase
+        _haySesionNube.value = real
+        if (!real) {
+            // Estado guardado que ya no es cierto: se limpia para no mentir en la entrada de usuario.
+            if (prefs.googleAccount.isNotBlank()) prefs.googleAccount = ""
+            _googleAccount.value = ""
+            _googleAuthUserEmail.value = null
+        }
+    }
+
+    /** Reintenta la conexion con Google sin molestar al usuario, si el telefono ya tiene la cuenta. */
+    fun reintentarConexionGoogleSilenciosa(context: android.content.Context) {
+        viewModelScope.launch {
+            try {
+                val helper = com.example.utils.GoogleSignInHelper(context.applicationContext)
+                val res = helper.attemptAutoSignIn()
+                res.onSuccess { session ->
+                    _googleAuthUserEmail.value = session.email.trim().lowercase()
+                    prefs.googleAccount = session.email.trim().lowercase()
+                    _googleAccount.value = session.email.trim().lowercase()
+                    val supa = cloudSyncRepository.signInWithSupabaseGoogle(session.idToken)
+                    syncSupabaseSessionStateFromRepo()
+                    if (supa.isSuccess) {
+                        cloudSyncRepository.registerDeviceInSupabase(prefs.storeName)
+                        refreshCompanyAndLicenseStateFromPrefs()
+                        checkLicenseStatusWithServer()
+                    }
+                    verificarSesionNubeReal()
+                }.onFailure {
+                    _haySesionNube.value = cloudSyncRepository.hasActiveSupabaseSession()
+                }
+            } catch (_: Exception) {
+                _haySesionNube.value = cloudSyncRepository.hasActiveSupabaseSession()
+            }
+        }
+    }
 
     private val _supabaseEmail = MutableStateFlow<String?>(cloudSyncRepository.supabaseUserEmail())
     val supabaseEmail: StateFlow<String?> = _supabaseEmail.asStateFlow()
@@ -367,6 +423,31 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Trae los pedidos de la tienda publica y los importa al telefono. Sin esto, un pedido que
+     * entra en `pedidos` no aparece en la lista de notificaciones hasta abrir el modulo Pedidos.
+     */
+    fun sincronizarPedidosDeLaTienda() {
+        viewModelScope.launch {
+            try {
+                val repo = com.example.data.repository.CatalogoRepository(prefs.appContext, prefs)
+                repo.supabase.cargarSesionGuardada()
+                if (repo.supabase.usuarioId() == null) return@launch
+                var negocioId = prefs.catalogoNegocioId
+                if (negocioId.isBlank()) {
+                    negocioId = repo.buscarNegocioDelDueno().getOrNull()?.id.orEmpty()
+                    if (negocioId.isNotBlank()) prefs.catalogoNegocioId = negocioId
+                }
+                if (negocioId.isBlank()) return@launch
+                repo.listarPedidos(negocioId).onSuccess { pedidos ->
+                    if (pedidos.isNotEmpty()) importarPedidosCatalogo(pedidos)
+                }
+            } catch (e: Exception) {
+                android.util.Log.d("PosViewModel", "No se pudieron sincronizar los pedidos de la tienda: ${e.message}")
+            }
+        }
+    }
+
     private suspend fun onPedidoCatalogoRecibido(pedido: PedidoCatalogo) {
         val nuevos = importarPedidosCatalogo(listOf(pedido))
         if (nuevos > 0) {
@@ -439,6 +520,28 @@ class PosViewModel(
             OrderStatus.ENTREGADO -> "cobrado"
             OrderStatus.EN_REVISION -> "en_revision"
             else -> null
+        }
+
+        /**
+         * Aviso de pedidos por cobrar. Va primero en la lista de notificaciones; null cuando no
+         * hay ninguno, para no dejar un aviso vacio.
+         */
+        fun avisoDePedidosPendientes(orders: List<Order>): SystemNotification? {
+            val pendientes = orders.filter {
+                it.status != OrderStatus.CANCELADO && it.paymentStatus == OrderPaymentStatus.POR_COBRAR
+            }
+            if (pendientes.isEmpty()) return null
+            val preview = pendientes.take(3).joinToString(", ") { pedido ->
+                val cliente = pedido.customerName.trim().ifBlank { "sin cliente" }
+                "#${pedido.orderNumber} $cliente"
+            }
+            val extra = if (pendientes.size > 3) " y ${pendientes.size - 3} más" else ""
+            return SystemNotification(
+                id = "orders_pending",
+                title = "Pedidos por cobrar (${pendientes.size})",
+                message = "Esperando cobro o entrega: $preview$extra.",
+                type = NotificationType.ORDER
+            )
         }
 
         /** Id del pedido en la tabla `pedidos` de la tienda, o null si el pedido no vino de ahi. */
@@ -752,7 +855,9 @@ class PosViewModel(
                     }
 
                     _isGoogleAuthLoading.value = false
+                    _haySesionNube.value = true
                     checkDeviceLimit()
+                    sincronizarPedidosDeLaTienda()
                     val msg = if (supabaseRes.isSuccess) {
                         "¡Sesión iniciada con Google ($emailLower)!"
                     } else {
@@ -801,6 +906,8 @@ class PosViewModel(
             }
             applyRemoteUserLicenseRecord(licencia, now = now)
             refreshCompanyAndLicenseStateFromPrefs()
+            _haySesionNube.value = true
+            sincronizarPedidosDeLaTienda()
 
             val existingMode = prefs.backupModeFor(emailLower)
             val targetMode = PosViewModel.resolveInitialBackendMode(existingMode)
@@ -825,6 +932,8 @@ class PosViewModel(
     fun restoreOrRetrySupabaseSessionOnLaunch(context: Context) {
         viewModelScope.launch {
             try {
+                // La entrada de usuario no debe decir "conectado" si la sesion ya no existe.
+                verificarSesionNubeReal()
                 persistOwnerIdentityFromFirebase()
                 if (!cloudSyncRepository.logStartupConfigStatus()) {
                     syncSupabaseSessionStateFromRepo()
@@ -846,6 +955,8 @@ class PosViewModel(
                     )
                     refreshCompanyAndLicenseStateFromPrefs()
                     checkLicenseStatusWithServer()
+                    _haySesionNube.value = true
+                    sincronizarPedidosDeLaTienda()
                     return@launch
                 }
 
@@ -853,9 +964,14 @@ class PosViewModel(
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                 } catch (_: Exception) {
                     null
-                } ?: return@launch
-
-                persistOwnerIdentityFromFirebase(fallbackEmail = fbUser.email)
+                }
+                // Si cerro el usuario pero el telefono ya tenia la cuenta de Google, se reintenta
+                // igual: antes se cortaba aca y por eso habia que volver a darle "conectar".
+                if (fbUser == null && prefs.googleAccount.isBlank()) {
+                    verificarSesionNubeReal()
+                    return@launch
+                }
+                persistOwnerIdentityFromFirebase(fallbackEmail = fbUser?.email)
                 val helper = com.example.utils.GoogleSignInHelper(context)
                 val autoRes = helper.attemptAutoSignIn()
                 autoRes.onSuccess { session ->
@@ -869,6 +985,8 @@ class PosViewModel(
                         )
                         refreshCompanyAndLicenseStateFromPrefs()
                         checkLicenseStatusWithServer()
+                        _haySesionNube.value = true
+                        sincronizarPedidosDeLaTienda()
                     } else {
                         android.util.Log.i(
                             "PosViewModel",
@@ -895,6 +1013,7 @@ class PosViewModel(
             cloudSyncRepository.stopSync()
             firestoreSyncRepository.stopSync()
             _googleAuthUserEmail.value = null
+            _haySesionNube.value = false
             prefs.googleAccount = ""
             prefs.ownerEmail = ""
             prefs.ownerUid = ""
@@ -1319,22 +1438,7 @@ class PosViewModel(
         val list = mutableListOf<SystemNotification>()
 
         // 0. Pedidos por cobrar: van primero, antes que cualquier alerta de inventario.
-        val pedidosPendientes = orders.filter {
-            it.status != OrderStatus.CANCELADO && it.paymentStatus == OrderPaymentStatus.POR_COBRAR
-        }
-        if (pedidosPendientes.isNotEmpty()) {
-            val preview = pedidosPendientes.take(3).joinToString(", ") { pedido ->
-                val cliente = pedido.customerName.trim().ifBlank { "sin cliente" }
-                "#${pedido.orderNumber} $cliente"
-            }
-            val extra = if (pedidosPendientes.size > 3) " y ${pedidosPendientes.size - 3} más" else ""
-            list.add(SystemNotification(
-                id = "orders_pending",
-                title = "Pedidos por cobrar (${pedidosPendientes.size})",
-                message = "Esperando cobro o entrega: $preview$extra.",
-                type = NotificationType.ORDER
-            ))
-        }
+        avisoDePedidosPendientes(orders)?.let { list.add(it) }
 
         // 1. Configurable per-product Low Stock & Out-of-Stock check
         val triggeredProducts = products.filter { it.isLowStockAlertTriggered(products) }
