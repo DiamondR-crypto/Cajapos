@@ -224,7 +224,7 @@ private fun GeneralOverviewTab() {
         FeatureHighlightItem(
             icon = Icons.Filled.Lock,
             title = "Información Encriptada y Segura",
-            description = "Toda la data del negocio, facturación y clientes está protegida con algoritmos de encriptación de grado bancario (AES-256)."
+            description = "Las copias de respaldo del negocio se guardan encriptadas con AES-256 y su contraseña. La base de trabajo vive en el almacenamiento privado del teléfono."
         )
 
         FeatureHighlightItem(
@@ -254,7 +254,7 @@ private fun GeneralOverviewTab() {
         FeatureHighlightItem(
             icon = Icons.Filled.CloudDone,
             title = "Sincronización Cloud y Modo 100% Offline",
-            description = "Funciona perfectamente sin conexión a internet y sincroniza automáticamente las operaciones al conectarse a la nube de Google."
+            description = "Funciona perfectamente sin conexión a internet y sincroniza automáticamente las operaciones al conectarse a tu nube (Supabase)."
         )
     }
 }
@@ -297,7 +297,7 @@ private fun AppModulesTab() {
             icon = Icons.Filled.Receipt,
             badge = "Auditoría",
             color = Color(0xFFD97706),
-            description = "Consulta detallada de todas las ventas procesadas. Permite reimprimir tickets, anular ventas con reversión automática de stock y descargar comprobantes en PDF."
+            description = "Consulta detallada de todas las ventas procesadas. Permite reimprimir tickets, anular ventas (la venta queda marcada y el stock vuelve al inventario) y descargar comprobantes en PDF."
         )
 
         ModuleDetailCard(
@@ -305,7 +305,7 @@ private fun AppModulesTab() {
             icon = Icons.Filled.Calculate,
             badge = "Control Diario",
             color = Color(0xFFDC2626),
-            description = "Cuadre diario de caja por turno o día. Desglosa los ingresos por tipo de pago, calcula discrepancias/sobrantes/faltantes y genera reportes de cierre e historial contable."
+            description = "Cuadre diario de caja por turno o día. Desglosa los ingresos por tipo de pago, pide el efectivo contado y calcula sobrantes/faltantes, y genera reportes de cierre e historial contable."
         )
 
         ModuleDetailCard(
@@ -313,7 +313,7 @@ private fun AppModulesTab() {
             icon = Icons.Filled.People,
             badge = "Créditos",
             color = Color(0xFF0284C7),
-            description = "Registro de clientes con RIF/Cédula, dirección y teléfono. Control de saldo deudor (fiado), límite de crédito y registro de abonos parciales a deuda."
+            description = "Registro de clientes con RIF/Cédula, dirección y teléfono. Control de saldo deudor (fiado) y registro de abonos parciales a deuda. Los clientes se pueden editar y eliminar."
         )
 
         ModuleDetailCard(
@@ -321,7 +321,7 @@ private fun AppModulesTab() {
             icon = Icons.Filled.LocalShipping,
             badge = "Abastecimiento",
             color = Color(0xFF4F46E5),
-            description = "Registro de facturas de compra a proveedores. Actualiza automáticamente las existencias de mercancía en inventario y rastrea el dinero invertido."
+            description = "Registro de facturas de compra a proveedores y del dinero invertido. La compra cargada por foto o escaneo suma las existencias al inventario; la carga manual no las toca."
         )
 
         ModuleDetailCard(

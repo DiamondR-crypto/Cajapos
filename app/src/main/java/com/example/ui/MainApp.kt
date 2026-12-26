@@ -131,6 +131,30 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
+    // Cargar un pedido, una nota o un presupuesto reemplaza la venta en curso: se confirma antes.
+    val pendingCartReplace by viewModel.pendingCartReplace.collectAsStateWithLifecycle()
+    pendingCartReplace?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingCartReplace() },
+            title = { Text("Hay una venta en curso", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "El carrito tiene artículos sin cobrar. Si seguís con ${pending.description}, se reemplaza y esa venta se pierde."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmPendingCartReplace() }) {
+                    Text("Sí, reemplazar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelPendingCartReplace() }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     val isWelcomeSetupCompleted by viewModel.isWelcomeSetupCompleted.collectAsStateWithLifecycle()
     if (!isWelcomeSetupCompleted) {
         WelcomeSetupScreen(viewModel)

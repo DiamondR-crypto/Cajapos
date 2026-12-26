@@ -86,7 +86,9 @@ fun DashboardScreen(viewModel: PosViewModel) {
     val periodCasheaCommissionsUsd = casheaMetrics.periodCommissionUnrealizedUsd
 
     // Financial Metrics (subtracting Cashea commissions from net revenue & profit)
-    val grossRevenueUsd = remember(periodSales) { periodSales.sumOf { it.totalUsd } }
+    // El IGTF (3%) se cobra pero no es ingreso del negocio: se muestra aparte y no suma.
+    val periodIgtfUsd = remember(periodSales) { periodSales.sumOf { it.igtfUsd } }
+    val grossRevenueUsd = remember(periodSales) { periodSales.sumOf { it.totalUsd - it.igtfUsd } }
     val grossRevenueBs = remember(periodSales, effectiveRate) {
         periodSales.sumOf { it.totalBs.let { bs -> if (bs > 0.001) bs else it.totalUsd * effectiveRate } }
     }
@@ -322,10 +324,15 @@ fun DashboardScreen(viewModel: PosViewModel) {
                             title = "INGRESOS NETOS",
                             valueUsd = String.format(Locale.US, "$%.2f USD", netRevenueUsd),
                             valueBs = String.format(Locale.US, "%.2f Bs.", netRevenueBs),
-                            subtitle = if (periodCasheaCommissionsUsd > 0.001) {
-                                "Bruto: \$${String.format(Locale.US, "%.2f", grossRevenueUsd)} - Com. Cashea"
-                            } else {
-                                "${periodSales.size} facturas emitidas"
+                            subtitle = buildString {
+                                if (periodCasheaCommissionsUsd > 0.001) {
+                                    append("Bruto: \$${String.format(Locale.US, "%.2f", grossRevenueUsd)} - Com. Cashea")
+                                } else {
+                                    append("${periodSales.size} facturas emitidas")
+                                }
+                                if (periodIgtfUsd > 0.001) {
+                                    append(" • IGTF aparte: \$${String.format(Locale.US, "%.2f", periodIgtfUsd)}")
+                                }
                             },
                             icon = Icons.Filled.AttachMoney,
                             badgeColor = Color(0xFF10B981),

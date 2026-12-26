@@ -1059,6 +1059,28 @@ class PosViewModel(
     private val _activeDeliveryNoteToInvoiceId = MutableStateFlow<Int?>(null)
     private val _pendingOrderCustomer = MutableStateFlow<Pair<String, String>?>(null)
     val pendingOrderCustomer = _pendingOrderCustomer.asStateFlow()
+    // Presupuesto que se esta cobrando: se marca FACTURADO recien cuando la venta se registra.
+    private val _activeQuoteToInvoiceId = MutableStateFlow<Int?>(null)
+
+    /** Accion que espera confirmacion porque va a reemplazar la venta en curso. */
+    data class PendingCartReplace(val description: String, val action: () -> Unit)
+    private val _pendingCartReplace = MutableStateFlow<PendingCartReplace?>(null)
+    val pendingCartReplace = _pendingCartReplace.asStateFlow()
+
+    fun confirmPendingCartReplace() {
+        val pending = _pendingCartReplace.value ?: return
+        _pendingCartReplace.value = null
+        pending.action()
+    }
+
+    fun cancelPendingCartReplace() {
+        _pendingCartReplace.value = null
+    }
+
+    /** Si hay una venta a medias, pide confirmacion antes de reemplazarla; si no, ejecuta. */
+    private fun withCartReplaceGuard(description: String, block: () -> Unit) {
+        if (_cart.value.isEmpty()) block() else _pendingCartReplace.value = PendingCartReplace(description, block)
+    }
 
     private val _pendingNavigationRoute = MutableStateFlow<String?>(null)
     val pendingNavigationRoute = _pendingNavigationRoute.asStateFlow()
@@ -1691,7 +1713,8 @@ class PosViewModel(
 
     fun isTrialExpired(): Boolean = !prefs.isLicensed && !isMasterAccount() && trialDaysLeft() <= 0
 
-    fun exportProductsBlocked(): Boolean = isTrialExpired()
+    // Exportar el catalogo tampoco se bloquea: es informacion del cliente.
+    fun exportProductsBlocked(): Boolean = false
 
     fun canAddMoreProducts(): Boolean {
         val count = allProducts.value.size
@@ -1907,7 +1930,14 @@ class PosViewModel(
         triggerLicenseBackupSync()
     }
 
-    fun deactivateLicense() {
+    /** Quitar la licencia deja la caja limitada: solo lo puede hacer un administrador. */
+    fun canDeactivateLicense(): Boolean {
+        val role = _currentUser.value?.role?.uppercase() ?: return isMasterAccount()
+        return role == "ADMIN" || role == "ADMINISTRADOR" || isMasterAccount()
+    }
+
+    fun deactivateLicense(): Boolean {
+        if (!canDeactivateLicense()) return false
         prefs.isLicensed = false
         prefs.licenseKey = ""
         prefs.licenseAdminUser = ""
@@ -3197,6 +3227,7 @@ class PosViewModel(
         _activeLinkedOrderShortage.value = false
         _pendingOrderCustomer.value = null
         _activeDeliveryNoteToInvoiceId.value = null
+        _activeQuoteToInvoiceId.value = null
     }
 
     private val saleInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -3362,6 +3393,7 @@ class PosViewModel(
                 val linkedOrderId = _activeLinkedOrderCloudId.value
                 val linkedShortage = _activeLinkedOrderShortage.value
                 val noteToInvoiceId = _activeDeliveryNoteToInvoiceId.value
+                val quoteToInvoiceId = _activeQuoteToInvoiceId.value
                 // Si esta venta factura una nota de entrega, esa mercancia ya se desconto del inventario
                 // al crear la nota: solo se descuenta la diferencia agregada despues en el carrito.
                 val preDeductedQuantities = if (noteToInvoiceId != null) {
@@ -3405,6 +3437,14 @@ class PosViewModel(
                         )
                         repository.updateOrder(charged)
                         cloudSyncRepository.enqueueOrderStatus(charged)
+                    }
+                }
+                quoteToInvoiceId?.let { quoteId ->
+                    val quote = repository.getQuoteById(quoteId)
+                    if (quote != null) {
+                        repository.updateQuoteStatus(quoteId, "FACTURADO")
+                        cloudSyncRepository.enqueueQuoteStatus(quote, "FACTURADO")
+                        if (!prefs.supabaseOnly) firestoreSyncRepository.syncQuoteStatus(quote, "FACTURADO")
                     }
                 }
                 if (noteToInvoiceId != null) {
@@ -3520,6 +3560,16 @@ class PosViewModel(
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         context?.let {
                             android.widget.Toast.makeText(it, "La factura no existe en la imprenta. Quedó PENDIENTE para reintento.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    else -> {
+                        // Un estado que no conocemos no cambia nada, pero el usuario se entera.
+                        context?.let {
+                            android.widget.Toast.makeText(
+                                it,
+                                "La imprenta respondió \"$estado\": la factura ${sale.fiscalDocNumber} quedó como estaba. Revísala en el portal.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
@@ -4320,6 +4370,12 @@ class PosViewModel(
             onError("Este pedido ya fue cobrado")
             return
         }
+        withCartReplaceGuard("cargar el pedido de ${order.customerName}") {
+            loadOrderIntoCartConfirmed(order, onReady, onError)
+        }
+    }
+
+    private fun loadOrderIntoCartConfirmed(order: Order, onReady: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             val remote = if (!prefs.supabaseOnly) firestoreSyncRepository.fetchRemoteOrderByCloudId(order.cloudId) else null
             if (remote != null && remote.paymentStatus == OrderPaymentStatus.COBRADO) {
@@ -4631,6 +4687,13 @@ class PosViewModel(
     }
 
     fun loadDeliveryNoteToCart(noteId: Int, onSuccess: () -> Unit) {
+        val noteLabel = allDeliveryNotes.value.find { it.id == noteId }?.noteNumber ?: "la nota"
+        withCartReplaceGuard("facturar la nota $noteLabel") {
+            loadDeliveryNoteToCartConfirmed(noteId, onSuccess)
+        }
+    }
+
+    private fun loadDeliveryNoteToCartConfirmed(noteId: Int, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val note = allDeliveryNotes.value.find { it.id == noteId } ?: repository.getDeliveryNoteById(noteId)
             if (note != null && (note.status == "FACTURADO" || note.status == "ANULADO")) {
@@ -4838,6 +4901,12 @@ class PosViewModel(
     }
 
     fun loadQuoteToBillingCart(quote: Quote, onSuccess: () -> Unit) {
+        withCartReplaceGuard("cargar el presupuesto ${quote.quoteNumber}") {
+            loadQuoteToBillingCartConfirmed(quote, onSuccess)
+        }
+    }
+
+    private fun loadQuoteToBillingCartConfirmed(quote: Quote, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val items = repository.getItemsForQuoteDirect(quote.id)
             val products = repository.allProducts.firstOrNull() ?: emptyList()
@@ -4861,9 +4930,8 @@ class PosViewModel(
             _activeLinkedOrderCloudId.value = null
             _activeLinkedOrderShortage.value = false
             _posPrefillCustomer.value = quote.customerName to quote.customerDocument
-            repository.updateQuoteStatus(quote.id, "FACTURADO")
-            cloudSyncRepository.enqueueQuoteStatus(quote, "FACTURADO")
-            if (!prefs.supabaseOnly) firestoreSyncRepository.syncQuoteStatus(quote, "FACTURADO")
+            // No se marca FACTURADO aqui: solo cuando la venta se registra de verdad.
+            _activeQuoteToInvoiceId.value = quote.id
             onSuccess()
         }
     }
@@ -5747,6 +5815,19 @@ class PosViewModel(
             }
             is PendingAssistantAction.UpdateBcvRateAction -> {
                 _pendingAssistantAction.value = null
+                val role = _currentUser.value?.role?.uppercase().orEmpty()
+                if (role != "ADMIN" && role != "ADMINISTRADOR" && !isMasterAccount()) {
+                    val deny = "⛔ Solo un administrador puede cambiar la tasa del BCV. Pídeselo a un administrador."
+                    val resolvedDeny = _assistantMessages.value.map {
+                        if (it.pendingAction != null && !it.isConfirmedOrResolved) it.copy(isConfirmedOrResolved = true) else it
+                    }
+                    _assistantMessages.value = resolvedDeny + AssistantChatMessage(
+                        sender = AssistantSender.ASSISTANT,
+                        text = deny,
+                        isConfirmedOrResolved = true
+                    )
+                    return deny
+                }
                 setBcvRate(action.newRateBs)
                 val replyText = "✅ **¡Tasa Oficial BCV Actualizada!**\n• Nueva tasa vigente: **Bs. ${"%.2f".format(Locale.US, action.newRateBs)} / USD**"
                 val resolved = _assistantMessages.value.map {
@@ -5766,7 +5847,9 @@ class PosViewModel(
                 val resolved = _assistantMessages.value.map {
                     if (it.pendingAction != null && !it.isConfirmedOrResolved) it.copy(isConfirmedOrResolved = true) else it
                 }
-                val replyText = if (target != null) {
+                val replyText = if (_isRequirePinToRemoveProduct.value) {
+                    "🔒 Para borrar productos hace falta el PIN: elimínalo desde Inventario, donde se pide."
+                } else if (target != null) {
                     deleteProduct(target)
                     "✅ **Producto Eliminado:** **${action.productName}** ha sido removido del catálogo."
                 } else {
@@ -6179,10 +6262,7 @@ class PosViewModel(
         customPassphrase: String? = null,
         onResult: (Boolean, String) -> Unit
     ) {
-        if (isTrialExpired()) {
-            onResult(false, "El período de prueba de 15 días terminó. Registra una clave de licencia para exportar.")
-            return
-        }
+        // Respaldar la informacion no se bloquea nunca: es la copia de seguridad del cliente.
         viewModelScope.launch {
             val db = AppDatabase.getDatabase(context)
             val manager = SecureEncryptedBackupManager(context, db)

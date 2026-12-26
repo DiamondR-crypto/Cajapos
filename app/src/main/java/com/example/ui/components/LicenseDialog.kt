@@ -578,9 +578,12 @@ fun LicenseDialog(
                             second = { mod ->
                                 OutlinedButton(
                                     onClick = {
-                                        viewModel.deactivateLicense()
-                                        keyInput = ""
-                                        Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                                        if (viewModel.deactivateLicense()) {
+                                            keyInput = ""
+                                            Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Solo un administrador puede quitar la licencia", Toast.LENGTH_LONG).show()
+                                        }
                                     },
                                     modifier = mod.defaultMinSize(minHeight = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
@@ -673,9 +676,12 @@ fun LicenseDialog(
                         // Deactivate Button for non-master
                         OutlinedButton(
                             onClick = {
-                                viewModel.deactivateLicense()
-                                keyInput = ""
-                                Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                                if (viewModel.deactivateLicense()) {
+                                    keyInput = ""
+                                    Toast.makeText(context, "Licencia desactivada", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Solo un administrador puede quitar la licencia", Toast.LENGTH_LONG).show()
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

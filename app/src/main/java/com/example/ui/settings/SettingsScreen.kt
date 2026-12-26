@@ -201,6 +201,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val isRestoringFirebaseBackup by viewModel.isRestoringFirebaseBackup.collectAsStateWithLifecycle()
     var showRestoreGoogleBackupDialog by remember { mutableStateOf(false) }
     var googleRestoreAppendMode by remember { mutableStateOf(false) }
+    var showDisableSupabaseOnlyConfirm by remember { mutableStateOf(false) }
 
     val database = AppDatabase.getDatabase(context)
     val backupManager = remember { BackupManager(context, database) }
@@ -219,17 +220,23 @@ fun SettingsScreen(viewModel: PosViewModel) {
         }
     }
 
+    // Restaurar en modo reemplazo borra el catalogo actual: se confirma antes de aplicarlo.
+    var pendingEncryptedReplaceUri by remember { mutableStateOf<Uri?>(null) }
+    val runEncryptedImport: (Uri) -> Unit = { uri ->
+        isProcessingEncrypted = true
+        val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else viewModel.currentBackupPassphrase()
+        viewModel.importEncryptedBackup(context, uri, importAppendMode, pass) { result ->
+            isProcessingEncrypted = false
+            showEncryptedImportDialog = false
+            Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val encryptedImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            isProcessingEncrypted = true
-            val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else viewModel.currentBackupPassphrase()
-            viewModel.importEncryptedBackup(context, it, importAppendMode, pass) { result ->
-                isProcessingEncrypted = false
-                showEncryptedImportDialog = false
-                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-            }
+            if (importAppendMode) runEncryptedImport(it) else pendingEncryptedReplaceUri = it
         }
     }
 
@@ -259,6 +266,57 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val toggleSection: (String) -> Unit = { key ->
         openSection = if (openSection == key) "" else key
         viewModel.prefs.settingsOpenSection = openSection
+    }
+
+    pendingEncryptedReplaceUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingEncryptedReplaceUri = null },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Reemplazar el inventario?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "La copia se va a restaurar en modo reemplazo: se borra el catálogo actual de este teléfono y queda el de la copia. Los clientes, ventas y gastos se conservan. Esto no se puede deshacer."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = uri
+                        pendingEncryptedReplaceUri = null
+                        runEncryptedImport(target)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Sí, reemplazar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingEncryptedReplaceUri = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (showDisableSupabaseOnlyConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDisableSupabaseOnlyConfirm = false },
+            icon = { Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Apagar el modo Solo Supabase?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Al apagarlo se reactiva la sincronización secundaria con Firestore, que hoy tiene la cuota agotada: las dos nubes vuelven a escribir lo mismo y las subidas pueden fallar. Si solo querés usar Supabase, dejalo activo."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setSupabaseOnly(false)
+                        showDisableSupabaseOnlyConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Sí, apagarlo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisableSupabaseOnlyConfirm = false }) { Text("Cancelar") }
+            }
+        )
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -2579,7 +2637,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         Switch(
                             checked = supabaseOnly,
                             onCheckedChange = { enabled ->
-                                viewModel.setSupabaseOnly(enabled)
+                                if (enabled) {
+                                    viewModel.setSupabaseOnly(true)
+                                } else {
+                                    showDisableSupabaseOnlyConfirm = true
+                                }
                             },
                             modifier = Modifier.testTag("supabase_only_switch")
                         )
