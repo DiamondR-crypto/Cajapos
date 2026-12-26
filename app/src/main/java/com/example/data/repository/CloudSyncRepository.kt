@@ -808,6 +808,22 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
+    fun enqueueCustomerDelete(customer: Customer) {
+        resolvedOwnerIdentity() ?: return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_customers", SupabasePosMappers.customerCloudId(customer))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    fun enqueueSupplierDelete(supplier: Supplier) {
+        resolvedOwnerIdentity() ?: return
+        scope.launch {
+            outboxHelper.enqueueDelete("pos_suppliers", SupabasePosMappers.supplierCloudId(supplier))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
     fun enqueueSupplier(supplier: Supplier) {
         val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
         scope.launch {

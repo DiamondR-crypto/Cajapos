@@ -109,6 +109,9 @@ class PosViewModel(
     val allProducts = repository.allProducts.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allCustomers = repository.allCustomers.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allSales = repository.allSales.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+    /** Ventas incluyendo las anuladas: solo para la lista de facturas, que las muestra marcadas. */
+    val allSalesIncludingVoided = repository.allSalesIncludingVoided
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allSaleItems = repository.allSaleItems.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allCreditSales = repository.allCreditSales.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val allSuppliers = repository.allSuppliers.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -2394,7 +2397,7 @@ class PosViewModel(
                 }
 
                 if (prefs.fiscalNextNumber == 0) {
-                    val maxExisting = repository.allSales.firstOrNull().orEmpty()
+                    val maxExisting = repository.allSalesIncludingVoided.firstOrNull().orEmpty()
                         .mapNotNull { it.fiscalDocNumber.trim().toIntOrNull() }
                         .maxOrNull() ?: 0
                     prefs.fiscalNextNumber = maxExisting + 1
@@ -3027,11 +3030,65 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Anula una venta sin borrarla: queda marcada con su motivo y sale de los totales de caja,
+     * resumen y creditos. El inventario se devuelve segun lo que esa venta habia descontado.
+     */
+    fun voidSale(
+        sale: Sale,
+        motivo: String,
+        restoreStockFromItems: Boolean = true,
+        onResult: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val ok = repository.voidSale(sale.id, motivo, restoreStockFromItems)
+            onResult(
+                if (ok) "Venta #${sale.id} anulada."
+                else "No se pudo anular la venta #${sale.id} (¿ya estaba anulada?)."
+            )
+        }
+    }
+
     fun updateCustomer(customer: Customer) {
         viewModelScope.launch {
             repository.insertCustomer(customer)
             cloudSyncRepository.enqueueCustomer(customer)
             if (!prefs.supabaseOnly) firestoreSyncRepository.syncCustomer(customer)
+        }
+    }
+
+    /** Borra un cliente. Las ventas y facturas ya registradas se conservan con su nombre y cedula. */
+    fun deleteCustomer(customer: Customer, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.deleteCustomer(customer.id)
+            cloudSyncRepository.enqueueCustomerDelete(customer)
+            onDone()
+        }
+    }
+
+    fun updateSupplier(supplier: Supplier, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.updateSupplier(supplier)
+            cloudSyncRepository.enqueueSupplier(supplier)
+            if (!prefs.supabaseOnly) firestoreSyncRepository.syncSupplier(supplier)
+            onDone()
+        }
+    }
+
+    /**
+     * Borra un proveedor solo si no tiene compras registradas: si las tiene, la factura de compra
+     * quedaria sin proveedor y se perderia el rastro de la deuda.
+     */
+    fun deleteSupplier(supplier: Supplier, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val compras = repository.getPurchaseInvoicesForSupplier(supplier.id)
+            if (compras.isNotEmpty()) {
+                onResult(false, "No se puede borrar: ${supplier.name} tiene ${compras.size} compra(s) registradas.")
+                return@launch
+            }
+            repository.deleteSupplier(supplier.id)
+            cloudSyncRepository.enqueueSupplierDelete(supplier)
+            onResult(true, "Proveedor ${supplier.name} eliminado.")
         }
     }
 

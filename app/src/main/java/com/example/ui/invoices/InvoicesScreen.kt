@@ -1,5 +1,6 @@
 package com.example.ui.invoices
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,7 +48,8 @@ import java.util.*
 @Composable
 fun InvoicesScreen(viewModel: PosViewModel) {
     val context = LocalContext.current
-    val sales by viewModel.allSales.collectAsStateWithLifecycle()
+    // Se incluyen las anuladas para poder verlas marcadas en la lista; los totales usan solo las activas.
+    val sales by viewModel.allSalesIncludingVoided.collectAsStateWithLifecycle()
     val allSaleItems by viewModel.allSaleItems.collectAsStateWithLifecycle()
     val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
     val allCasheaSettlements by viewModel.allCasheaSettlements.collectAsStateWithLifecycle()
@@ -69,6 +71,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Facturas, 1: Notas de Entrega, 2: En Espera, 3: Presupuestos
     var selectedSale by remember { mutableStateOf<Sale?>(null) }
     var saleForQuickPdf by remember { mutableStateOf<Sale?>(null) }
+    var saleToVoid by remember { mutableStateOf<Sale?>(null) }
     var showPeriodReportPdfDialog by remember { mutableStateOf(false) }
     var selectedDeliveryNote by remember { mutableStateOf<DeliveryNote?>(null) }
     var selectedQuote by remember { mutableStateOf<Quote?>(null) }
@@ -77,6 +80,11 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     var debtsInitialTab by remember { mutableIntStateOf(0) }
 
     val filteredSales = remember(sales, dateFilter) {
+        sales.filter { dateFilter.matches(it.timestamp) && !it.anulada }
+    }
+
+    // Lista de facturas del periodo, incluyendo las anuladas (marcadas, sin sumar).
+    val listedSales = remember(sales, dateFilter) {
         sales.filter { dateFilter.matches(it.timestamp) }
     }
     val filteredDeliveryNotes = remember(deliveryNotes, dateFilter) {
@@ -389,7 +397,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(filteredSales, key = { it.id }) { sale ->
+                            items(listedSales, key = { it.id }) { sale ->
                                 val paidBs = sale.paymentMobileBs + sale.paymentCardBs
                                 val paidUsd = sale.paymentCashUsd
                                 val paidCashea = sale.paymentCasheaUsd
@@ -427,6 +435,20 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                         fontWeight = FontWeight.Bold,
                                                         style = MaterialTheme.typography.titleSmall
                                                     )
+                                                    if (sale.anulada) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(4.dp),
+                                                            color = Color(0xFFDC2626).copy(alpha = 0.15f)
+                                                        ) {
+                                                            Text(
+                                                                "ANULADA",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color(0xFFB91C1C),
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                            )
+                                                        }
+                                                    }
                                                     Surface(
                                                         shape = RoundedCornerShape(4.dp),
                                                         color = when {
@@ -657,6 +679,24 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                     .minimumInteractiveComponentSize()
                                             ) {
                                                 Text("Ver Ticket", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                            if (!sale.anulada) {
+                                                TextButton(
+                                                    onClick = { saleToVoid = sale },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                ) {
+                                                    Icon(
+                                                        Icons.Filled.Block,
+                                                        contentDescription = "Anular factura #${sale.id}",
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Anular", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                                                }
                                             }
                                         }
                                     }
@@ -907,6 +947,73 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             items = items,
             viewModel = viewModel,
             onDismiss = { selectedQuote = null }
+        )
+    }
+
+    saleToVoid?.let { sale ->
+        var motivo by remember(sale.id) { mutableStateOf("") }
+        var devolverStock by remember(sale.id) { mutableStateOf(true) }
+        val yaEmitidaFiscal = sale.fiscalStatus == "EMITIDA"
+        KeyboardAwareAlertDialog(
+            onDismissRequest = { saleToVoid = null },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Anular la factura #${sale.id}?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "La venta no se borra: queda marcada como ANULADA con su motivo y deja de contar en caja, resumen y créditos.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Cliente: ${sale.customerName} • Total: \$${String.format(Locale.US, "%.2f", sale.totalUsd)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedTextField(
+                        value = motivo,
+                        onValueChange = { motivo = it },
+                        label = { Text("Motivo de la anulación") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = devolverStock, onCheckedChange = { devolverStock = it })
+                        Text(
+                            "Devolver los productos al inventario",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    }
+                    if (sale.stockDeducido.isBlank()) {
+                        Text(
+                            "Esta venta es anterior al control de anulación, así que no se sabe exactamente cuánto descontó. Si vino de una nota de entrega, el inventario ya se descontó al crear la nota: en ese caso desmarca la casilla.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFB45309)
+                        )
+                    }
+                    if (yaEmitidaFiscal) {
+                        Text(
+                            "Ojo: esta factura ya fue emitida en la imprenta fiscal. Anularla aquí no genera la nota de crédito que exige el SENIAT; eso se hace en el portal de la imprenta.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.voidSale(sale, motivo.ifBlank { "Sin motivo indicado" }, devolverStock) { msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                        saleToVoid = null
+                    },
+                    enabled = motivo.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Anular venta") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saleToVoid = null }) { Text("Cancelar") }
+            }
         )
     }
 

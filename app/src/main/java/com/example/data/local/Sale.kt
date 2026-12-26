@@ -56,5 +56,15 @@ data class Sale(
     @ColumnInfo(defaultValue = "''")
     val fiscalControlRange: String = "",
     @ColumnInfo(defaultValue = "''")
-    val fiscalConsultUrl: String = ""
+    val fiscalConsultUrl: String = "",
+    /** Anulada: la venta queda registrada (no se borra) pero no cuenta en totales ni en caja. */
+    @ColumnInfo(defaultValue = "0")
+    val anulada: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
+    val anuladaMotivo: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val anuladaAt: Long = 0L,
+    /** Cantidades realmente descontadas del inventario por esta venta, como "id:cantidad;id:cantidad". */
+    @ColumnInfo(defaultValue = "''")
+    val stockDeducido: String = ""
 )

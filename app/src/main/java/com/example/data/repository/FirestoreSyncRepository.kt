@@ -496,7 +496,7 @@ class FirestoreSyncRepository(
             scope.launch {
                 localRoomSyncMutex.withLock {
                     try {
-                        val localSales = localRepository.allSales.first().toMutableList()
+                        val localSales = localRepository.allSalesIncludingVoided.first().toMutableList()
                         val localProducts = localRepository.allProducts.first()
                         for (change in snapshot.documentChanges) {
                             if (change.document.metadata.hasPendingWrites()) continue
@@ -581,7 +581,7 @@ class FirestoreSyncRepository(
                             .map { it.document }
                         if (addedDocs.isEmpty()) return@withLock
 
-                        val localSales = localRepository.allSales.first()
+                        val localSales = localRepository.allSalesIncludingVoided.first()
                         val localProducts = localRepository.allProducts.first()
                         val saleDocCache = mutableMapOf<String, FsSale?>()
 

@@ -36,6 +36,8 @@ import com.example.ui.components.bringIntoViewOnFocus
 fun CustomersScreen(viewModel: PosViewModel) {
     val customers by viewModel.allCustomers.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingCustomer by remember { mutableStateOf<Customer?>(null) }
+    var deletingCustomer by remember { mutableStateOf<Customer?>(null) }
     var selectedFilterType by remember { mutableStateOf("TODOS") }
 
     val filteredCustomers = remember(customers, selectedFilterType) {
@@ -156,7 +158,11 @@ fun CustomersScreen(viewModel: PosViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filteredCustomers, key = { it.id }) { customer ->
-                        CustomerCardItem(customer)
+                        CustomerCardItem(
+                            customer = customer,
+                            onEdit = { editingCustomer = customer },
+                            onDelete = { deletingCustomer = customer }
+                        )
                     }
                 }
             }
@@ -169,10 +175,126 @@ fun CustomersScreen(viewModel: PosViewModel) {
             onDismiss = { showAddDialog = false }
         )
     }
+
+    editingCustomer?.let { customer ->
+        EditCustomerDialog(
+            customer = customer,
+            onDismiss = { editingCustomer = null },
+            onSave = { updated ->
+                viewModel.updateCustomer(updated)
+                editingCustomer = null
+            }
+        )
+    }
+
+    deletingCustomer?.let { customer ->
+        KeyboardAwareAlertDialog(
+            onDismissRequest = { deletingCustomer = null },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Eliminar cliente?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se borra a ${customer.name} del directorio. Las ventas, facturas y saldos ya registrados se conservan con su nombre y cédula."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteCustomer(customer)
+                        deletingCustomer = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Sí, eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingCustomer = null }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun EditCustomerDialog(
+    customer: Customer,
+    onDismiss: () -> Unit,
+    onSave: (Customer) -> Unit
+) {
+    var name by remember { mutableStateOf(customer.name) }
+    var documentId by remember { mutableStateOf(customer.documentId) }
+    var phone by remember { mutableStateOf(customer.phone) }
+    var email by remember { mutableStateOf(customer.email) }
+    var address by remember { mutableStateOf(customer.address) }
+
+    KeyboardAwareAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("Editar cliente", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nombre o razón social") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+                OutlinedTextField(
+                    value = documentId,
+                    onValueChange = { documentId = it },
+                    label = { Text("Cédula / RIF") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Teléfono") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Correo (factura digital)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Dirección") },
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        customer.copy(
+                            name = name.trim().ifBlank { customer.name },
+                            documentId = documentId.trim(),
+                            phone = phone.trim(),
+                            email = email.trim(),
+                            address = address.trim()
+                        )
+                    )
+                }
+            ) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }
 
 @Composable
-fun CustomerCardItem(customer: Customer) {
+fun CustomerCardItem(
+    customer: Customer,
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {}
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -239,6 +361,24 @@ fun CustomerCardItem(customer: Customer) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                     Text("Dir: ${customer.address}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Editar", fontSize = 12.sp)
+                }
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Eliminar", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                 }
             }
 

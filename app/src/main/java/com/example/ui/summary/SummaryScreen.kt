@@ -59,6 +59,7 @@ fun SummaryScreen(viewModel: PosViewModel) {
     var dateFilter by remember { mutableStateOf(DateFilterUtils.today()) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0: General, 1: Detallado, 2: Retenciones
     var showClosureDialog by remember { mutableStateOf(false) }
+    var efectivoContadoUsd by remember { mutableStateOf<Double?>(null) }
     var showPdfExportDialog by remember { mutableStateOf(false) }
 
     val dateTimeSdf = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
@@ -281,7 +282,8 @@ fun SummaryScreen(viewModel: PosViewModel) {
             sales = filteredSales,
             items = filteredItems,
             rateBcv = effectiveRate,
-            onExportPdf = {
+            onExportPdf = { contado ->
+                efectivoContadoUsd = contado
                 showClosureDialog = false
                 triggerExportPdf()
             },
@@ -309,7 +311,8 @@ fun SummaryScreen(viewModel: PosViewModel) {
                     purchaseInvoices = filteredPurchaseInvoices,
                     suppliers = suppliers,
                     products = products,
-                    includeAccountingSections = true
+                    includeAccountingSections = true,
+                    efectivoContadoUsd = efectivoContadoUsd
                 )
             },
             onDismiss = { showPdfExportDialog = false }

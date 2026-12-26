@@ -1129,7 +1129,8 @@ object PdfExportManager {
         purchaseInvoices: List<PurchaseInvoice> = emptyList(),
         suppliers: List<Supplier> = emptyList(),
         products: List<Product> = emptyList(),
-        includeAccountingSections: Boolean = true
+        includeAccountingSections: Boolean = true,
+        efectivoContadoUsd: Double? = null
     ): File? {
         val rate = if (effectiveRate > 0.001) effectiveRate else 1.0
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
@@ -1364,6 +1365,40 @@ object PdfExportManager {
         paged.canvas.drawText("${fmtUsd(grossSalesUsd)} USD", RIGHT_MARGIN - 125f, paged.y + 12f, paint)
         paged.canvas.drawText(fmtBs(grossSalesBs), RIGHT_MARGIN - 8f, paged.y + 12f, paint)
         paged.y += 26f
+
+        // --- CUADRE DE EFECTIVO (solo si el cajero conto la caja) ---
+        if (efectivoContadoUsd != null) {
+            val diferencia = efectivoContadoUsd - totalCashUsd
+            val cuadra = kotlin.math.abs(diferencia) < 0.005
+            paged.ensureSpace(60f)
+            paint.color = when {
+                cuadra -> Color.parseColor("#DCFCE7")
+                diferencia > 0 -> Color.parseColor("#DBEAFE")
+                else -> Color.parseColor("#FEE2E2")
+            }
+            paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 44f, paint)
+            paint.color = when {
+                cuadra -> Color.parseColor("#166534")
+                diferencia > 0 -> Color.parseColor("#1E40AF")
+                else -> Color.parseColor("#991B1B")
+            }
+            paint.textSize = 8.5f
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textAlign = Paint.Align.LEFT
+            paged.canvas.drawText("CUADRE DE EFECTIVO EN DIVISAS", LEFT_MARGIN + 8f, paged.y + 13f, paint)
+            paint.textAlign = Paint.Align.RIGHT
+            paged.canvas.drawText(
+                if (cuadra) "CUADRA EXACTO" else if (diferencia > 0) "SOBRANTE ${fmtUsd(diferencia)}" else "FALTANTE ${fmtUsd(-diferencia)}",
+                RIGHT_MARGIN - 8f, paged.y + 13f, paint
+            )
+            paint.textSize = 8f
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            paint.textAlign = Paint.Align.LEFT
+            paged.canvas.drawText("Esperado en caja: ${fmtUsd(totalCashUsd)}", LEFT_MARGIN + 8f, paged.y + 30f, paint)
+            paint.textAlign = Paint.Align.RIGHT
+            paged.canvas.drawText("Contado fisicamente: ${fmtUsd(efectivoContadoUsd)}", RIGHT_MARGIN - 8f, paged.y + 30f, paint)
+            paged.y += 52f
+        }
 
         // --- SECTION 3: DESGLOSE FISCAL (SENIAT) ---
         paged.ensureSpace(140f)

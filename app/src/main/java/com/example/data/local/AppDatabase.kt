@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 37,
+    version = 38,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -349,6 +349,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `anulada` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `anuladaMotivo` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `anuladaAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `stockDeducido` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -370,7 +379,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_33_34,
                     MIGRATION_34_35,
                     MIGRATION_35_36,
-                    MIGRATION_36_37
+                    MIGRATION_36_37,
+                    MIGRATION_37_38
                 )
                 // Solo se permite el borrado para bases anteriores a la version 23, que no tienen
                 // migraciones. Desde la 23 en adelante un cambio de esquema sin su Migration falla

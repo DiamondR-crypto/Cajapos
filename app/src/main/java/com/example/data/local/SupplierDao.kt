@@ -21,6 +21,9 @@ interface SupplierDao {
     @Query("SELECT * FROM suppliers WHERE id = :id LIMIT 1")
     suspend fun getSupplierById(id: Int): Supplier?
 
+    @Query("DELETE FROM suppliers WHERE id = :id")
+    suspend fun deleteSupplierById(id: Int)
+
     @Query("SELECT * FROM suppliers ORDER BY name ASC")
     fun getAllSuppliers(): Flow<List<Supplier>>
 

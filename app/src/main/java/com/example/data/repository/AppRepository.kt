@@ -23,6 +23,7 @@ import com.example.data.local.User
 import com.example.data.remote.RetrofitClient
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
@@ -98,6 +99,11 @@ class AppRepository(
     val allCustomers: Flow<List<Customer>> = database.customerDao().getAllCustomers()
     suspend fun getCustomerByDocument(doc: String) = database.customerDao().getCustomerByDocument(doc)
     suspend fun insertCustomer(customer: Customer) = database.customerDao().insertCustomer(customer)
+    suspend fun deleteCustomer(id: Int) = database.customerDao().deleteCustomerById(id)
+    suspend fun deleteSupplier(id: Int) = database.supplierDao().deleteSupplierById(id)
+    suspend fun updateSupplier(supplier: Supplier) = database.supplierDao().updateSupplier(supplier)
+    suspend fun getPurchaseInvoicesForSupplier(supplierId: Int): List<PurchaseInvoice> =
+        allPurchaseInvoices.firstOrNull().orEmpty().filter { it.supplierId == supplierId }
 
     suspend fun upsertCustomer(customer: Customer): Customer {
         val existing = database.customerDao().findExisting(customer.documentId, customer.name)
@@ -124,6 +130,8 @@ class AppRepository(
 
     // Sales
     val allSales: Flow<List<Sale>> = database.saleDao().getAllSales()
+    /** Incluye las ventas anuladas: sirve para respaldos, migraciones y para la lista de facturas. */
+    val allSalesIncludingVoided: Flow<List<Sale>> = database.saleDao().getAllSalesIncludingVoided()
     val allSaleItems: Flow<List<SaleItem>> = database.saleDao().getAllSaleItems()
     val allCreditSales: Flow<List<Sale>> = database.saleDao().getCreditSales()
     fun getItemsForSale(saleId: Int) = database.saleDao().getItemsForSale(saleId)
@@ -174,6 +182,10 @@ class AppRepository(
         database.saleDao().insertSaleItems(itemsWithId)
 
         // Deduct inventory
+        // Se guarda exactamente cuanto se le quito a cada producto para que una anulacion
+        // devuelva al inventario solo esa cantidad (una venta que viene de una nota de entrega
+        // ya tenia descontado el resto).
+        val descontado = mutableMapOf<Int, Double>()
         for (item in items) {
             val alreadyDeducted = preDeductedQuantities[item.productId] ?: 0.0
             val qtyToDeduct = (item.quantity - alreadyDeducted).coerceAtLeast(0.0)
@@ -188,15 +200,55 @@ class AppRepository(
                             val comboQtyToDeduct = comp.quantity * qtyToDeduct
                             val newStock = maxOf(0.0, subProduct.stock - comboQtyToDeduct)
                             database.productDao().updateProduct(subProduct.copy(stock = newStock))
+                            descontado[subProduct.id] = (descontado[subProduct.id] ?: 0.0) + comboQtyToDeduct
                         }
                     }
                 } else {
                     database.productDao().updateProduct(product.copy(stock = maxOf(0.0, product.stock - qtyToDeduct)))
+                    descontado[product.id] = (descontado[product.id] ?: 0.0) + qtyToDeduct
                 }
             }
         }
+        if (descontado.isNotEmpty()) {
+            database.saleDao().updateStockDeducido(
+                saleId.toInt(),
+                descontado.entries.joinToString(";") { "${it.key}:${it.value}" }
+            )
+        }
         return saleId
     }
+
+    /**
+     * Anula una venta: la deja registrada con su motivo (no se borra, para no romper la
+     * numeracion fiscal) y devuelve al inventario lo que esa venta habia descontado.
+     * Las ventas viejas no tienen registrado el detalle descontado; en ese caso se usa la
+     * cantidad de la venta solo si [restoreStockFromItems] es true.
+     */
+    suspend fun voidSale(saleId: Int, motivo: String, restoreStockFromItems: Boolean = true): Boolean =
+        database.withTransaction {
+            val sale = database.saleDao().getSaleById(saleId) ?: return@withTransaction false
+            if (sale.anulada) return@withTransaction false
+            val aDevolver = if (sale.stockDeducido.isNotBlank()) {
+                sale.stockDeducido.split(";").mapNotNull { par ->
+                    val partes = par.split(":")
+                    val pid = partes.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                    val qty = partes.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
+                    pid to qty
+                }.toMap()
+            } else if (restoreStockFromItems) {
+                database.saleDao().getItemsForSaleDirect(saleId).associate { it.productId to it.quantity }
+            } else {
+                emptyMap()
+            }
+            for ((productId, qty) in aDevolver) {
+                if (qty <= 0.0001) continue
+                val product = database.productDao().getProductById(productId) ?: continue
+                if (product.isRecipe) continue
+                database.productDao().updateProduct(product.copy(stock = product.stock + qty))
+            }
+            database.saleDao().voidSale(saleId, motivo.trim(), System.currentTimeMillis())
+            true
+        }
 
     suspend fun insertImportedSale(sale: Sale, items: List<SaleItem>): Long {
         return database.withTransaction {

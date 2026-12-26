@@ -14,6 +14,9 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE id = :id LIMIT 1")
     suspend fun getCustomerById(id: Int): Customer?
 
+    @Query("DELETE FROM customers WHERE id = :id")
+    suspend fun deleteCustomerById(id: Int)
+
     @Query("SELECT * FROM customers WHERE documentId = :documentId LIMIT 1")
     suspend fun getCustomerByDocument(documentId: String): Customer?
 

@@ -274,7 +274,7 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     .decodeList<SupaSaleItem>()
             } else emptyList()
             val itemsBySaleId = remoteSaleItems.groupBy { it.saleId }
-            val existingSales = localRepository.allSales.first()
+            val existingSales = localRepository.allSalesIncludingVoided.first()
             for (rs in remoteSales) {
                 val mappedId = mappingDao.getLocalId("sale", rs.id)
                 val existing = (if (mappedId != null) existingSales.find { it.id == mappedId } else null)
@@ -289,7 +289,15 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     val newSaleId = localRepository.insertImportedSale(rs.toLocalSale(0), items).toInt()
                     mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = newSaleId, cloudId = rs.id))
                 } else {
-                    localRepository.updateSale(rs.toLocalSale(existing.id))
+                    // La anulacion es local: al refrescar no se pisa.
+                    localRepository.updateSale(
+                        rs.toLocalSale(existing.id).copy(
+                            anulada = existing.anulada,
+                            anuladaMotivo = existing.anuladaMotivo,
+                            anuladaAt = existing.anuladaAt,
+                            stockDeducido = existing.stockDeducido
+                        )
+                    )
                     mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = existing.id, cloudId = rs.id))
                 }
             }
@@ -578,13 +586,20 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     if (rs.createdByDevice != localRepository.prefs.deviceUniqueId) {
                         val mappedId = mappingDao.getLocalId("sale", rs.id)
                         val existing = if (mappedId != null) localRepository.getSaleById(mappedId)
-                        else localRepository.allSales.first().find { SupabasePosMappers.saleCloudId(it) == rs.id }
+                        else localRepository.allSalesIncludingVoided.first().find { SupabasePosMappers.saleCloudId(it) == rs.id }
                         if (existing == null) {
                             val newId = localRepository.insertImportedSale(rs.toLocalSale(0), emptyList()).toInt()
                             mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = newId, cloudId = rs.id))
                             onRemoteSaleOrItemArrived()
                         } else {
-                            localRepository.updateSale(rs.toLocalSale(existing.id))
+                            localRepository.updateSale(
+                                rs.toLocalSale(existing.id).copy(
+                                    anulada = existing.anulada,
+                                    anuladaMotivo = existing.anuladaMotivo,
+                                    anuladaAt = existing.anuladaAt,
+                                    stockDeducido = existing.stockDeducido
+                                )
+                            )
                         }
                     }
                 }
@@ -747,7 +762,7 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     .decodeList<SupaSaleItem>()
             } else emptyList()
             val itemsBySale = remoteItems.groupBy { it.saleId }
-            val existingSales = localRepository.allSales.first()
+            val existingSales = localRepository.allSalesIncludingVoided.first()
             for (rs in remoteSales) {
                 val mappedId = mappingDao.getLocalId("sale", rs.id)
                 val existing = (if (mappedId != null) existingSales.find { it.id == mappedId } else null)

@@ -10,10 +10,16 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,10 +35,13 @@ fun CashRegisterClosureDialog(
     sales: List<Sale>,
     items: List<SaleItem>,
     rateBcv: Double,
-    onExportPdf: () -> Unit,
+    onExportPdf: (Double?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val effectiveRate = if (rateBcv > 0.001) rateBcv else 1.0
+    // Conteo fisico del efectivo en divisas. Opcional: si se deja vacio, el cierre no muestra diferencia.
+    var efectivoContadoTexto by remember { mutableStateOf("") }
+    val efectivoContado = efectivoContadoTexto.replace(",", ".").toDoubleOrNull()
 
     // Calculations
     val totalCashUsd = sales.sumOf { it.paymentCashUsd }
@@ -205,6 +214,47 @@ fun CashRegisterClosureDialog(
                     }
                 }
 
+                // Card 2.5: Cuadre de efectivo en divisas
+                Card(
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Cuadre de Efectivo en Divisas", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Esperado en caja ($):", style = MaterialTheme.typography.bodySmall)
+                            Text("\$${String.format(Locale.US, "%.2f", totalCashUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedTextField(
+                            value = efectivoContadoTexto,
+                            onValueChange = { efectivoContadoTexto = it },
+                            label = { Text("Contado físicamente ($)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (efectivoContado != null) {
+                            val diferencia = efectivoContado - totalCashUsd
+                            val color = when {
+                                kotlin.math.abs(diferencia) < 0.005 -> Color(0xFF047857)
+                                diferencia > 0 -> Color(0xFF1D4ED8)
+                                else -> Color(0xFFB91C1C)
+                            }
+                            val etiqueta = when {
+                                kotlin.math.abs(diferencia) < 0.005 -> "Cuadra exacto"
+                                diferencia > 0 -> "Sobrante"
+                                else -> "Faltante"
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(etiqueta, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = color)
+                                Text("\$${String.format(Locale.US, "%.2f", diferencia)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = color)
+                            }
+                        }
+                    }
+                }
+
                 // Card 3: Productos Vendidos
                 Text("Productos Vendidos (${groupedItems.size} artículos)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
 
@@ -264,7 +314,7 @@ fun CashRegisterClosureDialog(
         },
         confirmButton = {
             Button(
-                onClick = onExportPdf,
+                onClick = { onExportPdf(efectivoContado) },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))

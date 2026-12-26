@@ -192,7 +192,7 @@ object SupabaseMigrationHelper {
         val expenses = localRepository.allExpenses.first()
         val cashea = localRepository.allCasheaSettlements.first()
         val terminal = localRepository.allPosTerminalRecords.first()
-        val sales = localRepository.allSales.first()
+        val sales = localRepository.allSalesIncludingVoided.first()
         val saleItems = localRepository.allSaleItems.first()
         val deliveryNotes = localRepository.allDeliveryNotes.first()
         val dnItems = mutableListOf<DeliveryNoteItem>()
@@ -382,7 +382,7 @@ object SupabaseMigrationHelper {
             }
 
             // 7. Sales + items WITHOUT deducting stock!
-            val existingSales = localRepository.allSales.first()
+            val existingSales = localRepository.allSalesIncludingVoided.first()
             val saleSeen = existingSales.map { SupabasePosMappers.saleCloudId(it) }.toMutableSet()
             for (s in pkg.sales) {
                 val scid = SupabasePosMappers.saleCloudId(s)

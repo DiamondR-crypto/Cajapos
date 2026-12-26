@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,8 @@ fun SuppliersScreen(viewModel: PosViewModel) {
     val products by viewModel.allProducts.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingSupplier by remember { mutableStateOf<Supplier?>(null) }
+    var deletingSupplier by remember { mutableStateOf<Supplier?>(null) }
     var selectedSupplierId by remember { mutableStateOf<Int?>(null) }
     var showInvoiceDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -161,6 +165,23 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                                             Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Text(supplier.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { editingSupplier = supplier }) {
+                                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Editar", fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { deletingSupplier = supplier }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Eliminar", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
 
@@ -306,6 +327,94 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                 }
             }
         }
+    }
+
+    editingSupplier?.let { supplier ->
+        var name by remember(supplier.id) { mutableStateOf(supplier.name) }
+        var doc by remember(supplier.id) { mutableStateOf(supplier.documentId) }
+        var phone by remember(supplier.id) { mutableStateOf(supplier.phone) }
+        var address by remember(supplier.id) { mutableStateOf(supplier.address) }
+
+        KeyboardAwareAlertDialog(
+            onDismissRequest = { editingSupplier = null },
+            title = { Text("Editar proveedor", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Nombre / Razón Social") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                    )
+                    OutlinedTextField(
+                        value = doc,
+                        onValueChange = { doc = it },
+                        label = { Text("RIF / CI") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Teléfono") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                    )
+                    OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it },
+                        label = { Text("Dirección") },
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateSupplier(
+                            supplier.copy(
+                                name = name.trim().ifBlank { supplier.name },
+                                documentId = doc.trim(),
+                                phone = phone.trim(),
+                                address = address.trim()
+                            )
+                        )
+                        editingSupplier = null
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSupplier = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    deletingSupplier?.let { supplier ->
+        val ctx = LocalContext.current
+        KeyboardAwareAlertDialog(
+            onDismissRequest = { deletingSupplier = null },
+            title = { Text("¿Eliminar proveedor?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se borra a ${supplier.name} del directorio. Si tiene compras registradas no se puede eliminar, para no perder el rastro de la deuda."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteSupplier(supplier) { ok, msg ->
+                            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                        }
+                        deletingSupplier = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Sí, eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSupplier = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     if (showAddDialog) {
