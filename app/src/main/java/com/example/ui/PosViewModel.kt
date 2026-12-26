@@ -687,6 +687,37 @@ class PosViewModel(
                         )
                     }
 
+                    // Igual que el ingreso con correo y clave: Google no es una puerta trasera.
+                    val nowMs = System.currentTimeMillis()
+                    if (supabaseRes.isSuccess) {
+                        val licencia = cloudSyncRepository.checkRemoteAccountLicense(emailLower)
+                        if (licencia == null || !licencia.isCurrentlyValid(nowMs)) {
+                            cloudSyncRepository.signOutSupabase()
+                            syncSupabaseSessionStateFromRepo()
+                            _isGoogleAuthLoading.value = false
+                            onResult(
+                                false,
+                                "Acceso rechazado: el correo $emailLower no tiene una licencia activa en SmartPOS286. Pide la activación a tu proveedor."
+                            )
+                            return@launch
+                        }
+                        applyRemoteUserLicenseRecord(licencia, now = nowMs)
+                        refreshCompanyAndLicenseStateFromPrefs()
+                    } else {
+                        // Sin conexion no se puede verificar: solo entra si este equipo ya tiene
+                        // guardada una licencia vigente (la ultima buena).
+                        val licenciaLocalVigente = prefs.isLicensed &&
+                            (prefs.licenseExpiryTimestamp <= 0L || nowMs < prefs.licenseExpiryTimestamp)
+                        if (!licenciaLocalVigente) {
+                            _isGoogleAuthLoading.value = false
+                            onResult(
+                                false,
+                                "No hay conexión para verificar tu licencia y este equipo no tiene una licencia vigente guardada. Conéctate a internet para entrar."
+                            )
+                            return@launch
+                        }
+                    }
+
                     val existingMode = prefs.backupModeFor(emailLower)
                     val targetMode = PosViewModel.resolveInitialBackendMode(existingMode)
                     applyBackendChoice(emailLower, targetMode)
@@ -1691,17 +1722,19 @@ class PosViewModel(
             set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
         val startOfDay = cal.timeInMillis
+        // Las ventas anuladas ya no llegan aca (allSales las excluye). Notas y presupuestos
+        // anulados tampoco cuentan para el cupo.
         return allSales.value.count { it.timestamp >= startOfDay } +
-            allDeliveryNotes.value.count { it.timestamp >= startOfDay } +
-            allQuotes.value.count { it.timestamp >= startOfDay }
+            allDeliveryNotes.value.count { it.timestamp >= startOfDay && it.status != "ANULADO" } +
+            allQuotes.value.count { it.timestamp >= startOfDay && it.status != "ANULADO" }
     }
 
     private fun movementLimitMessage(): String {
         val maxAllowed = getMaxDailyInvoicesAllowed()
         return if (!_isLicensed.value) {
-            "Límite diario alcanzado: La versión sin licencia permite un máximo de $maxAllowed facturas al día. El administrador debe registrar una clave de licencia para facturación ilimitada."
+            "Límite diario alcanzado: La versión sin licencia permite un máximo de $maxAllowed movimientos al día (ventas, notas de entrega y presupuestos). El administrador debe registrar una clave de licencia para facturación ilimitada."
         } else {
-            "Límite diario alcanzado: Has alcanzado el límite configurado de $maxAllowed facturas por día para esta licencia."
+            "Límite diario alcanzado: Has alcanzado el límite configurado de $maxAllowed movimientos por día (ventas, notas de entrega y presupuestos) para esta licencia."
         }
     }
 
@@ -1968,6 +2001,7 @@ class PosViewModel(
         _licensePlanCode.value = "NONE"
         _licensePlanLabel.value = "Sin Licencia"
         triggerLicenseBackupSync()
+        return true
     }
 
     private fun triggerLicenseBackupSync() {
@@ -2653,6 +2687,13 @@ class PosViewModel(
         }
     }
 
+    /** Linea de una compra cargada a mano: que producto entra, cuanto y a que costo unitario. */
+    data class PurchaseLineInput(
+        val productId: Int,
+        val quantity: Double,
+        val unitCostUsd: Double = 0.0
+    )
+
     fun addPurchaseInvoice(
         supplierId: Int,
         invoiceNumber: String,
@@ -2669,7 +2710,8 @@ class PosViewModel(
         retencionIslrUsd: Double = 0.0,
         retencionIslrPercentage: Double = 0.0,
         withholdingVoucherNumber: String = "",
-        withholdingStatus: String = "NO_APLICA"
+        withholdingStatus: String = "NO_APLICA",
+        items: List<PurchaseLineInput> = emptyList()
     ) {
         viewModelScope.launch {
             val inv = PurchaseInvoice(
@@ -2696,6 +2738,35 @@ class PosViewModel(
             val supplier = repository.allSuppliers.firstOrNull()?.find { it.id == supplierId }
             cloudSyncRepository.enqueuePurchaseInvoice(savedInv, supplier)
             if (!prefs.supabaseOnly) firestoreSyncRepository.syncPurchaseInvoice(savedInv, supplier)
+
+            // La compra manual suma existencias igual que la escaneada: es el mismo documento.
+            if (items.isNotEmpty()) {
+                val catalogSnapshot = repository.allProducts.firstOrNull().orEmpty()
+                for (line in items) {
+                    if (line.quantity <= 0.0001) continue
+                    val product = repository.getProductById(line.productId) ?: continue
+                    if (product.isRecipe || product.isCombo) continue
+                    val nuevoCosto = if (line.unitCostUsd > product.costPriceUsd + 0.0001) line.unitCostUsd else product.costPriceUsd
+                    val updated = product.copy(
+                        stock = product.stock + line.quantity,
+                        costPriceUsd = nuevoCosto
+                    )
+                    repository.updateProduct(updated)
+                    cloudSyncRepository.enqueueProductUpdateWithoutStock(updated, catalogSnapshot, line.quantity)
+                    if (!prefs.supabaseOnly) {
+                        firestoreSyncRepository.syncAiBatchInventoryUpdates(
+                            listOf(
+                                com.example.data.repository.AiBatchProductUpdate(
+                                    product = updated,
+                                    stockDelta = line.quantity,
+                                    isNewProduct = false,
+                                    oldProductBeforeEdit = product
+                                )
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -3343,6 +3414,23 @@ class PosViewModel(
         val totalCommissionUsd = items.sumOf { it.commissionUsd }
 
         val matchedCustomer = allCustomers.value.find { it.documentId.equals(customerDocument, ignoreCase = true) }
+
+        // Retenciones del cliente: solo si esta marcado como agente de retencion y el cobro no
+        // trajo sus propios porcentajes. La app no inventa alicuotas: usa las que el usuario
+        // cargo en el cliente (IVA sobre el IVA facturado, ISLR sobre la base sin IVA).
+        val agenteRetencion = matchedCustomer?.takeIf { it.isWithholdingAgent }
+        val retIvaPct = if (retencionIvaPercentage > 0.0) retencionIvaPercentage
+            else agenteRetencion?.ivaRetentionPercentage ?: 0.0
+        val retIslrPct = if (retencionIslrPercentage > 0.0) retencionIslrPercentage
+            else agenteRetencion?.islrRetentionPercentage ?: 0.0
+        val retIvaUsd = if (retencionIvaUsd > 0.0) retencionIvaUsd
+            else if (retIvaPct > 0.0) ivaUsd * (retIvaPct / 100.0) else 0.0
+        val retIslrUsd = if (retencionIslrUsd > 0.0) retencionIslrUsd
+            else if (retIslrPct > 0.0) (baseTaxableUsd + baseExemptUsd) * (retIslrPct / 100.0) else 0.0
+        val hayRetencion = retIvaUsd > 0.001 || retIslrUsd > 0.001
+        val resolvedWithholdingStatus = if (hayRetencion) {
+            if (withholdingStatus.isBlank() || withholdingStatus == "SIN_RETENCION") "PENDIENTE_COMPROBANTE" else withholdingStatus
+        } else withholdingStatus
         val resolvedCustomerEmail = customerEmail.trim().ifBlank {
             matchedCustomer?.email.orEmpty().trim().ifBlank {
                 if (prefs.isImprentaDigitalEnabled) prefs.imprentaFallbackEmail.trim() else ""
@@ -3376,12 +3464,12 @@ class PosViewModel(
             cashierName = currentCashier,
             cashRegisterNumber = currentRegister,
             totalCommissionUsd = totalCommissionUsd,
-            retencionIvaUsd = retencionIvaUsd,
-            retencionIvaPercentage = retencionIvaPercentage,
-            retencionIslrUsd = retencionIslrUsd,
-            retencionIslrPercentage = retencionIslrPercentage,
+            retencionIvaUsd = retIvaUsd,
+            retencionIvaPercentage = if (retIvaUsd > 0.001) retIvaPct else 0.0,
+            retencionIslrUsd = retIslrUsd,
+            retencionIslrPercentage = if (retIslrUsd > 0.001) retIslrPct else 0.0,
             withholdingVoucherNumber = withholdingVoucherNumber,
-            withholdingStatus = withholdingStatus,
+            withholdingStatus = resolvedWithholdingStatus,
             customerEmail = resolvedCustomerEmail,
             fiscalStatus = if (prefs.isImprentaDigitalEnabled) "PENDIENTE" else "NO_APLICA",
             fiscalDocNumber = ""
@@ -3894,6 +3982,23 @@ class PosViewModel(
                     return@launch
                 }
 
+                // El tope de productos de la licencia se respeta tambien al importar.
+                val maxAllowedJson = getMaxProductsAllowed()
+                val catalogBeforeJson = repository.allProducts.firstOrNull().orEmpty()
+                val codigosExistentes = catalogBeforeJson.map { it.code.trim().uppercase() }.toSet()
+                val nuevosJson = if (replaceAll) parsedProducts.size else parsedProducts.count {
+                    it.code.isBlank() || it.code.trim().uppercase() !in codigosExistentes
+                }
+                val totalQuedariaJson = (if (replaceAll) 0 else catalogBeforeJson.size) + nuevosJson
+                if (totalQuedariaJson > maxAllowedJson) {
+                    onResult(
+                        false,
+                        0,
+                        "Tu licencia permite $maxAllowedJson productos y esta importación dejaría $totalQuedariaJson. No se importó nada: pide ampliar la licencia o reduce el archivo."
+                    )
+                    return@launch
+                }
+
                 val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
                 if (replaceAll) {
                     val previousCatalog = repository.allProducts.firstOrNull().orEmpty()
@@ -3977,6 +4082,8 @@ class PosViewModel(
 
                 var updatedCount = 0
                 var createdCount = 0
+                var skippedByLimit = 0
+                val maxAllowedCsv = getMaxProductsAllowed()
                 val currentProducts = repository.allProducts.firstOrNull() ?: allProducts.value
                 val firestoreBatch = mutableListOf<com.example.data.repository.AiBatchProductUpdate>()
 
@@ -4016,6 +4123,9 @@ class PosViewModel(
                             )
                         )
                         updatedCount++
+                    } else if (currentProducts.size + createdCount >= maxAllowedCsv) {
+                        // Tope de productos de la licencia: los nuevos de mas no se crean.
+                        skippedByLimit++
                     } else {
                         val finalCode = if (row.code.isNotBlank()) {
                             row.code
@@ -4048,12 +4158,15 @@ class PosViewModel(
                 if (!prefs.supabaseOnly) firestoreSyncRepository.syncAiBatchInventoryUpdates(firestoreBatch)
 
                 val totalImported = updatedCount + createdCount
+                val avisoTope = if (skippedByLimit > 0) {
+                    " Se omitieron $skippedByLimit producto(s) nuevos porque tu licencia permite $maxAllowedCsv."
+                } else ""
                 onResult(
                     true,
                     totalImported,
                     updatedCount,
                     createdCount,
-                    "Se importaron $totalImported productos correctamente ($createdCount nuevos, $updatedCount actualizados)."
+                    "Se importaron $totalImported productos correctamente ($createdCount nuevos, $updatedCount actualizados).$avisoTope"
                 )
             } catch (e: Exception) {
                 onResult(false, 0, 0, 0, "Error al importar productos: ${e.localizedMessage ?: e.message}")
@@ -5643,6 +5756,22 @@ class PosViewModel(
                 return replyText
             }
             is PendingAssistantAction.CreateQuoteAction -> {
+                if (isTrialExpired() || !canProcessMoreInvoicesToday()) {
+                    val deny = if (isTrialExpired()) {
+                        "⛔ El período de prueba de 15 días terminó. Registra una clave de licencia para crear presupuestos."
+                    } else {
+                        "⛔ ${movementLimitMessage()}"
+                    }
+                    val resolvedDeny = _assistantMessages.value.map {
+                        if (it.pendingAction != null && !it.isConfirmedOrResolved) it.copy(isConfirmedOrResolved = true) else it
+                    }
+                    _assistantMessages.value = resolvedDeny + AssistantChatMessage(
+                        sender = AssistantSender.ASSISTANT,
+                        text = deny,
+                        isConfirmedOrResolved = true
+                    )
+                    return deny
+                }
                 if (action.items.isEmpty()) {
                     val warn = "⚠️ El presupuesto no tiene productos."
                     _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(

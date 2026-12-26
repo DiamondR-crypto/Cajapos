@@ -507,6 +507,14 @@ fun SuppliersScreen(viewModel: PosViewModel) {
         var islrRetentionPercentage by remember { mutableStateOf("2.0") } // 0, 1, 2, 3, 5
         var voucherNumberInput by remember { mutableStateOf("") }
 
+        // Productos que ingresan con esta compra (igual que la via escaneada).
+        val lineasCompra = remember { mutableStateListOf<PosViewModel.PurchaseLineInput>() }
+        var lineaBusqueda by remember { mutableStateOf("") }
+        var lineaProductoId by remember { mutableStateOf<Int?>(null) }
+        var lineaCantidad by remember { mutableStateOf("") }
+        var lineaCosto by remember { mutableStateOf("") }
+        var lineaMenuAbierto by remember { mutableStateOf(false) }
+
         val parsedSubtotal = subtotalAmt.replace(",", ".").toDoubleOrNull() ?: 0.0
         val calculatedIva = if (parsedSubtotal > 0) parsedSubtotal * 0.16 else 0.0
         val grandTotal = parsedSubtotal + calculatedIva
@@ -711,6 +719,118 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                         shape = RoundedCornerShape(10.dp)
                     )
+
+                    HorizontalDivider()
+                    Text(
+                        "Productos que ingresan al inventario",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        "Opcional. Lo que agregues acá suma existencias igual que una factura escaneada.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Box {
+                        OutlinedTextField(
+                            value = lineaBusqueda,
+                            onValueChange = {
+                                lineaBusqueda = it
+                                lineaProductoId = null
+                                lineaMenuAbierto = true
+                            },
+                            label = { Text("Buscar producto") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        DropdownMenu(
+                            expanded = lineaMenuAbierto && lineaBusqueda.isNotBlank(),
+                            onDismissRequest = { lineaMenuAbierto = false }
+                        ) {
+                            products
+                                .filter {
+                                    it.name.contains(lineaBusqueda, ignoreCase = true) ||
+                                        it.code.contains(lineaBusqueda, ignoreCase = true)
+                                }
+                                .take(8)
+                                .forEach { prod ->
+                                    DropdownMenuItem(
+                                        text = { Text("${prod.name} (stock ${prod.stock})") },
+                                        onClick = {
+                                            lineaProductoId = prod.id
+                                            lineaBusqueda = prod.name
+                                            lineaCosto = if (prod.costPriceUsd > 0) prod.costPriceUsd.toString() else ""
+                                            lineaMenuAbierto = false
+                                        }
+                                    )
+                                }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = lineaCantidad,
+                            onValueChange = { lineaCantidad = it },
+                            label = { Text("Cantidad") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = lineaCosto,
+                            onValueChange = { lineaCosto = it },
+                            label = { Text("Costo unit. USD") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        Button(
+                            onClick = {
+                                val qty = lineaCantidad.replace(",", ".").toDoubleOrNull() ?: 0.0
+                                val pid = lineaProductoId
+                                if (pid != null && qty > 0.0) {
+                                    lineasCompra.add(
+                                        PosViewModel.PurchaseLineInput(
+                                            productId = pid,
+                                            quantity = qty,
+                                            unitCostUsd = lineaCosto.replace(",", ".").toDoubleOrNull() ?: 0.0
+                                        )
+                                    )
+                                    lineaBusqueda = ""
+                                    lineaProductoId = null
+                                    lineaCantidad = ""
+                                    lineaCosto = ""
+                                }
+                            },
+                            enabled = lineaProductoId != null && (lineaCantidad.replace(",", ".").toDoubleOrNull() ?: 0.0) > 0.0
+                        ) { Text("Agregar") }
+                    }
+
+                    lineasCompra.forEachIndexed { idx, linea ->
+                        val prodNombre = products.find { it.id == linea.productId }?.name ?: "Producto ${linea.productId}"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "$prodNombre • ${linea.quantity} u. • costo \$${String.format(Locale.US, "%.2f", linea.unitCostUsd)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { lineasCompra.removeAt(idx) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Quitar", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -729,7 +849,8 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                                 retencionIslrUsd = retencionIslrVal,
                                 retencionIslrPercentage = if (applyRetentions) parsedIslrPerc else 0.0,
                                 withholdingVoucherNumber = if (applyRetentions) voucherNumberInput.trim() else "",
-                                withholdingStatus = if (applyRetentions && (retencionIvaVal > 0 || retencionIslrVal > 0)) "PENDIENTE_ENTERA" else "NO_APLICA"
+                                withholdingStatus = if (applyRetentions && (retencionIvaVal > 0 || retencionIslrVal > 0)) "PENDIENTE_ENTERA" else "NO_APLICA",
+                                items = lineasCompra.toList()
                             )
                             showInvoiceDialog = false
                         }

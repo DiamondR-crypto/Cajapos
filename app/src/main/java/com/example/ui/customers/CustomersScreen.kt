@@ -225,6 +225,9 @@ fun EditCustomerDialog(
     var phone by remember { mutableStateOf(customer.phone) }
     var email by remember { mutableStateOf(customer.email) }
     var address by remember { mutableStateOf(customer.address) }
+    var isWithholdingAgent by remember { mutableStateOf(customer.isWithholdingAgent) }
+    var ivaPerc by remember { mutableStateOf(customer.ivaRetentionPercentage.toString()) }
+    var islrPerc by remember { mutableStateOf(customer.islrRetentionPercentage.toString()) }
 
     KeyboardAwareAlertDialog(
         onDismissRequest = onDismiss,
@@ -266,6 +269,37 @@ fun EditCustomerDialog(
                     label = { Text("Dirección") },
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = isWithholdingAgent,
+                        onCheckedChange = { isWithholdingAgent = it }
+                    )
+                    Text(
+                        "Agente de retención SENIAT",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+                if (isWithholdingAgent) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = ivaPerc,
+                            onValueChange = { ivaPerc = it },
+                            label = { Text("Retención IVA %") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f).bringIntoViewOnFocus()
+                        )
+                        OutlinedTextField(
+                            value = islrPerc,
+                            onValueChange = { islrPerc = it },
+                            label = { Text("Retención ISLR %") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f).bringIntoViewOnFocus()
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -277,7 +311,12 @@ fun EditCustomerDialog(
                             documentId = documentId.trim(),
                             phone = phone.trim(),
                             email = email.trim(),
-                            address = address.trim()
+                            address = address.trim(),
+                            isWithholdingAgent = isWithholdingAgent,
+                            ivaRetentionPercentage = ivaPerc.replace(",", ".").toDoubleOrNull()
+                                ?: customer.ivaRetentionPercentage,
+                            islrRetentionPercentage = islrPerc.replace(",", ".").toDoubleOrNull()
+                                ?: customer.islrRetentionPercentage
                         )
                     )
                 }
