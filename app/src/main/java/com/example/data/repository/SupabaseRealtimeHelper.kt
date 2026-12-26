@@ -8,6 +8,8 @@ import com.example.data.remote.SupabasePosMappers.toLocalCustomer
 import com.example.data.remote.SupabasePosMappers.toLocalDeliveryNote
 import com.example.data.remote.SupabasePosMappers.toLocalDeliveryNoteItem
 import com.example.data.remote.SupabasePosMappers.toLocalExpense
+import com.example.data.remote.SupabasePosMappers.toLocalOrder
+import com.example.data.remote.SupabasePosMappers.toLocalOrderItem
 import com.example.data.remote.SupabasePosMappers.toLocalProduct
 import com.example.data.remote.SupabasePosMappers.toLocalPurchaseInvoice
 import com.example.data.remote.SupabasePosMappers.toLocalQuote
@@ -54,7 +56,9 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
             "pos_quote_items",
             "pos_users",
             "pos_cashea_settlements",
-            "pos_terminal_records"
+            "pos_terminal_records",
+            "pos_orders",
+            "pos_order_items"
         )
     }
 
@@ -374,6 +378,37 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                 }
             }
 
+            // 12. Pedidos de la caja (pos_orders / pos_order_items)
+            try {
+                val remoteOrders = client.postgrest["pos_orders"]
+                    .select { filter { eq("ownerEmail", cleanEmail) } }
+                    .decodeList<SupaOrder>()
+                if (remoteOrders.isNotEmpty()) {
+                    val remoteOrderItems = client.postgrest["pos_order_items"]
+                        .select { filter { eq("ownerEmail", cleanEmail) } }
+                        .decodeList<SupaOrderItem>()
+                    val oItemsByOrder = remoteOrderItems.groupBy { it.orderId }
+                    val existingOrders = localRepository.allOrders.first()
+                    for (ro in remoteOrders) {
+                        val existing = existingOrders.find { it.cloudId == ro.id }
+                        if (existing == null) {
+                            val newId = localRepository.insertOrder(ro.toLocalOrder(0)).toInt()
+                            val items = oItemsByOrder[ro.id].orEmpty().map { item ->
+                                val localProdId = cloudToLocalProduct[item.productId]?.id
+                                    ?: mappingDao.getLocalId("product", item.productId)
+                                    ?: 0
+                                item.toLocalOrderItem(newId, ro.id, localProdId)
+                            }
+                            if (items.isNotEmpty()) localRepository.insertOrderItems(items)
+                        } else if (ro.updatedAtMs > existing.updatedAtMs) {
+                            localRepository.updateOrder(ro.toLocalOrder(existing.id))
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Pedidos de la caja desde Supabase: ${e.message}")
+            }
+
             true
         } catch (e: Exception) {
             Log.w(TAG, "Error en pullAllFromSupabaseOnce: ${e.message}")
@@ -626,6 +661,24 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     val oldId = action.oldRecord["id"]?.toString()?.trim('"') ?: return
                     val existing = localRepository.allQuotes.first().find { SupabasePosMappers.quoteCloudId(it) == oldId }
                     if (existing != null) localRepository.deleteQuote(existing.id)
+                }
+                "pos_orders" -> if (action is PostgresAction.Insert || action is PostgresAction.Update) {
+                    val ro = if (action is PostgresAction.Insert) action.decodeRecord<SupaOrder>() else (action as PostgresAction.Update).decodeRecord<SupaOrder>()
+                    val existing = localRepository.allOrders.first().find { it.cloudId == ro.id }
+                    if (existing == null) {
+                        localRepository.insertOrder(ro.toLocalOrder(0))
+                    } else if (ro.updatedAtMs > existing.updatedAtMs) {
+                        localRepository.updateOrder(ro.toLocalOrder(existing.id))
+                    }
+                }
+                "pos_order_items" -> if (action is PostgresAction.Insert) {
+                    val item = action.decodeRecord<SupaOrderItem>()
+                    val orderLocalId = localRepository.allOrders.first().find { it.cloudId == item.orderId }?.id ?: return
+                    val prodId = mappingDao.getLocalId("product", item.productId) ?: 0
+                    val current = localRepository.getItemsByOrderCloudId(item.orderId)
+                    if (current.none { it.cloudId == item.id }) {
+                        localRepository.insertOrderItems(listOf(item.toLocalOrderItem(orderLocalId, item.orderId, prodId)))
+                    }
                 }
                 "pos_quote_items" -> if (action is PostgresAction.Insert) {
                     val item = action.decodeRecord<SupaQuoteItem>()

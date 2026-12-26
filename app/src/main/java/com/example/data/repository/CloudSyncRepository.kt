@@ -13,6 +13,8 @@ import com.example.data.remote.SupabasePosMappers.toSupaCustomer
 import com.example.data.remote.SupabasePosMappers.toSupaDeliveryNote
 import com.example.data.remote.SupabasePosMappers.toSupaDeliveryNoteItem
 import com.example.data.remote.SupabasePosMappers.toSupaExpense
+import com.example.data.remote.SupabasePosMappers.toSupaOrder
+import com.example.data.remote.SupabasePosMappers.toSupaOrderItem
 import com.example.data.remote.SupabasePosMappers.toSupaProduct
 import com.example.data.remote.SupabasePosMappers.toSupaProductUpsertNoStock
 import com.example.data.remote.SupabasePosMappers.toSupaPurchaseInvoice
@@ -755,6 +757,41 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             val saleCid = SupabasePosMappers.saleCloudId(sale)
             val dto = sale.toSupaSale(ownerEmail, ownerUid, localRepository.prefs.deviceUniqueId, saleCid)
             outboxHelper.enqueueUpsert("pos_sales", saleCid, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    /**
+     * Pedido de la caja a Supabase (pos_orders / pos_order_items). Tablas propias, separadas
+     * de la tabla `pedidos` de la tienda publica.
+     */
+    fun enqueueOrder(order: Order, items: List<OrderItem>) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val deviceId = localRepository.prefs.deviceUniqueId
+            val orderCid = SupabasePosMappers.orderCloudId(order)
+            if (order.id > 0) {
+                localRepository.cloudIdMappingDao().upsert(CloudIdMapping(entityType = "order", localId = order.id, cloudId = orderCid))
+            }
+            outboxHelper.enqueueUpsert("pos_orders", orderCid, json.encodeToString(order.toSupaOrder(ownerEmail, ownerUid, deviceId)))
+            items.forEachIndexed { idx, item ->
+                val dto = item.toSupaOrderItem(ownerEmail, orderCid, idx, deviceId)
+                outboxHelper.enqueueUpsert("pos_order_items", dto.id, json.encodeToString(dto))
+            }
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    /** Cambio de estado o de cobro de un pedido ya creado. */
+    fun enqueueOrderStatus(order: Order) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
+        scope.launch {
+            val orderCid = SupabasePosMappers.orderCloudId(order)
+            outboxHelper.enqueueUpsert(
+                "pos_orders",
+                orderCid,
+                json.encodeToString(order.toSupaOrder(ownerEmail, ownerUid, localRepository.prefs.deviceUniqueId))
+            )
             flushPendingWrites(ignoreBackoff = true)
         }
     }

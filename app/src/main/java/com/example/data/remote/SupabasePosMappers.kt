@@ -762,4 +762,107 @@ object SupabasePosMappers {
             rawOcrText = rawOcrText,
             registeredBy = registeredBy
         )
+
+    // ---- Pedidos de la caja ----
+
+    fun orderCloudId(order: Order): String =
+        order.cloudId.ifBlank { canonicalOrderDocId(order) }
+
+    private fun canonicalOrderDocId(order: Order): String {
+        val base = "order_${order.orderNumber}_${order.createdAtMs}_${order.customerDocument}"
+        return base.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
+    }
+
+    fun Order.toSupaOrder(ownerEmail: String, ownerUid: String, deviceId: String): SupaOrder = SupaOrder(
+        id = orderCloudId(this),
+        ownerEmail = ownerEmail.trim().lowercase(),
+        ownerUid = ownerUid,
+        orderNumber = orderNumber.toLong(),
+        saleCloudId = saleCloudId,
+        customerName = customerName,
+        customerDocument = customerDocument,
+        tableLabel = tableLabel,
+        origin = origin,
+        status = status,
+        paymentStatus = paymentStatus,
+        linesCount = linesCount.toLong(),
+        totalUsd = totalUsd,
+        notes = notes,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        createdByUsername = createdByUsername,
+        createdByRole = createdByRole,
+        statusChangedAtMs = statusChangedAtMs,
+        statusChangedBy = statusChangedBy,
+        deliveredAtMs = deliveredAtMs,
+        cancelledAtMs = cancelledAtMs,
+        cancelledBy = cancelledBy,
+        cancelReason = cancelReason,
+        chargedAtMs = chargedAtMs,
+        chargedBy = chargedBy,
+        stockShortageAtCharge = stockShortageAtCharge,
+        readyNotifiedAtMs = readyNotifiedAtMs,
+        createdByDevice = deviceId
+    )
+
+    fun OrderItem.toSupaOrderItem(ownerEmail: String, orderId: String, position: Int, deviceId: String): SupaOrderItem =
+        SupaOrderItem(
+            id = cloudId.ifBlank { "${orderId}_item_$position" }.take(128),
+            ownerEmail = ownerEmail.trim().lowercase(),
+            orderId = orderId,
+            productId = productCloudId,
+            productName = productName,
+            quantity = quantity,
+            priceUsd = priceUsd,
+            taxExempt = taxExempt,
+            notes = notes,
+            position = position.toLong(),
+            createdByDevice = deviceId
+        )
+
+
+    fun SupaOrder.toLocalOrder(localId: Int): Order = Order(
+        id = localId,
+        cloudId = id,
+        orderNumber = orderNumber.toInt(),
+        saleCloudId = saleCloudId,
+        saleLocalId = 0,
+        customerName = customerName,
+        customerDocument = customerDocument,
+        tableLabel = tableLabel,
+        origin = origin.ifBlank { OrderOrigin.CAJA },
+        status = status.ifBlank { OrderStatus.PENDIENTE },
+        paymentStatus = paymentStatus.ifBlank { OrderPaymentStatus.POR_COBRAR },
+        linesCount = linesCount.toInt(),
+        totalUsd = totalUsd,
+        notes = notes,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+        createdByUsername = createdByUsername,
+        createdByRole = createdByRole,
+        statusChangedAtMs = statusChangedAtMs,
+        statusChangedBy = statusChangedBy,
+        deliveredAtMs = deliveredAtMs,
+        cancelledAtMs = cancelledAtMs,
+        cancelledBy = cancelledBy,
+        cancelReason = cancelReason,
+        chargedAtMs = chargedAtMs,
+        chargedBy = chargedBy,
+        stockShortageAtCharge = stockShortageAtCharge,
+        readyNotifiedAtMs = readyNotifiedAtMs
+    )
+
+    fun SupaOrderItem.toLocalOrderItem(orderLocalId: Int, orderCloudId: String, localProductId: Int): OrderItem = OrderItem(
+        cloudId = id,
+        orderLocalId = orderLocalId,
+        orderCloudId = orderCloudId,
+        productCloudId = productId,
+        productName = productName,
+        quantity = quantity,
+        priceUsd = priceUsd,
+        taxExempt = taxExempt,
+        notes = notes,
+        position = position.toInt()
+    )
+
 }

@@ -3328,6 +3328,24 @@ class PosViewModel(
                 cloudSyncRepository.enqueueSaleRpc(savedSale, savedItems, preSaleCatalog, stockQuantities)
                 clearCart()
                 onSuccess(savedSale)
+                if (linkedOrderId != null) {
+                    // El pedido cobrado tiene que quedar COBRADO tambien en local y en Supabase,
+                    // no solo en Firestore.
+                    val nowMs = System.currentTimeMillis()
+                    repository.getOrderByCloudId(linkedOrderId)?.let { order ->
+                        val charged = order.copy(
+                            paymentStatus = OrderPaymentStatus.COBRADO,
+                            saleCloudId = com.example.data.remote.FirestoreMappers.canonicalSaleDocId(savedSale),
+                            saleLocalId = saleId,
+                            chargedAtMs = nowMs,
+                            chargedBy = _currentUser.value?.username.orEmpty(),
+                            stockShortageAtCharge = linkedShortage,
+                            updatedAtMs = nowMs
+                        )
+                        repository.updateOrder(charged)
+                        cloudSyncRepository.enqueueOrderStatus(charged)
+                    }
+                }
                 if (noteToInvoiceId != null) {
                     // La nota queda facturada: no se puede volver a facturar ni anular devolviendo stock.
                     repository.markDeliveryNoteAsInvoiced(noteToInvoiceId)
@@ -4090,6 +4108,8 @@ class PosViewModel(
                     repository.insertOrderItems(orderItems)
                 }
 
+                // Supabase primero (outbox): asi el pedido sale del telefono aunque no haya red.
+                cloudSyncRepository.enqueueOrder(savedOrder, orderItems)
                 // Escritura inmediata transaccional; si falla la red queda local para reconciliación al iniciar
                 if (!prefs.supabaseOnly) firestoreSyncRepository.recordOrderAtomically(savedOrder, orderItems)
                 onDone(savedOrder)
@@ -4157,6 +4177,7 @@ class PosViewModel(
                     )
                 }
                 repository.insertOrderItems(orderItems)
+                cloudSyncRepository.enqueueOrder(savedOrder, orderItems)
                 if (!prefs.supabaseOnly) firestoreSyncRepository.recordOrderAtomically(savedOrder, orderItems)
                 onDone(savedOrder)
             } catch (e: Exception) {
@@ -4210,7 +4231,19 @@ class PosViewModel(
                     reason = reason
                 )
             } else {
-                repository.updateOrder(order.copy(status = targetStatus, updatedAtMs = System.currentTimeMillis()))
+                val nowMs = System.currentTimeMillis()
+                val updated = order.copy(
+                    status = targetStatus,
+                    updatedAtMs = nowMs,
+                    statusChangedAtMs = nowMs,
+                    statusChangedBy = actor,
+                    deliveredAtMs = if (targetStatus == OrderStatus.ENTREGADO) nowMs else order.deliveredAtMs,
+                    cancelledAtMs = if (targetStatus == OrderStatus.CANCELADO) nowMs else order.cancelledAtMs,
+                    cancelledBy = if (targetStatus == OrderStatus.CANCELADO) actor else order.cancelledBy,
+                    cancelReason = if (targetStatus == OrderStatus.CANCELADO) reason else order.cancelReason
+                )
+                repository.updateOrder(updated)
+                cloudSyncRepository.enqueueOrderStatus(updated)
                 Result.success(Unit)
             }
             res.onSuccess {
@@ -4271,6 +4304,24 @@ class PosViewModel(
             val res = if (!prefs.supabaseOnly) {
                 firestoreSyncRepository.cancelOrderLinkedToSale(sale, _currentUser.value?.username.orEmpty())
             } else {
+                val actor = _currentUser.value?.username.orEmpty()
+                val linked = repository.allOrders.firstOrNull().orEmpty().firstOrNull {
+                    it.saleCloudId == sale.let { s -> com.example.data.remote.FirestoreMappers.canonicalSaleDocId(s) }
+                }
+                if (linked != null && linked.status != OrderStatus.CANCELADO) {
+                    val nowMs = System.currentTimeMillis()
+                    val cancelled = linked.copy(
+                        status = OrderStatus.CANCELADO,
+                        updatedAtMs = nowMs,
+                        statusChangedAtMs = nowMs,
+                        statusChangedBy = actor,
+                        cancelledAtMs = nowMs,
+                        cancelledBy = actor,
+                        cancelReason = "Venta anulada"
+                    )
+                    repository.updateOrder(cancelled)
+                    cloudSyncRepository.enqueueOrderStatus(cancelled)
+                }
                 Result.success(Unit)
             }
             res.onSuccess { onResult?.invoke(true, "Pedido enlazado cancelado.") }

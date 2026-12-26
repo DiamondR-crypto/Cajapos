@@ -432,3 +432,55 @@ data class PendingDeletePayload(
     val id: String,
     val idColumn: String = "id"
 )
+
+/**
+ * Pedido creado en la caja (modulo Pedidos). No tiene relacion con la tabla `pedidos`
+ * de la tienda publica, que es otro flujo y solo se lee desde la app.
+ */
+@Serializable
+data class SupaOrder(
+    val id: String,
+    val ownerEmail: String,
+    val ownerUid: String = "",
+    val orderNumber: Long = 0,
+    val saleCloudId: String = "",
+    val customerName: String = "",
+    val customerDocument: String = "",
+    val tableLabel: String = "",
+    val origin: String = "",
+    val status: String = "",
+    val paymentStatus: String = "",
+    val linesCount: Long = 0,
+    val totalUsd: Double = 0.0,
+    val notes: String = "",
+    val createdAtMs: Long = 0,
+    val updatedAtMs: Long = 0,
+    val createdByUsername: String = "",
+    val createdByRole: String = "",
+    val statusChangedAtMs: Long = 0,
+    val statusChangedBy: String = "",
+    val deliveredAtMs: Long = 0,
+    val cancelledAtMs: Long = 0,
+    val cancelledBy: String = "",
+    val cancelReason: String = "",
+    val chargedAtMs: Long = 0,
+    val chargedBy: String = "",
+    val stockShortageAtCharge: Boolean = false,
+    val readyNotifiedAtMs: Long = 0,
+    val createdByDevice: String = ""
+)
+
+@Serializable
+data class SupaOrderItem(
+    val id: String,
+    val ownerEmail: String,
+    val orderId: String = "",
+    val productId: String = "",
+    val productName: String = "",
+    val quantity: Double = 0.0,
+    val priceUsd: Double = 0.0,
+    val taxExempt: Boolean = false,
+    val notes: String = "",
+    val position: Long = 0,
+    val createdByDevice: String = ""
+)
