@@ -1183,13 +1183,17 @@ class PosViewModel(
     val isDeviceLimitBlocked: StateFlow<Boolean> = _isDeviceLimitBlocked.asStateFlow()
 
     fun checkDeviceLimit() {
-        if (!prefs.isLicensed || isMasterAccount() || prefs.supabaseOnly) {
+        if (!prefs.isLicensed || isMasterAccount()) {
             prefs.isDeviceLimitBlocked = false
             _isDeviceLimitBlocked.value = false
             return
         }
         viewModelScope.launch {
-            val permitido = firestoreSyncRepository.enforceDeviceLimit(_maxDevices.value).getOrDefault(true)
+            val permitido = if (prefs.supabaseOnly) {
+                cloudSyncRepository.enforceDeviceLimitInSupabase(_maxDevices.value).getOrDefault(true)
+            } else {
+                firestoreSyncRepository.enforceDeviceLimit(_maxDevices.value).getOrDefault(true)
+            }
             prefs.isDeviceLimitBlocked = !permitido
             _isDeviceLimitBlocked.value = !permitido
         }

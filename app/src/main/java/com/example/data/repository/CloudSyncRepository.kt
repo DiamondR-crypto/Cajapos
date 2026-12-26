@@ -944,6 +944,31 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
+    /**
+     * Limite de dispositivos con la tabla pos_devices de Supabase. Falla abierto: sin sesion,
+     * sin red o sin licencia no bloquea la caja.
+     */
+    suspend fun enforceDeviceLimitInSupabase(maxDevices: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (maxDevices <= 0) return@withContext Result.success(true)
+        val client = supabase ?: return@withContext Result.success(true)
+        if (!isConfigured() || !hasActiveSupabaseSession()) return@withContext Result.success(true)
+        val (ownerEmail, _) = resolvedOwnerIdentity() ?: return@withContext Result.success(true)
+        val deviceId = localRepository.prefs.deviceUniqueId.trim()
+        if (deviceId.isBlank()) return@withContext Result.success(true)
+        try {
+            val rows = client.postgrest["pos_devices"]
+                .select { filter { eq("ownerEmail", ownerEmail) } }
+                .decodeList<SupaDevice>()
+            // Orden estable por id: los equipos registrados primero conservan el cupo.
+            val ids = (rows.map { it.id } + deviceId).distinct().sorted()
+            Result.success(deviceId in ids.take(maxDevices))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Limite de dispositivos sin verificar (fail-open): ${e.message}")
+            Result.success(true)
+        }
+    }
+
     fun registerDeviceInSupabase(storeName: String) {
         val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
         val prefs = localRepository.prefs

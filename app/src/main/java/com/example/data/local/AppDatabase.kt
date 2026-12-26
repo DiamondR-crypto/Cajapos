@@ -372,7 +372,10 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_35_36,
                     MIGRATION_36_37
                 )
-                .fallbackToDestructiveMigration()
+                // Solo se permite el borrado para bases anteriores a la version 23, que no tienen
+                // migraciones. Desde la 23 en adelante un cambio de esquema sin su Migration falla
+                // en vez de borrarle los datos al cliente.
+                .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22)
                 .build()
                 INSTANCE = instance
                 instance

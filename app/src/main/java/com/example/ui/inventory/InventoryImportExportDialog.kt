@@ -52,6 +52,7 @@ fun InventoryImportExportDialog(
     var exportFormat by remember { mutableStateOf("CSV") } // "CSV", "JSON" o "PDF"
     var jsonInputText by remember { mutableStateOf("") }
     var replaceAllMode by remember { mutableStateOf(false) }
+    var showReplaceAllConfirm by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var showCsvImportDialog by remember { mutableStateOf(false) }
@@ -577,15 +578,20 @@ fun InventoryImportExportDialog(
                                     statusMessage = "Por favor ingresa o pega el texto JSON con los productos."
                                     return@Button
                                 }
-                                isImporting = true
-                                viewModel.importProductsFromJson(
-                                    jsonString = jsonInputText,
-                                    replaceAll = replaceAllMode
-                                ) { success, count, msg ->
-                                    isImporting = false
-                                    statusMessage = msg
-                                    if (success) {
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                if (replaceAllMode) {
+                                    // Reemplazar borra el catalogo actual: nunca sin confirmar.
+                                    showReplaceAllConfirm = true
+                                } else {
+                                    isImporting = true
+                                    viewModel.importProductsFromJson(
+                                        jsonString = jsonInputText,
+                                        replaceAll = false
+                                    ) { success, count, msg ->
+                                        isImporting = false
+                                        statusMessage = msg
+                                        if (success) {
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 }
                             },
@@ -607,6 +613,45 @@ fun InventoryImportExportDialog(
                 }
             }
         }
+
+    if (showReplaceAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showReplaceAllConfirm = false },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Reemplazar todo el inventario?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se van a borrar los ${products.size} productos actuales de este negocio y a cargar los del JSON. " +
+                        "Las ventas y facturas ya registradas se conservan, pero el catalogo y sus existencias se reemplazan. " +
+                        "Esta accion no se puede deshacer."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showReplaceAllConfirm = false
+                        isImporting = true
+                        viewModel.importProductsFromJson(
+                            jsonString = jsonInputText,
+                            replaceAll = true
+                        ) { success, count, msg ->
+                            isImporting = false
+                            statusMessage = msg
+                            if (success) {
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Si, reemplazar (${products.size} productos)")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReplaceAllConfirm = false }) { Text("Cancelar") }
+            }
+        )
+    }
 
     if (showCsvImportDialog) {
         CsvInventoryImportDialog(
