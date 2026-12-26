@@ -15,6 +15,7 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.ImprentaDigitalRepository
 import com.example.data.repository.ImprentaRechazada
+import com.example.data.repository.ImprentaRechazadaFiscal
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
 import com.example.data.repository.leerNumeroDeRespuesta
@@ -283,9 +284,9 @@ class SevenFixesVerificationTest {
             val r3 = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000003"), items, customerEmail = "test@demo.com")
             assertTrue(r3.exceptionOrNull() is ImprentaSinConfirmar)
 
-            // 4th emission (HTTP 400) -> ImprentaRechazada
+            // 4th emission (HTTP 400) -> rechazo fiscal definitivo
             val r4 = repo.emitirFacturaFiscal(baseSale.copy(fiscalDocNumber = "00000004"), items, customerEmail = "test@demo.com")
-            assertTrue(r4.exceptionOrNull() is ImprentaRechazada)
+            assertTrue(r4.exceptionOrNull() is ImprentaRechazadaFiscal)
 
             // 5th emission (sale with discount and IGTF) -> items match MontoTotalConIVA, payments match TotalAPagar
             val discountedSale = baseSale.copy(
