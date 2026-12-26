@@ -1273,15 +1273,27 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Unica regla de "cuenta maestra": correo del administrador, clave maestra o el usuario
+     * maestro configurado. La usan tanto la propiedad como isMasterAccount(), para que la
+     * pantalla y el asistente no decidan distinto.
+     */
+    private fun calcularCuentaMaestra(emailRaw: String?, key: String?, username: String?): Boolean {
+        val email = emailRaw.orEmpty().trim().lowercase()
+        if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return true
+        if (isMasterKey(key.orEmpty())) return true
+        if (BuildConfig.MASTER_USER.isNotBlank() && username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) return true
+        return false
+    }
+
     val isMasterAccount: StateFlow<Boolean> = combine(
         _licenseKey,
         googleAuthUserEmail,
-        googleAccount
-    ) { key, authEmail, gEmail ->
-        val email = (authEmail ?: gEmail ?: firestoreSyncRepository.currentUserEmail).orEmpty().trim().lowercase()
-        if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return@combine true
-        if (isMasterKey(key)) return@combine true
-        false
+        googleAccount,
+        _currentUser
+    ) { key, authEmail, gEmail, user ->
+        val email = authEmail ?: gEmail ?: firestoreSyncRepository.currentUserEmail
+        calcularCuentaMaestra(email, key, user?.username)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val lowStockAlertProducts: StateFlow<List<Product>> = allProducts
@@ -1723,11 +1735,8 @@ class PosViewModel(
     }
 
     fun isMasterAccount(): Boolean {
-        val email = (googleAuthUserEmail.value ?: googleAccount.value ?: firestoreSyncRepository.currentUserEmail).orEmpty().trim().lowercase()
-        if (email == com.example.data.repository.FirestoreSyncRepository.LICENSE_ADMIN_EMAIL) return true
-        if (isMasterKey(_licenseKey.value)) return true
-        if (BuildConfig.MASTER_USER.isNotBlank() && _currentUser.value?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true) return true
-        return false
+        val email = googleAuthUserEmail.value ?: googleAccount.value ?: firestoreSyncRepository.currentUserEmail
+        return calcularCuentaMaestra(email, _licenseKey.value, _currentUser.value?.username)
     }
 
     fun getMaxProductsAllowed(): Int {
