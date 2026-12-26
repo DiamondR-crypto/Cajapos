@@ -364,6 +364,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             }
         }
 
+    /** Token de la sesion actual, para llamar a las funciones de Supabase. */
+    fun accessTokenActual(): String? = try {
+        supabase?.auth?.currentSessionOrNull()?.accessToken
+    } catch (_: Exception) {
+        null
+    }
+
     fun hasActiveSupabaseSession(): Boolean = try {
         supabase?.auth?.currentSessionOrNull() != null
     } catch (_: Exception) {
