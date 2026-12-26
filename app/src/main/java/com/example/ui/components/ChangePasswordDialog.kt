@@ -98,13 +98,13 @@ fun ChangePasswordDialog(
                         }
                         Column {
                             Text(
-                                "Cambiar Contraseña",
+                                "Cambiar Clave Local",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Plataforma Supabase y Local",
+                                "Clave de acceso de este teléfono",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -387,7 +387,7 @@ fun ChangePasswordDialog(
                             } else {
                                 Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Cambiar Contraseña")
+                                Text("Cambiar Clave Local")
                             }
                         }
                     }

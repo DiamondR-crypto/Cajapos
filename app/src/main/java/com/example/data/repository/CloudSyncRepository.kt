@@ -42,6 +42,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -268,6 +271,98 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             Result.failure(e)
         }
     }
+
+    /**
+     * Proveedor con el que se entro a Supabase: "email" (correo y clave) o "google".
+     * Devuelve null si no hay sesion o si Supabase no lo informa.
+     */
+    suspend fun proveedorSesionSupabase(): String? = withContext(Dispatchers.IO) {
+        val client = supabase ?: return@withContext null
+        try {
+            val user = client.auth.currentUserOrNull() ?: return@withContext null
+            val meta = user.appMetadata
+            val directo = meta?.get("provider")
+                ?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+            if (!directo.isNullOrBlank()) return@withContext directo.trim().lowercase()
+            val lista = meta?.get("providers")?.let {
+                runCatching { it.jsonArray.mapNotNull { p -> p.jsonPrimitive.contentOrNull } }.getOrNull()
+            }
+            when {
+                lista == null -> null
+                lista.any { it.equals("email", ignoreCase = true) } -> "email"
+                else -> lista.firstOrNull()?.trim()?.lowercase()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo leer el proveedor de la sesión: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Solo las cuentas que entran con correo y clave pueden cambiar su clave: las de Google
+     * no tienen clave en Supabase.
+     */
+    suspend fun sesionPermiteCambiarClave(): Boolean {
+        if (!hasActiveSupabaseSession()) return false
+        return proveedorSesionSupabase() == "email"
+    }
+
+    /**
+     * Cambia la clave del usuario de Supabase. Supabase no pide la clave vieja para el cambio,
+     * asi que primero se comprueba volviendo a entrar con la clave actual. No manda correo.
+     */
+    suspend fun cambiarClaveSupabase(claveActual: String, claveNueva: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured()) {
+                return@withContext Result.failure(IllegalStateException("Supabase no está configurado en esta compilación."))
+            }
+            val client = supabase
+                ?: return@withContext Result.failure(IllegalStateException("No se pudo inicializar el cliente de Supabase."))
+            val email = supabaseUserEmail()
+            if (email.isNullOrBlank()) {
+                return@withContext Result.failure(IllegalStateException("No hay una sesión activa. Entra con el correo de tu negocio."))
+            }
+            // 1) La clave actual se comprueba entrando de nuevo con ella.
+            try {
+                client.auth.signInWith(Email) {
+                    this.email = email
+                    this.password = claveActual
+                }
+            } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
+                val texto = (e.message ?: "").lowercase()
+                val esClaveMala = texto.contains("invalid login") || texto.contains("invalid_grant") ||
+                    texto.contains("invalid credentials") || texto.contains("400")
+                if (esClaveMala) {
+                    return@withContext Result.failure(IllegalArgumentException("La contraseña actual no coincide."))
+                }
+                Log.w(TAG, "No se pudo verificar la clave actual: ${e.message}")
+                return@withContext Result.failure(IllegalStateException("No se pudo verificar la contraseña actual. Revisa la conexión."))
+            }
+            if (client.auth.currentSessionOrNull() == null) {
+                return@withContext Result.failure(IllegalStateException("La contraseña actual no coincide."))
+            }
+            // 2) Cambio de clave sobre la sesion ya verificada.
+            try {
+                client.auth.updateUser {
+                    password = claveNueva
+                }
+                Log.i(TAG, "Contraseña de Supabase actualizada por el propio usuario.")
+                Result.success(Unit)
+            } catch (e: Exception) {
+                markHostUnreachableIfNetworkError(e)
+                Log.w(TAG, "No se pudo cambiar la contraseña en Supabase: ${e.message}")
+                val texto = (e.message ?: "").lowercase()
+                val mensaje = when {
+                    texto.contains("weak") || texto.contains("password") && texto.contains("least") ->
+                        "Supabase rechazó la contraseña nueva por ser muy débil."
+                    texto.contains("network") || texto.contains("unable to resolve") ->
+                        "Sin conexión para cambiar la contraseña. Revisa internet."
+                    else -> "No se pudo cambiar la contraseña: ${e.message}"
+                }
+                Result.failure(IllegalStateException(mensaje))
+            }
+        }
 
     fun hasActiveSupabaseSession(): Boolean = try {
         supabase?.auth?.currentSessionOrNull() != null

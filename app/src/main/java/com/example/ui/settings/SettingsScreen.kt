@@ -34,6 +34,7 @@ import com.example.ui.PosViewModel
 import com.example.ui.SEARCH_MODE_BUTTON
 import com.example.ui.SEARCH_MODE_LIVE
 import com.example.ui.SEARCH_MODE_SUBMIT
+import com.example.ui.components.CambiarClaveNubeDialog
 import com.example.ui.components.ChangePasswordDialog
 import com.example.ui.components.LicenseDialog
 import com.example.ui.components.PrinterScanDialog
@@ -168,7 +169,12 @@ fun SettingsScreen(viewModel: PosViewModel) {
     var showPrinterScanDialog by remember { mutableStateOf(false) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showCambiarClaveNubeDialog by remember { mutableStateOf(false) }
+    val puedeCambiarClaveNube by viewModel.puedeCambiarClaveNube.collectAsStateWithLifecycle()
     var showTermsDialog by remember { mutableStateOf(false) }
+
+    // La opcion de cambiar la clave de la nube depende del tipo de cuenta: se revisa al abrir Ajustes.
+    LaunchedEffect(Unit) { viewModel.refrescarPuedeCambiarClaveNube() }
 
     val isAdmin = currentUser == null || currentUser?.role == "ADMIN" || (BuildConfig.MASTER_USER.isNotBlank() && currentUser?.username.equals(BuildConfig.MASTER_USER, ignoreCase = true))
     var showEncryptedExportDialog by remember { mutableStateOf(false) }
@@ -2732,10 +2738,28 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         ) {
                             Icon(Icons.Filled.LockReset, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Cambiar Clave", fontWeight = FontWeight.SemiBold)
+                            Text("Cambiar Clave Local", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 )
+
+                // Cambiar la contraseña de la cuenta del negocio en Supabase.
+                // No aparece en cuentas que entran con Google: esas no tienen contraseña en Supabase.
+                if (puedeCambiarClaveNube) {
+                    OutlinedButton(
+                        onClick = { showCambiarClaveNubeDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("abrir_cambiar_clave_nube"),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    ) {
+                        Icon(Icons.Filled.VpnKey, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Cambiar Contraseña de la Nube", fontWeight = FontWeight.SemiBold)
+                    }
+                }
 
 
                 ResponsivePair(
@@ -3262,6 +3286,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
         ChangePasswordDialog(
             viewModel = viewModel,
             onDismissRequest = { showChangePasswordDialog = false }
+        )
+    }
+
+    if (showCambiarClaveNubeDialog) {
+        CambiarClaveNubeDialog(
+            viewModel = viewModel,
+            onDismissRequest = { showCambiarClaveNubeDialog = false }
         )
     }
 

@@ -274,6 +274,20 @@ class PosViewModel(
     // Hay sesion de nube de verdad (no solo una marca guardada en preferencias).
     private val _haySesionNube = MutableStateFlow(false)
 
+    // Solo las cuentas con correo y clave pueden cambiar su clave: las de Google no tienen clave.
+    private val _puedeCambiarClaveNube = MutableStateFlow(false)
+    val puedeCambiarClaveNube = _puedeCambiarClaveNube.asStateFlow()
+
+    fun refrescarPuedeCambiarClaveNube() {
+        viewModelScope.launch {
+            _puedeCambiarClaveNube.value = try {
+                cloudSyncRepository.sesionPermiteCambiarClave()
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
     val isGoogleSignedIn: StateFlow<Boolean> = combine(
         _backupMode,
         _googleAccount,
@@ -338,6 +352,7 @@ class PosViewModel(
         _ownerUid.value = prefs.ownerUid
         // Si la sesion acaba de quedar activa (login, reintento), se levanta el canal de pedidos.
         if (_isSupabaseSessionActive.value && prefs.ordersEnabled) ensurePedidosRealtime()
+        refrescarPuedeCambiarClaveNube()
     }
 
     fun setSupabaseOnly(enabled: Boolean) {
@@ -2397,6 +2412,49 @@ class PosViewModel(
     fun resetBackupMode() {
         prefs.backupMode = ""
         _backupMode.value = null
+    }
+
+    /**
+     * Cambia la clave de Supabase del propio cliente. La clave local de este telefono (el PIN de
+     * los usuarios) es otra cosa y no se toca aqui.
+     */
+    fun cambiarClaveNube(
+        claveActual: String,
+        claveNueva: String,
+        confirmacion: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        when {
+            claveActual.isBlank() -> {
+                onResult(false, "Escribe tu contraseña actual.")
+                return
+            }
+            claveNueva.isBlank() -> {
+                onResult(false, "Escribe la contraseña nueva.")
+                return
+            }
+            claveNueva.length < 6 -> {
+                onResult(false, "La contraseña nueva debe tener al menos 6 caracteres.")
+                return
+            }
+            claveNueva != confirmacion -> {
+                onResult(false, "La contraseña nueva y la confirmación no coinciden.")
+                return
+            }
+            claveNueva == claveActual -> {
+                onResult(false, "La contraseña nueva debe ser distinta de la actual.")
+                return
+            }
+        }
+        viewModelScope.launch {
+            cloudSyncRepository.cambiarClaveSupabase(claveActual, claveNueva)
+                .onSuccess {
+                    onResult(true, "Contraseña cambiada. Úsala la próxima vez que entres con el correo del negocio.")
+                }
+                .onFailure { err ->
+                    onResult(false, err.message ?: "No se pudo cambiar la contraseña.")
+                }
+        }
     }
 
     fun changeCloudPassword(
