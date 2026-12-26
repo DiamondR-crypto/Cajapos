@@ -79,6 +79,27 @@ android {
   }
 }
 
+// Robolectric descarga su jar android-all en tiempo de ejecucion. En CI ese fetch falla
+// (sin salida directa a Maven desde el proceso de pruebas), asi que se resuelve como
+// dependencia de Gradle y Robolectric corre en modo offline contra esa copia local.
+val robolectricAndroidAll by configurations.creating {
+  isCanBeConsumed = false
+  isCanBeResolved = true
+}
+
+val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
+
+val copyRobolectricDeps by tasks.registering(Copy::class) {
+  from(robolectricAndroidAll)
+  into(robolectricDepsDir)
+}
+
+tasks.withType(org.gradle.api.tasks.testing.Test::class.java).configureEach {
+  dependsOn(copyRobolectricDeps)
+  systemProperty("robolectric.offline", "true")
+  systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
+}
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
@@ -153,6 +174,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  robolectricAndroidAll("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
