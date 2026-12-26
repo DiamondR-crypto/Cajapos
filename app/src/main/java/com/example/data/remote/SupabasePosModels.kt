@@ -192,7 +192,9 @@ data class SupaSale(
     val customerEmail: String = "",
     val fiscalStatus: String = "NO_APLICA",
     val fiscalDocNumber: String = "",
-    val createdByDevice: String = ""
+    val createdByDevice: String = "",
+    /** true solo si la venta fue anulada; null en las ventas normales y en las filas viejas. */
+    val anulada: Boolean? = null
 )
 
 @Serializable

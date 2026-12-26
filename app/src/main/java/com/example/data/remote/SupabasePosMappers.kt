@@ -370,7 +370,8 @@ object SupabasePosMappers {
         customerEmail = customerEmail,
         fiscalStatus = fiscalStatus.ifBlank { "NO_APLICA" },
         fiscalDocNumber = fiscalDocNumber,
-        createdByDevice = deviceId
+        createdByDevice = deviceId,
+        anulada = if (anulada) true else null
     )
 
     fun SupaSale.toLocalSale(existingId: Int = 0): Sale = Sale(
@@ -407,7 +408,8 @@ object SupabasePosMappers {
         withholdingStatus = withholdingStatus.ifBlank { "SIN_RETENCION" },
         customerEmail = customerEmail,
         fiscalStatus = fiscalStatus.ifBlank { "NO_APLICA" },
-        fiscalDocNumber = fiscalDocNumber
+        fiscalDocNumber = fiscalDocNumber,
+        anulada = anulada == true
     )
 
     fun SaleItem.toSupaSaleItem(

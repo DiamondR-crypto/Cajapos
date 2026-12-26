@@ -3042,6 +3042,10 @@ class PosViewModel(
     ) {
         viewModelScope.launch {
             val ok = repository.voidSale(sale.id, motivo, restoreStockFromItems)
+            if (ok) {
+                // Que las otras cajas la vean anulada (pos_sales.anulada).
+                cloudSyncRepository.enqueueSaleUpdate(sale.copy(anulada = true))
+            }
             onResult(
                 if (ok) "Venta #${sale.id} anulada."
                 else "No se pudo anular la venta #${sale.id} (¿ya estaba anulada?)."

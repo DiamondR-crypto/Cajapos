@@ -289,10 +289,10 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     val newSaleId = localRepository.insertImportedSale(rs.toLocalSale(0), items).toInt()
                     mappingDao.upsert(CloudIdMapping(entityType = "sale", localId = newSaleId, cloudId = rs.id))
                 } else {
-                    // La anulacion es local: al refrescar no se pisa.
+                    // Si la nube no dice nada (null), se respeta la anulacion local.
                     localRepository.updateSale(
                         rs.toLocalSale(existing.id).copy(
-                            anulada = existing.anulada,
+                            anulada = rs.anulada ?: existing.anulada,
                             anuladaMotivo = existing.anuladaMotivo,
                             anuladaAt = existing.anuladaAt,
                             stockDeducido = existing.stockDeducido
@@ -594,7 +594,7 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                         } else {
                             localRepository.updateSale(
                                 rs.toLocalSale(existing.id).copy(
-                                    anulada = existing.anulada,
+                                    anulada = rs.anulada ?: existing.anulada,
                                     anuladaMotivo = existing.anuladaMotivo,
                                     anuladaAt = existing.anuladaAt,
                                     stockDeducido = existing.stockDeducido

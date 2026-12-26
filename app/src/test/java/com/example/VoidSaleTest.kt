@@ -9,6 +9,9 @@ import com.example.data.local.PreferencesManager
 import com.example.data.local.Product
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
+import com.example.data.remote.SupabasePosMappers
+import com.example.data.remote.SupabasePosMappers.toLocalSale
+import com.example.data.remote.SupabasePosMappers.toSupaSale
 import com.example.data.repository.AppRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -17,6 +20,7 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -161,5 +165,28 @@ class VoidSaleTest {
         assertEquals(1, database.saleDao().getFiscalSalesToRetry().size)
         assertTrue(repository.voidSale(saleId, "Anulada"))
         assertEquals(0, database.saleDao().getFiscalSalesToRetry().size)
+    }
+
+    @Test
+    fun laAnulacionViajaEnElDtoDeLaNubeYLasVentasViejasSiguenIgual() {
+        val normal = sale(10.0)
+        val dtoNormal = SupabasePosMappers.run { normal.toSupaSale("dueno@x.com", "uid-1", "dev-1") }
+        // Una venta normal no escribe nada: la columna queda nula.
+        assertNull(dtoNormal.anulada)
+        assertFalse(SupabasePosMappers.run { dtoNormal.toLocalSale(7).anulada })
+
+        val anulada = normal.copy(anulada = true)
+        val dtoAnulada = SupabasePosMappers.run { anulada.toSupaSale("dueno@x.com", "uid-1", "dev-1") }
+        assertEquals(true, dtoAnulada.anulada)
+        assertTrue(SupabasePosMappers.run { dtoAnulada.toLocalSale(7).anulada })
+
+        // Una fila vieja, guardada antes de que existiera la columna, se sigue leyendo igual.
+        val json = Json { ignoreUnknownKeys = true }
+        val dtoViejo = json.decodeFromString(
+            com.example.data.remote.SupaSale.serializer(),
+            """{"id":"s1","ownerEmail":"dueno@x.com","ownerUid":"uid-1","timestamp":1700000000000,"totalUsd":10.0}"""
+        )
+        assertNull(dtoViejo.anulada)
+        assertFalse(SupabasePosMappers.run { dtoViejo.toLocalSale(9).anulada })
     }
 }
