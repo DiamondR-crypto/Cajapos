@@ -3195,12 +3195,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(
                                     containerColor = when (notif.type) {
+                                        com.example.ui.NotificationType.ORDER -> Color(0xFFEFF6FF)
                                         com.example.ui.NotificationType.LOW_STOCK -> Color(0xFFFEF2F2)
                                         com.example.ui.NotificationType.LICENSE_EXPIRY -> Color(0xFFFFF7ED)
                                         com.example.ui.NotificationType.SYSTEM_ALERT -> Color(0xFFEFF6FF)
                                     }
                                 ),
                                 border = BorderStroke(1.dp, when (notif.type) {
+                                    com.example.ui.NotificationType.ORDER -> Color(0xFFBFDBFE)
                                     com.example.ui.NotificationType.LOW_STOCK -> Color(0xFFFECACA)
                                     com.example.ui.NotificationType.LICENSE_EXPIRY -> Color(0xFFFED7AA)
                                     com.example.ui.NotificationType.SYSTEM_ALERT -> Color(0xFFBFDBFE)
@@ -3210,6 +3212,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Icon(
                                             imageVector = when (notif.type) {
+                                                com.example.ui.NotificationType.ORDER -> Icons.Filled.ShoppingBag
                                                 com.example.ui.NotificationType.LOW_STOCK -> Icons.Filled.Inventory
                                                 com.example.ui.NotificationType.LICENSE_EXPIRY -> Icons.Filled.VpnKey
                                                 com.example.ui.NotificationType.SYSTEM_ALERT -> Icons.Filled.Warning
@@ -3217,6 +3220,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                             tint = when (notif.type) {
+                                                com.example.ui.NotificationType.ORDER -> Color(0xFF1D4ED8)
                                                 com.example.ui.NotificationType.LOW_STOCK -> Color(0xFFDC2626)
                                                 com.example.ui.NotificationType.LICENSE_EXPIRY -> Color(0xFFD97706)
                                                 com.example.ui.NotificationType.SYSTEM_ALERT -> Color(0xFF2563EB)

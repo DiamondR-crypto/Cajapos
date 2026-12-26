@@ -358,6 +358,7 @@ fun InventoryAlertsDialog(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(
                                 containerColor = when (notif.type) {
+                                    NotificationType.ORDER -> Color(0xFFEFF6FF)
                                     NotificationType.LOW_STOCK -> Color(0xFFFEF2F2)
                                     NotificationType.LICENSE_EXPIRY -> Color(0xFFFFF7ED)
                                     NotificationType.SYSTEM_ALERT -> Color(0xFFEFF6FF)
@@ -366,6 +367,7 @@ fun InventoryAlertsDialog(
                             border = BorderStroke(
                                 1.dp,
                                 when (notif.type) {
+                                    NotificationType.ORDER -> Color(0xFFBFDBFE)
                                     NotificationType.LOW_STOCK -> Color(0xFFFECACA)
                                     NotificationType.LICENSE_EXPIRY -> Color(0xFFFED7AA)
                                     NotificationType.SYSTEM_ALERT -> Color(0xFFBFDBFE)
@@ -379,6 +381,7 @@ fun InventoryAlertsDialog(
                                 ) {
                                     Icon(
                                         imageVector = when (notif.type) {
+                                            NotificationType.ORDER -> Icons.Filled.ShoppingBag
                                             NotificationType.LOW_STOCK -> Icons.Filled.Inventory
                                             NotificationType.LICENSE_EXPIRY -> Icons.Filled.VpnKey
                                             NotificationType.SYSTEM_ALERT -> Icons.Filled.Warning
@@ -386,6 +389,7 @@ fun InventoryAlertsDialog(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                         tint = when (notif.type) {
+                                            NotificationType.ORDER -> Color(0xFF1D4ED8)
                                             NotificationType.LOW_STOCK -> Color(0xFFDC2626)
                                             NotificationType.LICENSE_EXPIRY -> Color(0xFFD97706)
                                             NotificationType.SYSTEM_ALERT -> Color(0xFF2563EB)
