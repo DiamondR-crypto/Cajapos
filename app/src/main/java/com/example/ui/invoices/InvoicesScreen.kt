@@ -174,7 +174,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.syncPendingFiscalInvoices(context) }
+                        .clickable { viewModel.syncPendingFiscalInvoices(context, includeFailed = true) }
                 ) {
                     ResponsiveActionRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -202,7 +202,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                         },
                         action = {
                             Button(
-                                onClick = { viewModel.syncPendingFiscalInvoices(context) },
+                                onClick = { viewModel.syncPendingFiscalInvoices(context, includeFailed = true) },
                                 enabled = !isSyncingFiscalInvoices,
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                                 shape = RoundedCornerShape(8.dp),
@@ -560,15 +560,13 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                if (sale.fiscalStatus == "PENDIENTE") {
-                                                    TextButton(
-                                                        onClick = { viewModel.syncPendingFiscalInvoices(context) },
-                                                        enabled = !isSyncingFiscalInvoices,
-                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                        modifier = Modifier.testTag("retry_fiscal_button_${sale.id}")
-                                                    ) {
-                                                        Text("Reintentar", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                                    }
+                                                TextButton(
+                                                    onClick = { viewModel.syncPendingFiscalInvoices(context, includeFailed = true) },
+                                                    enabled = !isSyncingFiscalInvoices,
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier.testTag("retry_fiscal_button_${sale.id}")
+                                                ) {
+                                                    Text("Reintentar", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                                 if (sale.fiscalStatus == "FALLIDA") {
                                                     TextButton(

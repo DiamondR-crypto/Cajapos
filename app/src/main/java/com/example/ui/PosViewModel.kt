@@ -35,6 +35,7 @@ import com.example.data.repository.GeminiRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
 import com.example.data.repository.ImprentaRechazada
+import com.example.data.repository.ImprentaRechazadaFiscal
 import com.example.data.repository.ImprentaSinConexion
 import com.example.data.repository.ImprentaSinConfirmar
 import com.example.data.repository.CatalogoRepository
@@ -1051,6 +1052,8 @@ class PosViewModel(
     private val _activeLinkedOrderCloudId = MutableStateFlow<String?>(null)
     val activeLinkedOrderCloudId = _activeLinkedOrderCloudId.asStateFlow()
     private val _activeLinkedOrderShortage = MutableStateFlow(false)
+    // Nota de entrega que se esta facturando: su mercancia ya salio del inventario al crearla.
+    private val _activeDeliveryNoteToInvoiceId = MutableStateFlow<Int?>(null)
     private val _pendingOrderCustomer = MutableStateFlow<Pair<String, String>?>(null)
     val pendingOrderCustomer = _pendingOrderCustomer.asStateFlow()
 
@@ -3124,6 +3127,11 @@ class PosViewModel(
     fun clearCart() {
         _cart.value = emptyList()
         _cartDiscountUsd.value = 0.0
+        // Un carrito nuevo no puede seguir enlazado a un pedido, a una nota ni a un cliente anterior.
+        _activeLinkedOrderCloudId.value = null
+        _activeLinkedOrderShortage.value = false
+        _pendingOrderCustomer.value = null
+        _activeDeliveryNoteToInvoiceId.value = null
     }
 
     private val saleInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -3286,7 +3294,21 @@ class PosViewModel(
         viewModelScope.launch {
             try {
                 val preSaleCatalog = repository.allProducts.firstOrNull().orEmpty()
-                val saleId = repository.processSaleAndGetId(sale, items).toInt()
+                val linkedOrderId = _activeLinkedOrderCloudId.value
+                val linkedShortage = _activeLinkedOrderShortage.value
+                val noteToInvoiceId = _activeDeliveryNoteToInvoiceId.value
+                // Si esta venta factura una nota de entrega, esa mercancia ya se desconto del inventario
+                // al crear la nota: solo se descuenta la diferencia agregada despues en el carrito.
+                val preDeductedQuantities = if (noteToInvoiceId != null) {
+                    repository.getItemsForDeliveryNoteDirect(noteToInvoiceId)
+                        .groupBy { it.productId }
+                        .mapValues { entry -> entry.value.sumOf { it.quantity } }
+                } else emptyMap()
+                val stockQuantities = if (noteToInvoiceId != null) {
+                    items.map { it.productId to (it.quantity - (preDeductedQuantities[it.productId] ?: 0.0)).coerceAtLeast(0.0) }
+                        .filter { it.second > 0.0001 }
+                } else null
+                val saleId = repository.processSaleAndGetId(sale, items, preDeductedQuantities).toInt()
                 val savedSale = sale.copy(id = saleId)
                 val savedItems = items.map { it.copy(saleId = saleId) }
                 aiLearningMemory.recordBillingPattern(
@@ -3299,19 +3321,23 @@ class PosViewModel(
                     paymentCasheaUsd = paymentCasheaUsd,
                     itemNames = items.map { it.productName }
                 )
-                cloudSyncRepository.enqueueSaleRpc(savedSale, savedItems, preSaleCatalog)
+                cloudSyncRepository.enqueueSaleRpc(savedSale, savedItems, preSaleCatalog, stockQuantities)
                 clearCart()
                 onSuccess(savedSale)
-                val linkedOrderId = _activeLinkedOrderCloudId.value
-                val linkedShortage = _activeLinkedOrderShortage.value
-                _activeLinkedOrderCloudId.value = null
-                _activeLinkedOrderShortage.value = false
+                if (noteToInvoiceId != null) {
+                    // La nota queda facturada: no se puede volver a facturar ni anular devolviendo stock.
+                    repository.markDeliveryNoteAsInvoiced(noteToInvoiceId)
+                    repository.getDeliveryNoteById(noteToInvoiceId)?.let { note ->
+                        cloudSyncRepository.enqueueDeliveryNoteStatusOrCancel(note.copy(status = "FACTURADO"))
+                    }
+                }
                 val txRes = if (!prefs.supabaseOnly) {
                     firestoreSyncRepository.recordSaleAtomically(
                         savedSale,
                         savedItems,
                         preSaleCatalog,
                         linkedOrderCloudId = linkedOrderId,
+                        stockQuantitiesOverride = stockQuantities,
                         actorUsername = _currentUser.value?.username.orEmpty(),
                         stockShortageAtCharge = linkedShortage
                     )
@@ -3347,20 +3373,14 @@ class PosViewModel(
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
                         }.onFailure { err ->
-                            val estado = when (err) {
-                                is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
-                                else -> "FALLIDA"
-                            }
+                            val estado = estadoFiscalPara(err)
                             android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
                             val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         }
                     } catch (e: Exception) {
-                        val estado = when (e) {
-                            is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
-                            else -> "FALLIDA"
-                        }
+                        val estado = estadoFiscalPara(e)
                         android.util.Log.e("PosViewModel", "Fallo en Imprenta Digital ($estado).", e)
                         val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = e.message.orEmpty().take(400))
                         repository.updateSale(updatedFiscal)
@@ -3380,6 +3400,16 @@ class PosViewModel(
 
     private val _isSyncingFiscalInvoices = MutableStateFlow(false)
     val isSyncingFiscalInvoices: StateFlow<Boolean> = _isSyncingFiscalInvoices.asStateFlow()
+
+    /**
+     * Un solo criterio para decidir si una emision fiscal queda en la cola o se marca fallida.
+     * Todo lo que no es un rechazo definitivo de la imprenta queda PENDIENTE y se reintenta:
+     * sin conexion, URL sin configurar, timeout, 5xx, 429 y el codigo 99 (documento ya enviado antes).
+     */
+    private fun estadoFiscalPara(error: Throwable): String = when (error) {
+        is ImprentaRechazadaFiscal -> "FALLIDA"
+        else -> "PENDIENTE"
+    }
 
     fun confirmarFiscal(saleId: Int, context: android.content.Context? = null) {
         viewModelScope.launch {
@@ -3419,7 +3449,11 @@ class PosViewModel(
         }
     }
 
-    fun syncPendingFiscalInvoices(context: android.content.Context? = null, onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null) {
+    fun syncPendingFiscalInvoices(
+        context: android.content.Context? = null,
+        onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null,
+        includeFailed: Boolean = false
+    ) {
         if (!prefs.isImprentaDigitalEnabled) {
             val msg = "La Imprenta Digital API no está habilitada en Ajustes."
             context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() }
@@ -3433,7 +3467,7 @@ class PosViewModel(
             var sent = 0
             var failed = 0
             try {
-                val pending = repository.getPendingFiscalSales().take(5)
+                val pending = (if (includeFailed) repository.getFiscalSalesToRetry() else repository.getPendingFiscalSales()).take(5)
                 if (pending.isEmpty()) {
                     val msg = "No hay facturas fiscales en espera."
                     context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_SHORT).show() }
@@ -3464,10 +3498,7 @@ class PosViewModel(
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
                     }.onFailure { err ->
-                        val estado = when (err) {
-                            is ImprentaSinConexion, is ImprentaRechazada -> "PENDIENTE"
-                            else -> "FALLIDA"
-                        }
+                        val estado = estadoFiscalPara(err)
                         val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
@@ -4223,6 +4254,7 @@ class PosViewModel(
                 CartItem(prod, oi.quantity, customPrice = oi.priceUsd)
             }
             _cart.value = newCart
+            _activeDeliveryNoteToInvoiceId.value = null
             _activeLinkedOrderCloudId.value = order.cloudId
             _activeLinkedOrderShortage.value = shortages.isNotEmpty()
             _pendingOrderCustomer.value = order.customerName to order.customerDocument
@@ -4484,8 +4516,19 @@ class PosViewModel(
 
     fun loadDeliveryNoteToCart(noteId: Int, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            val note = allDeliveryNotes.value.find { it.id == noteId } ?: repository.getDeliveryNoteById(noteId)
+            if (note != null && (note.status == "FACTURADO" || note.status == "ANULADO")) {
+                lastAppContext?.let { ctx ->
+                    val msg = if (note.status == "FACTURADO") {
+                        "La nota ${note.noteNumber} ya fue facturada."
+                    } else {
+                        "La nota ${note.noteNumber} esta anulada."
+                    }
+                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+                return@launch
+            }
             val items = repository.getItemsForDeliveryNoteDirect(noteId)
-            val note = allDeliveryNotes.value.find { it.id == noteId }
             val products = repository.allProducts.firstOrNull() ?: emptyList()
             val newCartItems = mutableListOf<CartItem>()
             for (item in items) {
@@ -4502,6 +4545,9 @@ class PosViewModel(
                 newCartItems.add(CartItem(prod, item.quantity, customPrice = customPrice))
             }
             _cart.value = newCartItems
+            _activeLinkedOrderCloudId.value = null
+            _activeLinkedOrderShortage.value = false
+            _activeDeliveryNoteToInvoiceId.value = noteId
             if (note != null) {
                 _posPrefillCustomer.value = note.customerName to note.customerDocument
             }
@@ -4695,6 +4741,9 @@ class PosViewModel(
                 newCartItems.add(CartItem(prod, item.quantity, customPrice = customPrice))
             }
             _cart.value = newCartItems
+            _activeDeliveryNoteToInvoiceId.value = null
+            _activeLinkedOrderCloudId.value = null
+            _activeLinkedOrderShortage.value = false
             _posPrefillCustomer.value = quote.customerName to quote.customerDocument
             repository.updateQuoteStatus(quote.id, "FACTURADO")
             cloudSyncRepository.enqueueQuoteStatus(quote, "FACTURADO")

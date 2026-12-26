@@ -716,7 +716,12 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
-    fun enqueueSaleRpc(sale: Sale, items: List<SaleItem>, catalogProducts: List<Product>) {
+    fun enqueueSaleRpc(
+        sale: Sale,
+        items: List<SaleItem>,
+        catalogProducts: List<Product>,
+        stockQuantities: List<Pair<Int, Double>>? = null
+    ) {
         val (ownerEmail, ownerUid) = resolvedOwnerIdentity() ?: return
         scope.launch {
             val mappingDao = localRepository.cloudIdMappingDao()
@@ -734,7 +739,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
                 item.toSupaSaleItem(ownerEmail, saleCid, idx, prodCid)
             }
             val deltas = SupabasePosMappers.expandStockDeltas(
-                lineItems = items.map { it.productId to it.quantity },
+                lineItems = stockQuantities ?: items.map { it.productId to it.quantity },
                 catalogProducts = catalogProducts,
                 multiplier = -1.0,
                 localToCloudMap = localToCloud

@@ -2392,7 +2392,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
                 val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
                 val pendingFiscalInvoicesCount = remember(salesForImprenta) {
-                    salesForImprenta.count { it.fiscalStatus == "PENDIENTE" }
+                    salesForImprenta.count { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" }
                 }
                 val isSyncingInvoices by viewModel.isSyncingFiscalInvoices.collectAsStateWithLifecycle()
 
@@ -2444,7 +2444,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             if (pendingFiscalInvoicesCount > 0) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
-                                    onClick = { viewModel.syncPendingFiscalInvoices(context) },
+                                    onClick = { viewModel.syncPendingFiscalInvoices(context, includeFailed = true) },
                                     enabled = !isSyncingInvoices,
                                     shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),

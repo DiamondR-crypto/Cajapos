@@ -46,4 +46,7 @@ interface SaleDao {
 
     @Query("SELECT * FROM sales WHERE fiscalStatus = 'PENDIENTE' ORDER BY timestamp ASC")
     suspend fun getPendingFiscalSales(): List<Sale>
+
+    @Query("SELECT * FROM sales WHERE fiscalStatus IN ('PENDIENTE','FALLIDA') ORDER BY timestamp ASC")
+    suspend fun getFiscalSalesToRetry(): List<Sale>
 }

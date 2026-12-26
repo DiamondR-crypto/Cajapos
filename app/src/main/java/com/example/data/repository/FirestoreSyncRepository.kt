@@ -1294,7 +1294,8 @@ class FirestoreSyncRepository(
         preSaleCatalogProducts: List<Product>,
         linkedOrderCloudId: String? = null,
         actorUsername: String = "",
-        stockShortageAtCharge: Boolean = false
+        stockShortageAtCharge: Boolean = false,
+        stockQuantitiesOverride: List<Pair<Int, Double>>? = null
     ): Result<Unit> {
         if (localRepository.prefs.supabaseOnly) return Result.success(Unit)
         val uid = currentUserId ?: return Result.success(Unit)
@@ -1308,7 +1309,7 @@ class FirestoreSyncRepository(
         }
 
         val stockDeltas = FirestoreMappers.expandStockDeltas(
-            lineItems = items.map { it.productId to it.quantity },
+            lineItems = stockQuantitiesOverride ?: items.map { it.productId to it.quantity },
             catalogProducts = preSaleCatalogProducts,
             multiplier = -1.0
         )

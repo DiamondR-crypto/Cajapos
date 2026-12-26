@@ -92,6 +92,24 @@ jobs:
           test -s app/debug.keystore
           keytool -list -keystore app/debug.keystore -storepass android -alias androiddebugkey | head -3
 
+      - name: Pruebas unitarias
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper
+          fi
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Guardar reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+               app/build/reports/tests/testDebugUnitTest
+               app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+
       - name: Generar keystore de prueba y compilar APK
         run: |
           if [ ! -f ./gradlew ]; then

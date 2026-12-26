@@ -139,6 +139,9 @@ class AppRepository(
         database.saleDao().updateWithholding(saleId, voucherNumber, status)
     suspend fun getPendingFiscalSales(): List<Sale> = database.saleDao().getPendingFiscalSales()
 
+    /** Pendientes mas las marcadas FALLIDA, para el reintento manual desde Facturas y Ajustes. */
+    suspend fun getFiscalSalesToRetry(): List<Sale> = database.saleDao().getFiscalSalesToRetry()
+
     private val fiscalNumberMutex = Mutex()
 
     suspend fun assignFiscalNumber(saleId: Int): String = fiscalNumberMutex.withLock {
@@ -157,13 +160,24 @@ class AppRepository(
         processSaleAndGetId(sale, items)
     }
 
-    suspend fun processSaleAndGetId(sale: Sale, items: List<SaleItem>): Long {
+    /**
+     * [preDeductedQuantities] son las cantidades que ya salieron del inventario antes de esta venta
+     * (por ejemplo, las de una nota de entrega que se esta facturando). Solo se descuenta el resto.
+     */
+    suspend fun processSaleAndGetId(
+        sale: Sale,
+        items: List<SaleItem>,
+        preDeductedQuantities: Map<Int, Double> = emptyMap()
+    ): Long {
         val saleId = database.saleDao().insertSale(sale)
         val itemsWithId = items.map { it.copy(saleId = saleId.toInt()) }
         database.saleDao().insertSaleItems(itemsWithId)
 
         // Deduct inventory
         for (item in items) {
+            val alreadyDeducted = preDeductedQuantities[item.productId] ?: 0.0
+            val qtyToDeduct = (item.quantity - alreadyDeducted).coerceAtLeast(0.0)
+            if (qtyToDeduct <= 0.0001) continue
             val product = database.productDao().getProductById(item.productId)
             if (product != null && !product.isRecipe) {
                 if (product.isCombo) {
@@ -171,13 +185,13 @@ class AppRepository(
                     for (comp in components) {
                         val subProduct = database.productDao().getProductById(comp.productId)
                         if (subProduct != null && !subProduct.isRecipe) {
-                            val qtyToDeduct = comp.quantity * item.quantity
-                            val newStock = maxOf(0.0, subProduct.stock - qtyToDeduct)
+                            val comboQtyToDeduct = comp.quantity * qtyToDeduct
+                            val newStock = maxOf(0.0, subProduct.stock - comboQtyToDeduct)
                             database.productDao().updateProduct(subProduct.copy(stock = newStock))
                         }
                     }
                 } else {
-                    database.productDao().updateProduct(product.copy(stock = maxOf(0.0, product.stock - item.quantity)))
+                    database.productDao().updateProduct(product.copy(stock = maxOf(0.0, product.stock - qtyToDeduct)))
                 }
             }
         }
