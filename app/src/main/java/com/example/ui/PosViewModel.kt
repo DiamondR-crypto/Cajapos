@@ -429,6 +429,24 @@ class PosViewModel(
     companion object {
         internal fun resolveInitialBackendMode(existingMode: String): String =
             existingMode.trim().ifBlank { "SUPABASE" }
+
+        /**
+         * Estado que se escribe en la tabla `pedidos` de la tienda para un estado del modulo
+         * Pedidos. Devuelve null cuando no hay que avisarle nada a la web.
+         */
+        fun estadoTiendaPara(targetStatus: String): String? = when (targetStatus.trim().uppercase()) {
+            OrderStatus.CANCELADO -> "anulado"
+            OrderStatus.ENTREGADO -> "cobrado"
+            OrderStatus.EN_REVISION -> "en_revision"
+            else -> null
+        }
+
+        /** Id del pedido en la tabla `pedidos` de la tienda, o null si el pedido no vino de ahi. */
+        fun pedidoIdDeLaTienda(cloudId: String, origin: String): String? {
+            if (origin != OrderOrigin.CATALOGO) return null
+            if (!cloudId.startsWith("cat:")) return null
+            return cloudId.removePrefix("cat:").trim().ifBlank { null }
+        }
     }
 
     val firestoreSyncError: StateFlow<String?> = firestoreSyncRepository.lastError
@@ -4428,26 +4446,6 @@ class PosViewModel(
             }
         }
         return shortages
-    }
-
-    companion object {
-        /**
-         * Estado que se escribe en la tabla `pedidos` de la tienda para un estado del modulo
-         * Pedidos. Devuelve null cuando no hay que avisarle nada a la web.
-         */
-        fun estadoTiendaPara(targetStatus: String): String? = when (targetStatus.trim().uppercase()) {
-            OrderStatus.CANCELADO -> "anulado"
-            OrderStatus.ENTREGADO -> "cobrado"
-            OrderStatus.EN_REVISION -> "en_revision"
-            else -> null
-        }
-
-        /** Id del pedido en la tabla `pedidos` de la tienda, o null si el pedido no vino de ahi. */
-        fun pedidoIdDeLaTienda(cloudId: String, origin: String): String? {
-            if (origin != OrderOrigin.CATALOGO) return null
-            if (!cloudId.startsWith("cat:")) return null
-            return cloudId.removePrefix("cat:").trim().ifBlank { null }
-        }
     }
 
     /**
