@@ -231,7 +231,11 @@ class SevenFixesVerificationTest {
             val header1 = doc1.getJSONObject("encabezado")
             val idDoc1 = header1.getJSONObject("identificacionDocumento")
             assertEquals("00000001", idDoc1.getString("NumeroDocumento"))
-            assertTrue(idDoc1.getString("HoraEmision").matches(Regex("^\\d{2}:\\d{2}:\\d{2}$")))
+            // La imprenta pide la hora en 12 horas y en minusculas: "05:45:00 am".
+            assertTrue(
+                "HoraEmision inesperada: ${idDoc1.getString("HoraEmision")}",
+                idDoc1.getString("HoraEmision").matches(Regex("^\\d{2}:\\d{2}:\\d{2} (am|pm)$"))
+            )
 
             val buyer1 = header1.getJSONObject("comprador")
             assertEquals("J", buyer1.getString("TipoIdentificacion"))
