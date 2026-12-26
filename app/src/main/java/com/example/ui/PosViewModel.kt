@@ -3525,6 +3525,7 @@ class PosViewModel(
                         )
                         repository.updateOrder(charged)
                         cloudSyncRepository.enqueueOrderStatus(charged)
+                        escribirEstadoEnPedidoDeLaTienda(charged, OrderStatus.ENTREGADO)
                     }
                 }
                 quoteToInvoiceId?.let { quoteId ->
@@ -4429,6 +4430,57 @@ class PosViewModel(
         return shortages
     }
 
+    companion object {
+        /**
+         * Estado que se escribe en la tabla `pedidos` de la tienda para un estado del modulo
+         * Pedidos. Devuelve null cuando no hay que avisarle nada a la web.
+         */
+        fun estadoTiendaPara(targetStatus: String): String? = when (targetStatus.trim().uppercase()) {
+            OrderStatus.CANCELADO -> "anulado"
+            OrderStatus.ENTREGADO -> "cobrado"
+            OrderStatus.EN_REVISION -> "en_revision"
+            else -> null
+        }
+
+        /** Id del pedido en la tabla `pedidos` de la tienda, o null si el pedido no vino de ahi. */
+        fun pedidoIdDeLaTienda(cloudId: String, origin: String): String? {
+            if (origin != OrderOrigin.CATALOGO) return null
+            if (!cloudId.startsWith("cat:")) return null
+            return cloudId.removePrefix("cat:").trim().ifBlank { null }
+        }
+    }
+
+    /**
+     * Cuando el pedido vino de la tienda publica (tabla `pedidos`), el estado se escribe de vuelta
+     * en esa fila para que la web no lo siga ofreciendo como pendiente. Solo estado y fecha.
+     */
+    private suspend fun escribirEstadoEnPedidoDeLaTienda(order: Order, targetStatus: String) {
+        val pedidoId = pedidoIdDeLaTienda(order.cloudId, order.origin) ?: return
+        val estadoTienda = estadoTiendaPara(targetStatus) ?: return
+        val cobradoEn = if (estadoTienda == "cobrado") {
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            fmt.format(java.util.Date())
+        } else null
+        try {
+            val repo = com.example.data.repository.CatalogoRepository(prefs.appContext, prefs)
+            repo.supabase.cargarSesionGuardada()
+            if (repo.supabase.usuarioId() == null) return
+            val res = repo.actualizarEstadoPedido(pedidoId, estadoTienda, cobradoEn)
+            if (res.isFailure) {
+                lastAppContext?.let { ctx ->
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "El pedido quedó ${OrderStatus.displayLabelEs(targetStatus)} en este equipo, pero no se pudo avisar a la tienda. Se reintenta al abrir la app.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("PosViewModel", "No se pudo escribir el estado en pedidos: ${e.message}")
+        }
+    }
+
     fun updateOrderStatus(
         order: Order,
         targetStatus: String,
@@ -4471,6 +4523,7 @@ class PosViewModel(
                 Result.success(Unit)
             }
             res.onSuccess {
+                escribirEstadoEnPedidoDeLaTienda(order, targetStatus)
                 onResult(true, "Pedido #${order.orderNumber} actualizado a ${OrderStatus.displayLabelEs(targetStatus)}.")
             }.onFailure { err ->
                 onResult(false, err.message ?: "No se pudo actualizar el pedido.")
@@ -4551,6 +4604,8 @@ class PosViewModel(
                     )
                     repository.updateOrder(cancelled)
                     cloudSyncRepository.enqueueOrderStatus(cancelled)
+                    // Si el pedido vino de la tienda, la web tiene que verlo anulado.
+                    escribirEstadoEnPedidoDeLaTienda(cancelled, OrderStatus.CANCELADO)
                 }
                 Result.success(Unit)
             }

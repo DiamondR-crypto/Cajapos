@@ -273,6 +273,31 @@ class CatalogoRepository(
             }
         }
 
+    /**
+     * Devuelve a la tienda el estado de un pedido que vino de `pedidos`: se escribe solo el
+     * estado (y la fecha de cobro cuando corresponde), sin tocar el resto de la fila.
+     */
+    suspend fun actualizarEstadoPedido(
+        pedidoId: String,
+        estado: String,
+        cobradoEnIso: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (pedidoId.isBlank()) return@withContext Result.success(Unit)
+        try {
+            supabase.client.postgrest["pedidos"].update(
+                buildJsonObject {
+                    put("estado", estado)
+                    if (cobradoEnIso != null) put("cobrado_en", cobradoEnIso)
+                }
+            ) {
+                filter { eq("id", pedidoId) }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(Exception(CatalogoLogic.translateError(e).userMessage, e))
+        }
+    }
+
     private suspend fun buscarProductoPorOrigenId(negocioId: String, origenId: String): ProductoCatalogo? {
         return supabase.client.postgrest["productos"]
             .select {
