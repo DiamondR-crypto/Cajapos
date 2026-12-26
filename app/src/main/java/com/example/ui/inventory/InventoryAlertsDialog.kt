@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -68,6 +69,7 @@ fun InventoryAlertsDialog(
     onDisableProductAlert: (Product) -> Unit,
     onEditProduct: ((Product) -> Unit)? = null,
     onGoToInventory: (() -> Unit)? = null,
+    onGoToOrders: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -80,8 +82,12 @@ fun InventoryAlertsDialog(
         hasOsNotifPermission = granted
     }
 
+    // Los pedidos van primero: son la prioridad del negocio.
+    val orderNotifications = remember(systemNotifications) {
+        systemNotifications.filter { it.type == NotificationType.ORDER }
+    }
     val otherNotifications = remember(systemNotifications) {
-        systemNotifications.filter { it.type != NotificationType.LOW_STOCK }
+        systemNotifications.filter { it.type != NotificationType.LOW_STOCK && it.type != NotificationType.ORDER }
     }
 
     KeyboardAwareAlertDialog(
@@ -101,10 +107,12 @@ fun InventoryAlertsDialog(
                     Icon(
                         imageVector = Icons.Filled.NotificationsActive,
                         contentDescription = null,
-                        tint = if (lowStockProducts.isNotEmpty()) Color(0xFFDC2626) else MaterialTheme.colorScheme.primary
+                        tint = if (orderNotifications.isNotEmpty()) Color(0xFF1D4ED8)
+                        else if (lowStockProducts.isNotEmpty()) Color(0xFFDC2626)
+                        else MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Alertas de Inventario",
+                        text = "Notificaciones",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -150,6 +158,42 @@ fun InventoryAlertsDialog(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Text("Activar notificaciones")
+                            }
+                        }
+                    }
+                }
+
+                orderNotifications.forEach { notif ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                        border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ShoppingBag,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = Color(0xFF1D4ED8)
+                                )
+                                Text(
+                                    notif.title,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            Text(notif.message, style = MaterialTheme.typography.bodySmall)
+                            if (onGoToOrders != null) {
+                                TextButton(
+                                    onClick = onGoToOrders,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Ver pedidos", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }

@@ -1299,11 +1299,30 @@ class PosViewModel(
     // --- SYSTEM NOTIFICATIONS (REAL-TIME ALERTS) ---
     val systemNotifications: StateFlow<List<SystemNotification>> = combine(
         allProducts,
+        allOrders,
         _isLicensed,
         _licenseExpiryTimestamp,
         _isFullTimeLicense
-    ) { products, licensed, expiry, fullTime ->
+    ) { products, orders, licensed, expiry, fullTime ->
         val list = mutableListOf<SystemNotification>()
+
+        // 0. Pedidos por cobrar: van primero, antes que cualquier alerta de inventario.
+        val pedidosPendientes = orders.filter {
+            it.status != OrderStatus.CANCELADO && it.paymentStatus == OrderPaymentStatus.POR_COBRAR
+        }
+        if (pedidosPendientes.isNotEmpty()) {
+            val preview = pedidosPendientes.take(3).joinToString(", ") { pedido ->
+                val cliente = pedido.customerName.trim().ifBlank { "sin cliente" }
+                "#${pedido.orderNumber} $cliente"
+            }
+            val extra = if (pedidosPendientes.size > 3) " y ${pedidosPendientes.size - 3} más" else ""
+            list.add(SystemNotification(
+                id = "orders_pending",
+                title = "Pedidos por cobrar (${pedidosPendientes.size})",
+                message = "Esperando cobro o entrega: $preview$extra.",
+                type = NotificationType.ORDER
+            ))
+        }
 
         // 1. Configurable per-product Low Stock & Out-of-Stock check
         val triggeredProducts = products.filter { it.isLowStockAlertTriggered(products) }
@@ -6703,6 +6722,8 @@ data class SystemNotification(
 )
 
 enum class NotificationType {
+    /** Pedidos esperando cobro o entrega. Van primero: son la prioridad del negocio. */
+    ORDER,
     LOW_STOCK,
     LICENSE_EXPIRY,
     SYSTEM_ALERT

@@ -1117,6 +1117,12 @@ fun MainApp(viewModel: PosViewModel) {
             onGoToInventory = if (Screen.Inventory.route in allowedRoutes && currentRoute != Screen.Inventory.route) {
                 { navigateToRoute(Screen.Inventory.route) }
             } else null,
+            onGoToOrders = if (Screen.Orders.route in allowedRoutes && currentRoute != Screen.Orders.route) {
+                {
+                    showStockAlertsDialog = false
+                    navigateToRoute(Screen.Orders.route)
+                }
+            } else null,
             onDismiss = { showStockAlertsDialog = false }
         )
     }
