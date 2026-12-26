@@ -295,42 +295,11 @@ class PosViewModel(
         } catch (_: Exception) {
             false
         }
-        val real = supa || firebase
-        _haySesionNube.value = real
-        if (!real) {
-            // Estado guardado que ya no es cierto: se limpia para no mentir en la entrada de usuario.
-            if (prefs.googleAccount.isNotBlank()) prefs.googleAccount = ""
-            _googleAccount.value = ""
-            _googleAuthUserEmail.value = null
-        }
+        // La cuenta recordada NO se borra: sirve para ofrecer "Reconectar con Google".
+        // Lo que se corrige es que la pantalla diga "conectado" sin sesion real.
+        _haySesionNube.value = supa || firebase
     }
 
-    /** Reintenta la conexion con Google sin molestar al usuario, si el telefono ya tiene la cuenta. */
-    fun reintentarConexionGoogleSilenciosa(context: android.content.Context) {
-        viewModelScope.launch {
-            try {
-                val helper = com.example.utils.GoogleSignInHelper(context.applicationContext)
-                val res = helper.attemptAutoSignIn()
-                res.onSuccess { session ->
-                    _googleAuthUserEmail.value = session.email.trim().lowercase()
-                    prefs.googleAccount = session.email.trim().lowercase()
-                    _googleAccount.value = session.email.trim().lowercase()
-                    val supa = cloudSyncRepository.signInWithSupabaseGoogle(session.idToken)
-                    syncSupabaseSessionStateFromRepo()
-                    if (supa.isSuccess) {
-                        cloudSyncRepository.registerDeviceInSupabase(prefs.storeName)
-                        refreshCompanyAndLicenseStateFromPrefs()
-                        checkLicenseStatusWithServer()
-                    }
-                    verificarSesionNubeReal()
-                }.onFailure {
-                    _haySesionNube.value = cloudSyncRepository.hasActiveSupabaseSession()
-                }
-            } catch (_: Exception) {
-                _haySesionNube.value = cloudSyncRepository.hasActiveSupabaseSession()
-            }
-        }
-    }
 
     private val _supabaseEmail = MutableStateFlow<String?>(cloudSyncRepository.supabaseUserEmail())
     val supabaseEmail: StateFlow<String?> = _supabaseEmail.asStateFlow()
@@ -924,24 +893,24 @@ class PosViewModel(
     }
 
     /**
-     * Al abrir la app:
-     * 1) Restaura la sesión persistida de Supabase.
-     * 2) Si no existe pero Firebase ya tiene sesión, reintenta silenciosamente con autoSignIn de Google.
-     * Nunca bloquea la pantalla de ventas ni vuelve a pedir login.
+     * Al abrir la app se restaura la sesion guardada de Supabase y se reutiliza: no se vuelve a
+     * pedir la cuenta de Google. El selector de cuentas solo aparece cuando el usuario toca
+     * "Conectar con Google", o sea la primera vez o cuando de verdad no hay sesion guardada.
      */
     fun restoreOrRetrySupabaseSessionOnLaunch(context: Context) {
         viewModelScope.launch {
             try {
-                // La entrada de usuario no debe decir "conectado" si la sesion ya no existe.
-                verificarSesionNubeReal()
                 persistOwnerIdentityFromFirebase()
                 if (!cloudSyncRepository.logStartupConfigStatus()) {
                     syncSupabaseSessionStateFromRepo()
+                    verificarSesionNubeReal()
                     return@launch
                 }
 
+                // Primero se carga la sesion guardada; despues se decide si hay sesion real.
                 cloudSyncRepository.loadStoredSession()
                 syncSupabaseSessionStateFromRepo()
+                verificarSesionNubeReal()
 
                 if (cloudSyncRepository.hasActiveSupabaseSession()) {
                     val activeEmail = cloudSyncRepository.supabaseUserEmail()
@@ -960,45 +929,20 @@ class PosViewModel(
                     return@launch
                 }
 
+                // No hay sesion guardada: NO se abre el selector de cuentas de Google solo.
+                // La app queda en modo local y el ingreso con Google se ofrece en la entrada
+                // de usuario, donde el usuario decide tocarlo.
                 val fbUser = try {
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                 } catch (_: Exception) {
                     null
                 }
-                // Si cerro el usuario pero el telefono ya tenia la cuenta de Google, se reintenta
-                // igual: antes se cortaba aca y por eso habia que volver a darle "conectar".
-                if (fbUser == null && prefs.googleAccount.isBlank()) {
-                    verificarSesionNubeReal()
-                    return@launch
-                }
                 persistOwnerIdentityFromFirebase(fallbackEmail = fbUser?.email)
-                val helper = com.example.utils.GoogleSignInHelper(context)
-                val autoRes = helper.attemptAutoSignIn()
-                autoRes.onSuccess { session ->
-                    val retryRes = cloudSyncRepository.signInWithSupabaseGoogle(session.idToken)
-                    syncSupabaseSessionStateFromRepo()
-                    if (retryRes.isSuccess) {
-                        android.util.Log.i("PosViewModel", "Reintento silencioso de sesión Supabase completado.")
-                        cloudSyncRepository.registerDeviceInSupabase(prefs.storeName)
-                        cloudSyncRepository.runInitialMigrationIfNeeded(
-                            firestoreBackupLoader = { firestoreSyncRepository.fetchLatestEncryptedBackup() }
-                        )
-                        refreshCompanyAndLicenseStateFromPrefs()
-                        checkLicenseStatusWithServer()
-                        _haySesionNube.value = true
-                        sincronizarPedidosDeLaTienda()
-                    } else {
-                        android.util.Log.i(
-                            "PosViewModel",
-                            "Reintento silencioso de Supabase pospuesto (sin señal o error): ${retryRes.exceptionOrNull()?.message}"
-                        )
-                    }
-                }.onFailure { err ->
-                    android.util.Log.d(
-                        "PosViewModel",
-                        "AutoSignIn silencioso no disponible para reintento Supabase: ${err.message}"
-                    )
-                }
+                verificarSesionNubeReal()
+                android.util.Log.i(
+                    "PosViewModel",
+                    "Sin sesión de nube guardada: modo local. El ingreso con Google queda a un toque."
+                )
             } catch (e: Exception) {
                 android.util.Log.w("PosViewModel", "Error en restauración silenciosa de Supabase: ${e.message}")
             }

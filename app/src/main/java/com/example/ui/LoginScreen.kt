@@ -529,15 +529,8 @@ private fun UserSelectionStep(
         val googleAuthEmail by viewModel.googleAuthUserEmail.collectAsStateWithLifecycle()
         val isGoogleSignedIn by viewModel.isGoogleSignedIn.collectAsStateWithLifecycle()
         val cuentaRecordada = remember { viewModel.prefs.googleAccount.trim() }
-        var intentoSilenciosoHecho by remember { mutableStateOf(false) }
-
-        // Si este telefono ya tenia una cuenta de Google, se intenta reconectar sin molestar.
-        LaunchedEffect(isGoogleSignedIn, cuentaRecordada) {
-            if (!isGoogleSignedIn && cuentaRecordada.isNotBlank() && !intentoSilenciosoHecho) {
-                intentoSilenciosoHecho = true
-                viewModel.reintentarConexionGoogleSilenciosa(context)
-            }
-        }
+        // El selector de cuentas de Google solo aparece cuando el usuario toca el boton.
+        // Antes se lanzaba solo al abrir la pantalla y por eso pedia la cuenta cada vez.
 
         Button(
             onClick = {
