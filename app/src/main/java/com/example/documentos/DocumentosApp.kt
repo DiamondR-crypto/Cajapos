@@ -23,18 +23,62 @@ object DocumentosApp {
         val tipo: Tipo,
         val extension: String,
         val fecha: Long,
-        val tamano: Long
+        val tamano: Long,
+        /** true si es una copia fija (no la cache, que Android puede vaciar). */
+        val esFija: Boolean = false
     )
 
     private val EXTENSIONES = setOf("csv", "pdf", "png", "jpg", "jpeg", "json", "txt")
 
-    /** Carpetas propias de la app que se revisan. */
+    /** Carpeta fija de documentos de la app. */
+    fun carpetaDocumentos(context: Context): File = File(context.filesDir, "documentos")
+
+    /** Carpetas propias de la app que se revisan: primero las fijas, al final la cache. */
     fun carpetas(context: Context): List<File> {
-        val lista = mutableListOf<File>()
-        lista.add(File(context.filesDir, "documentos"))
-        context.getExternalFilesDir(null)?.let { lista.add(it) }
-        lista.add(context.cacheDir)
-        return lista.filter { it.exists() && it.isDirectory }
+        val fijas = mutableListOf<File>()
+        fijas.add(carpetaDocumentos(context))
+        context.getExternalFilesDir(null)?.let { fijas.add(it) }
+        val todas = fijas.toMutableList()
+        todas.add(context.cacheDir)
+        return todas.filter { it.exists() && it.isDirectory }
+    }
+
+    /**
+     * Guarda una copia fija del documento en la carpeta de documentos de la app.
+     * Aditivo: no toca el destino que eligio el usuario. Si el nombre ya existe, agrega un
+     * numero al final para no pisar el anterior.
+     */
+    fun guardarCopia(context: Context, nombre: String, bytes: ByteArray): File? {
+        return try {
+            val carpeta = carpetaDocumentos(context)
+            if (!carpeta.exists()) carpeta.mkdirs()
+            val limpio = nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "documento" }
+            var destino = File(carpeta, limpio)
+            if (destino.exists()) {
+                val punto = limpio.lastIndexOf('.')
+                val base = if (punto > 0) limpio.substring(0, punto) else limpio
+                val extension = if (punto > 0) limpio.substring(punto) else ""
+                var n = 2
+                while (destino.exists() && n < 100) {
+                    destino = File(carpeta, "$base ($n)$extension")
+                    n++
+                }
+            }
+            destino.writeBytes(bytes)
+            destino
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Copia un archivo ya generado (por ejemplo el PDF de la cache) a la carpeta fija. */
+    fun guardarCopiaDeArchivo(context: Context, archivo: File): File? {
+        return try {
+            if (!archivo.exists() || !archivo.isFile) return null
+            guardarCopia(context, archivo.name, archivo.readBytes())
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Archivos de la app, los mas nuevos primero. */
@@ -46,6 +90,7 @@ object DocumentosApp {
             } catch (_: Exception) {
                 null
             } ?: return@forEach
+            val esCarpetaFija = carpeta.absolutePath != context.cacheDir.absolutePath
             archivos.forEach { archivo ->
                 if (!archivo.isFile) return@forEach
                 val extension = archivo.extension.lowercase()
@@ -63,12 +108,16 @@ object DocumentosApp {
                         tipo = tipo,
                         extension = extension,
                         fecha = archivo.lastModified(),
-                        tamano = archivo.length()
+                        tamano = archivo.length(),
+                        esFija = esCarpetaFija
                     )
                 )
             }
         }
-        return encontrados.sortedByDescending { it.fecha }.take(limite)
+        // Primero las copias fijas, despues la cache; dentro de cada grupo, lo mas nuevo arriba.
+        return encontrados
+            .sortedWith(compareByDescending<Documento> { it.esFija }.thenByDescending { it.fecha })
+            .take(limite)
     }
 
     /** Texto de un CSV (le saca el BOM si lo tiene). Devuelve null si ya no existe. */

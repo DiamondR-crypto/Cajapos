@@ -64,10 +64,23 @@ object InventoryExportUtils {
     fun writeExportToUri(context: Context, uri: Uri, content: String, format: String): Boolean {
         return try {
             val isCsv = format.equals("CSV", ignoreCase = true)
-            context.contentResolver.openOutputStream(uri)?.use { out ->
+            val guardado = context.contentResolver.openOutputStream(uri)?.use { out ->
                 writeContentToStream(out, content, isCsv)
                 true
             } ?: false
+            // Copia fija en la carpeta de documentos de la app, ademas del destino elegido.
+            // Asi el archivo sigue estando aunque Android vacie la cache.
+            if (guardado) {
+                try {
+                    com.example.documentos.DocumentosApp.guardarCopia(
+                        context,
+                        buildInventoryFileName(format),
+                        content.toByteArray(Charsets.UTF_8)
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            guardado
         } catch (e: Exception) {
             e.printStackTrace()
             false

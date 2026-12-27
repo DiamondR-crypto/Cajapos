@@ -67,6 +67,12 @@ object PdfExportManager {
                 }
                 out.flush()
             } ?: return false
+            // Copia fija en la carpeta de documentos de la app, ademas del destino elegido.
+            // El PDF se arma en la cache, que Android puede vaciar; esta copia queda.
+            try {
+                com.example.documentos.DocumentosApp.guardarCopiaDeArchivo(context, sourceFile)
+            } catch (_: Exception) {
+            }
             true
         } catch (e: Exception) {
             e.printStackTrace()

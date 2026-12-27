@@ -82,10 +82,22 @@ object PosTerminalExportUtils {
         }
         val isCsv = format.equals("CSV", ignoreCase = true)
         return try {
-            context.contentResolver.openOutputStream(uri)?.use { out ->
+            val guardado = context.contentResolver.openOutputStream(uri)?.use { out ->
                 InventoryExportUtils.writeContentToStream(out, content, isCsv)
                 true
             } ?: false
+            // Copia fija en la carpeta de documentos de la app, ademas del destino elegido.
+            if (guardado) {
+                try {
+                    com.example.documentos.DocumentosApp.guardarCopia(
+                        context,
+                        buildFileName(format),
+                        content.toByteArray(Charsets.UTF_8)
+                    )
+                } catch (_: Exception) {
+                }
+            }
+            guardado
         } catch (e: Exception) {
             e.printStackTrace()
             false

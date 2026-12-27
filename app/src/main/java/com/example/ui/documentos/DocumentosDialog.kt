@@ -208,7 +208,8 @@ private fun FilaDocumento(documento: DocumentosApp.Documento, onClick: () -> Uni
             Column(modifier = Modifier.weight(1f)) {
                 Text(documento.nombre, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${documento.extension.uppercase()} · $fecha · ${DocumentosApp.tamanoLegible(documento.tamano)}",
+                    "${documento.extension.uppercase()} · $fecha · ${DocumentosApp.tamanoLegible(documento.tamano)}" +
+                        if (documento.esFija) "" else " · copia temporal",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
