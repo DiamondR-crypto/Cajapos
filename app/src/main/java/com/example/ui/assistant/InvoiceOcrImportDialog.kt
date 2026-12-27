@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.local.Product
 import com.example.ui.PosViewModel
+import com.example.ui.components.AvisoFotoNoTomadaDialog
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.ResponsiveActionRow
@@ -77,6 +78,7 @@ fun InvoiceOcrImportDialog(
     var isReparsing by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
+    var avisoCamaraFallida by remember { mutableStateOf(false) }
     var readStatus by remember { mutableStateOf(InvoiceReadStatus.AI_OK) }
     var doubts by remember { mutableStateOf<List<String>>(emptyList()) }
     var scannedInvoiceTotal by remember { mutableStateOf(0.0) }
@@ -237,6 +239,9 @@ fun InvoiceOcrImportDialog(
         val uri = pendingCameraUri
         if (success && uri != null) {
             processImageUri(uri)
+        } else {
+            // La camara del sistema no devolvio la foto: se avisa y se ofrece la galeria.
+            avisoCamaraFallida = true
         }
     }
 
@@ -251,6 +256,8 @@ fun InvoiceOcrImportDialog(
             pendingCameraUri = uri
             takePictureLauncher.launch(uri)
         } catch (e: Exception) {
+            // Sin app de camara que responda o sin permiso para escribir el archivo.
+            avisoCamaraFallida = true
             Toast.makeText(
                 context,
                 "No se pudo abrir la cámara: ${e.localizedMessage ?: "Error"}",
@@ -331,6 +338,22 @@ fun InvoiceOcrImportDialog(
     }
 
     val currencySymbol = if (selectedCurrency == InvoiceCurrency.VES) "Bs." else "$"
+
+    if (avisoCamaraFallida) {
+        AvisoFotoNoTomadaDialog(
+            onReintentar = {
+                avisoCamaraFallida = false
+                handleTakePhotoClick()
+            },
+            onGaleria = {
+                avisoCamaraFallida = false
+                galleryPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { avisoCamaraFallida = false }
+        )
+    }
 
     KeyboardAwareDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
