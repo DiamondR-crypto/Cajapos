@@ -38,6 +38,19 @@ abre los ajustes de Wi-Fi).
   sin salir del kiosco.
 - Si una app no está instalada, su botón sale apagado con el motivo, no falla al tocarlo.
 
+## Documentos (ver lo que la app generó)
+
+Con la licencia habilitada aparece un botón de carpeta en la barra de arriba. Muestra los archivos
+que la propia app generó (PDF, CSV e imágenes), los más nuevos primero, con nombre, fecha y tipo.
+
+- Tocar uno lo abre adentro: CSV como tabla desplazable, PDF con el visor del sistema
+  (`PdfRenderer`), imágenes con zoom de pellizco.
+- Solo mira las carpetas de la app: no pide permiso de almacenamiento ni explora el teléfono.
+- Si el archivo ya no está, avisa y refresca la lista.
+- Es solo lectura: no borra ni renombra.
+- Ojo: los PDF y CSV se arman primero en la carpeta cache de la app, y Android puede vaciarla
+  cuando necesita espacio. Lo que ya no esté, no aparece.
+
 ## Nivel 2: dueño del dispositivo (kiosco de verdad)
 
 ### Antes de empezar (importante si el teléfono se puede devolver)

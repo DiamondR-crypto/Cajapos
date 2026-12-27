@@ -363,6 +363,20 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("accessPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
         set(value) = prefs.edit().putString("accessPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
 
+    // --- DOCUMENTOS (LICENCIA) ---
+
+    var documentsPanelEnabled: Boolean
+        get() = prefs.getBoolean("documentsPanelEnabled", false)
+        set(value) = prefs.edit().putBoolean("documentsPanelEnabled", value).apply()
+
+    var documentsPanelLabel: String
+        get() = prefs.getString("documentsPanelLabel", "Documentos")?.takeIf { it.isNotBlank() } ?: "Documentos"
+        set(value) = prefs.edit().putString("documentsPanelLabel", value.trim().take(40).ifBlank { "Documentos" }).apply()
+
+    var documentsPanelRoles: String
+        get() = prefs.getString("documentsPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+        set(value) = prefs.edit().putString("documentsPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
+
     /** Si al abrir la app se pide fijar la pantalla (pinning del sistema). */
     var kioskPinOnStart: Boolean
         get() = prefs.getBoolean("kioskPinOnStart", false)

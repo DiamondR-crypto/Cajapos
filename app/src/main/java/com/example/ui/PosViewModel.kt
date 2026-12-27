@@ -1160,6 +1160,25 @@ class PosViewModel(
     val ordersRoles = _ordersRoles.asStateFlow()
 
     // --- SMARTLIST286 CATALOG LICENSE MIRRORS ---
+    // Documentos de la app: interruptor por licencia, como los otros modulos.
+    private val _documentsPanelEnabled = MutableStateFlow(prefs.documentsPanelEnabled)
+    val documentsPanelEnabled = _documentsPanelEnabled.asStateFlow()
+
+    private val _documentsPanelLabel = MutableStateFlow(prefs.documentsPanelLabel)
+    val documentsPanelLabel = _documentsPanelLabel.asStateFlow()
+
+    private val _documentsPanelRoles = MutableStateFlow(prefs.documentsPanelRoles)
+    val documentsPanelRoles = _documentsPanelRoles.asStateFlow()
+
+    /** Documentos solo existe si la licencia lo habilita y el rol lo permite. */
+    fun puedeVerDocumentos(): Boolean {
+        if (!prefs.documentsPanelEnabled) return false
+        val user = _currentUser.value
+        val esMaestra = BuildConfig.MASTER_USER.isNotBlank() &&
+            user?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true
+        return AssistantGate.roleAllowed(prefs.documentsPanelRoles, user?.role, esMaestra)
+    }
+
     // Pantalla de accesos del kiosco: interruptor por licencia, como los otros modulos.
     private val _accessPanelEnabled = MutableStateFlow(prefs.accessPanelEnabled)
     val accessPanelEnabled = _accessPanelEnabled.asStateFlow()
@@ -2002,6 +2021,10 @@ class PosViewModel(
         prefs.ordersLabel = record.resolvedOrdersLabel()
         prefs.ordersRoles = record.resolvedOrdersRoles()
 
+        prefs.documentsPanelEnabled = valid && record.resolvedDocumentsPanelEnabled()
+        prefs.documentsPanelLabel = record.resolvedDocumentsPanelLabel()
+        prefs.documentsPanelRoles = record.resolvedDocumentsPanelRoles()
+
         prefs.accessPanelEnabled = valid && record.resolvedAccessPanelEnabled()
         prefs.accessPanelLabel = record.resolvedAccessPanelLabel()
         prefs.accessPanelRoles = record.resolvedAccessPanelRoles()
@@ -2189,6 +2212,10 @@ class PosViewModel(
         _ordersEnabled.value = prefs.ordersEnabled
         _ordersLabel.value = prefs.ordersLabel
         _ordersRoles.value = prefs.ordersRoles
+
+        _documentsPanelEnabled.value = prefs.documentsPanelEnabled
+        _documentsPanelLabel.value = prefs.documentsPanelLabel
+        _documentsPanelRoles.value = prefs.documentsPanelRoles
 
         _accessPanelEnabled.value = prefs.accessPanelEnabled
         _accessPanelLabel.value = prefs.accessPanelLabel

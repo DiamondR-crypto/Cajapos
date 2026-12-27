@@ -250,6 +250,10 @@ fun MainApp(viewModel: PosViewModel) {
     var showPanelAccesos by remember { mutableStateOf(false) }
     val puedeAbrirAccesos = accessPanelEnabled && viewModel.puedeAbrirAccesos()
     var showCalculadoraDivisas by remember { mutableStateOf(false) }
+    val documentsPanelEnabled by viewModel.documentsPanelEnabled.collectAsStateWithLifecycle()
+    val documentsPanelLabel by viewModel.documentsPanelLabel.collectAsStateWithLifecycle()
+    var showDocumentos by remember { mutableStateOf(false) }
+    val puedeVerDocumentos = documentsPanelEnabled && viewModel.puedeVerDocumentos()
     val catalogLabel by viewModel.catalogLabel.collectAsStateWithLifecycle()
     val catalogRoles by viewModel.catalogRoles.collectAsStateWithLifecycle()
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
@@ -817,6 +821,20 @@ fun MainApp(viewModel: PosViewModel) {
                                     }
                                 }
 
+                                // Documentos: lo que la propia app genero (PDF, CSV, imagenes).
+                                if (puedeVerDocumentos) {
+                                    IconButton(
+                                        onClick = { showDocumentos = true },
+                                        modifier = Modifier.testTag("topbar_documentos_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.FolderOpen,
+                                            contentDescription = documentsPanelLabel,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+
                                 // Calculadora de dolares: solo consulta, no toca el cobro.
                                 IconButton(
                                     onClick = { showCalculadoraDivisas = true },
@@ -1140,6 +1158,10 @@ fun MainApp(viewModel: PosViewModel) {
 
     if (showPanelAccesos && puedeAbrirAccesos) {
         com.example.ui.kiosk.PanelAccesosDialog(onDismiss = { showPanelAccesos = false })
+    }
+
+    if (showDocumentos && puedeVerDocumentos) {
+        com.example.ui.documentos.DocumentosDialog(onDismiss = { showDocumentos = false })
     }
 
     if (showCalculadoraDivisas) {
