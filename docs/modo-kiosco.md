@@ -77,10 +77,15 @@ impide desinstalar, y el fijado se suelta al reiniciar.
    Si sale un error de cuentas existentes, ver "Si el teléfono ya tiene cuenta" más abajo.
 8. Abrir la app > Ajustes > Modo kiosco. Ahora el punto 3 debe decir que la app es dueña del
    teléfono. Tocar **Comprobar** si hace falta.
-9. Tocar **Entrar en kiosco**. La app entra en tarea bloqueada: los gestos del sistema no salen.
+9. Tocar **Entrar en kiosco**. Pasan dos cosas: la app se fija como **pantalla de inicio
+   persistente** (el botón Home vuelve siempre a la app, no al lanzador de fábrica) y entra en
+   **tarea bloqueada** (los gestos del sistema no salen). Ajustes muestra si el inicio
+   persistente está puesto.
 10. Probar: intentar salir con atrás + vista de apps y con el botón de inicio. Debe quedarse en
     la app.
-11. Para salir del kiosco (el dueño): Ajustes > Modo kiosco > **Salir del kiosco**.
+11. Para salir del kiosco (el dueño): Ajustes > Modo kiosco > **Salir del kiosco**. Eso suelta
+    la tarea bloqueada **y** quita el inicio persistente, para no dejar el teléfono secuestrado:
+    el botón Home vuelve a abrir el lanzador de siempre.
 
 ### Quitar el dueño del dispositivo (camino de vuelta)
 
