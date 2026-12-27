@@ -47,6 +47,19 @@ class MainActivity : ComponentActivity() {
             viewModel.forceVerifyBcvRateOnEntry(applicationContext)
             viewModel.restoreOrRetrySupabaseSessionOnLaunch(applicationContext)
         }
+        // Modo kiosco nivel 1: si el dueno lo dejo configurado, se pide fijar la pantalla.
+        // Android muestra su propia confirmacion; nunca se fuerza sin su OK.
+        if (viewModel.prefs.kioskEnabled && viewModel.prefs.kioskPinOnStart) {
+            window.decorView.postDelayed({
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        startLockTask()
+                    }
+                } catch (_: Exception) {
+                    // Si el telefono no lo permite, la app sigue normal; el aviso esta en Ajustes.
+                }
+            }, 1200L)
+        }
         setContent {
             val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
             MyApplicationTheme(darkTheme = (appTheme == "DARK")) {

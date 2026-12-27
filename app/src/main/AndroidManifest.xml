@@ -60,6 +60,15 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Modo kiosco: la app tambien se ofrece como pantalla de inicio, para que al
+                 prender el telefono abra sola. El dueno la elige (o la saca) en Ajustes de
+                 Android, o desde Ajustes > Modo kiosco. No queda forzado. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

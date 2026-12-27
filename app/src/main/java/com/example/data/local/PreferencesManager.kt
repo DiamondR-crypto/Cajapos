@@ -342,6 +342,18 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("catalogRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
         set(value) = prefs.edit().putString("catalogRoles", value.trim().take(100).ifBlank { "ADMIN,SUPERVISOR" }).apply()
 
+    // --- MODO KIOSCO (PUNTO DE VENTA DEDICADO) ---
+
+    /** Interruptor general del modo kiosco. Apagado por defecto: nada queda forzado. */
+    var kioskEnabled: Boolean
+        get() = prefs.getBoolean("kioskEnabled", false)
+        set(value) = prefs.edit().putBoolean("kioskEnabled", value).apply()
+
+    /** Si al abrir la app se pide fijar la pantalla (pinning del sistema). */
+    var kioskPinOnStart: Boolean
+        get() = prefs.getBoolean("kioskPinOnStart", false)
+        set(value) = prefs.edit().putBoolean("kioskPinOnStart", value).apply()
+
     var catalogoNegocioId: String
         get() = prefs.getString("catalogoNegocioId", "") ?: ""
         set(value) = prefs.edit().putString("catalogoNegocioId", value).apply()

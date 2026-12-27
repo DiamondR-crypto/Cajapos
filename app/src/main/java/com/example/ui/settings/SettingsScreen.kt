@@ -2615,6 +2615,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
                 }
 
+                // Modo kiosco (nivel 1): abrir sola al prender y fijar en pantalla, con salida clara.
+                if (isAdmin) {
+                    KioskSettingsCard(viewModel = viewModel)
+                }
+
                 // Bloque 7 toggle: Modo Solo Supabase (Desactivar Firestore)
                 Surface(
                     shape = RoundedCornerShape(10.dp),
