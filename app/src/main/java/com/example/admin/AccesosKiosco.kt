@@ -1,10 +1,13 @@
 package com.example.admin
 
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 
 /**
@@ -18,7 +21,19 @@ import android.provider.Settings
  */
 object AccesosKiosco {
 
+    const val ID_WHATSAPP = "whatsapp"
+
     const val PAQUETE_WHATSAPP = "com.whatsapp"
+    const val PAQUETE_WHATSAPP_BUSINESS = "com.whatsapp.w4b"
+
+    /** El de la tienda (Business) primero; si solo esta el comun, ese. */
+    private val PAQUETES_WHATSAPP = listOf(PAQUETE_WHATSAPP_BUSINESS, PAQUETE_WHATSAPP)
+
+    /** ActivityOptions.WINDOWING_MODE_FREEFORM: la constante no esta en el SDK publico. */
+    private const val MODO_VENTANA_FLOTANTE = 5
+
+    /** Ajuste global que habilita las ventanas flotantes en la mayoria de los equipos. */
+    private const val AJUSTE_FREEFORM = "enable_freeform_support"
 
     data class Acceso(
         val id: String,
@@ -40,29 +55,95 @@ object AccesosKiosco {
     }
 
     private fun accesoWhatsApp(context: Context, pm: PackageManager): Acceso {
-        // Primero la pantalla principal de WhatsApp; si el telefono no la expone, se resuelve
-        // el intent de lanzar el paquete. Nunca se decide por el nombre del paquete solo.
-        val intent = try {
-            pm.getLaunchIntentForPackage(PAQUETE_WHATSAPP)
-        } catch (_: Exception) {
-            null
-        } ?: Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            setPackage(PAQUETE_WHATSAPP)
+        // Primero WhatsApp Business (el de la tienda) y despues el comun. La pantalla principal
+        // la resuelve el telefono; si no la expone, se resuelve el intent de lanzar el paquete.
+        var intent: Intent? = null
+        var paquete: String? = null
+        PAQUETES_WHATSAPP.forEach { candidato ->
+            if (paquete != null) return@forEach
+            val deLanzamiento = try {
+                pm.getLaunchIntentForPackage(candidato)
+            } catch (_: Exception) {
+                null
+            } ?: Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(candidato)
+            }
+            val resuelto = try {
+                pm.resolveActivity(deLanzamiento, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            } catch (_: Exception) {
+                null
+            }
+            if (resuelto != null) {
+                intent = deLanzamiento
+                paquete = resuelto
+            }
         }
-        val paquete = try {
-            pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        } catch (_: Exception) {
-            null
-        }
+        val flotante = soportaVentanaFlotante(context)
         return Acceso(
-            id = "whatsapp",
+            id = ID_WHATSAPP,
             etiqueta = "WhatsApp",
-            detalle = if (paquete != null) "Abrir WhatsApp" else "No está instalado",
+            detalle = when {
+                paquete == null -> "No está instalado"
+                flotante -> "Abre en ventana flotante, encima de la caja"
+                else -> "Abre a pantalla completa"
+            },
             paquete = paquete,
             intent = if (paquete != null) intent else null,
             disponible = paquete != null
         )
+    }
+
+    /**
+     * Si el equipo puede abrir una app en ventana flotante. Depende del equipo: el sistema solo
+     * acepta el pedido si el telefono declara soporte de ventanas flotantes (ajuste global
+     * enable_freeform_support o la caracteristica del sistema). Un dueno de dispositivo no puede
+     * prenderlo por si solo; hace falta el ajuste una vez por USB.
+     */
+    fun soportaVentanaFlotante(context: Context): Boolean {
+        val porSistema = try {
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
+        } catch (_: Exception) {
+            false
+        }
+        val porAjuste = try {
+            Settings.Global.getInt(context.contentResolver, AJUSTE_FREEFORM, 0) == 1
+        } catch (_: Exception) {
+            false
+        }
+        return porSistema || porAjuste
+    }
+
+    /** Tamano de la ventana flotante: chica, pegada arriba, para ver la caja detras. */
+    private fun rectanguloFlotante(context: Context): Rect {
+        val metricas = context.resources.displayMetrics
+        val margen = (metricas.density * 8).toInt()
+        val ancho = (metricas.widthPixels * 0.72f).toInt()
+        val alto = (metricas.heightPixels * 0.62f).toInt()
+        return Rect(margen, margen, margen + ancho, margen + alto)
+    }
+
+    /**
+     * Opciones para abrir en ventana flotante. La constante y el metodo de windowing mode no
+     * estan en el SDK publico, por eso van por reflexion; si el telefono no los acepta, se
+     * devuelve null y se abre normal. Los limites de la ventana si son publicos y alcanzan para
+     * que el sistema la trate como flotante cuando soporta el modo.
+     */
+    private fun opcionesFlotantes(context: Context): Bundle? {
+        return try {
+            val opciones = ActivityOptions.makeBasic()
+            try {
+                val metodo = ActivityOptions::class.java
+                    .getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType!!)
+                metodo.invoke(opciones, MODO_VENTANA_FLOTANTE)
+            } catch (_: Exception) {
+                // Sin el metodo igual sirve: los limites alcanzan.
+            }
+            opciones.setLaunchBounds(rectanguloFlotante(context))
+            opciones.toBundle()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Paquetes de calculadora conocidos, como respaldo si el telefono no expone la categoria. */
@@ -170,11 +251,27 @@ object AccesosKiosco {
         return base.toTypedArray()
     }
 
-    /** Abre el acceso. Devuelve false si no se pudo. */
+    /**
+     * Abre el acceso. Devuelve false si no se pudo.
+     *
+     * WhatsApp se pide en ventana flotante cuando el equipo la soporta, para que el que cobra lo
+     * vea encima de la caja. Si el telefono no la soporta, abre a pantalla completa: el resultado
+     * es el mismo en cada toque, nunca una vez de cada forma.
+     */
     fun abrir(context: Context, acceso: Acceso): Boolean {
         val intent = acceso.intent ?: return false
+        val paraAbrir = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (acceso.id == ID_WHATSAPP && soportaVentanaFlotante(context)) {
+            opcionesFlotantes(context)?.let { opciones ->
+                try {
+                    context.startActivity(paraAbrir, opciones)
+                    return true
+                } catch (_: Exception) {
+                    // Se reintenta abajo, a pantalla completa.
+                }
+            }
+        }
         return try {
-            val paraAbrir = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(paraAbrir)
             true
         } catch (_: Exception) {

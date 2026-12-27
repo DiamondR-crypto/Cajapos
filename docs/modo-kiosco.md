@@ -158,3 +158,38 @@ administración del dispositivo (puede pedir confirmación).
 - La salida del dueño sigue existiendo siempre: Ajustes > Modo kiosco > Salir del kiosco.
 - Para devolver el teléfono por garantía: correr `dpm remove-active-admin`, desinstalar la app y,
   si se quiere dejar limpio, restablecer de fábrica.
+
+## WhatsApp en ventana flotante
+
+El acceso de WhatsApp del panel de Accesos pide la ventana flotante: la app de WhatsApp queda
+encima de la caja, chica y movible, para atender un cliente sin salir del punto de venta.
+
+La pide con `ActivityOptions.setLaunchBounds` más el modo de ventana flotante (`WINDOWING_MODE_FREEFORM`,
+que no está en el SDK público y va por reflexión). Si el equipo la acepta, abre flotando; si no,
+abre a pantalla completa. **El resultado es el mismo en cada toque del mismo teléfono**: no alterna.
+
+### De qué depende
+
+El sistema solo acepta la ventana flotante si el equipo declara soporte de ventanas flotantes
+(`config_freeformWindowManagement` del sistema, o el ajuste global `enable_freeform_support`
+prendido y reiniciado). Es una decisión del teléfono, no de la app: el dueño de dispositivo no
+puede prenderla por sí solo, porque `WRITE_SECURE_SETTINGS` no es un permiso que se pueda
+conceder desde la app.
+
+Para prenderla hace falta una vez por equipo, por USB:
+
+```
+adb shell settings put global enable_freeform_support 1
+adb shell settings put global force_resizable_activities 1
+adb reboot
+```
+
+Después de reiniciar, el panel de Accesos dice "Abre en ventana flotante, encima de la caja".
+Antes, dice "Abre a pantalla completa" y muestra el comando en la misma pantalla, así no hay que
+adivinar.
+
+### Paquete
+
+Se prueban dos: `com.whatsapp.w4b` (WhatsApp Business, el de la tienda) y `com.whatsapp`. Si están
+los dos instalados gana Business; si solo está el común, ese. El paquete que resuelve se agrega a
+la lista permitida de la tarea bloqueada.

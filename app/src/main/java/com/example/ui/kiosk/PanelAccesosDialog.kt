@@ -158,6 +158,19 @@ fun PanelAccesosDialog(
                 }
             }
 
+            val flotante = remember { AccesosKiosco.soportaVentanaFlotante(context) }
+            Text(
+                if (flotante) {
+                    "WhatsApp se abre en ventana flotante: queda encima de la caja y se puede mover y ajustar."
+                } else {
+                    "Este equipo no tiene ventana flotante, así que WhatsApp se abre a pantalla completa. " +
+                        "Para tenerla hace falta una vez por USB: adb shell settings put global enable_freeform_support 1 " +
+                        "y adb shell settings put global force_resizable_activities 1, y reiniciar el teléfono."
+                },
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("accesos_nota_ventana")
+            )
             Text(
                 "Si una app no está instalada, el botón queda apagado. Los accesos se abren sin salir del kiosco.",
                 fontSize = 11.sp,
