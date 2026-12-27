@@ -26,6 +26,17 @@ impide desinstalar, y el fijado se suelta al reiniciar.
 
 ---
 
+## Pantalla de accesos (mini lanzador)
+
+Con la licencia habilitada aparece un botón en la barra de arriba que abre cuatro atajos grandes:
+WhatsApp, calculadora, llamadas (marcador) y Wi-Fi (panel de redes; si el teléfono no lo tiene,
+abre los ajustes de Wi-Fi).
+
+- Se prende y se apaga por licencia (`accessPanelEnabled`, con roles).
+- Los paquetes de esas apps se agregan a la lista permitida de la tarea bloqueada, así se abren
+  sin salir del kiosco.
+- Si una app no está instalada, su botón sale apagado con el motivo, no falla al tocarlo.
+
 ## Nivel 2: dueño del dispositivo (kiosco de verdad)
 
 ### Antes de empezar (importante si el teléfono se puede devolver)

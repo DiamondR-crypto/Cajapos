@@ -424,9 +424,11 @@ private fun entrarEnKioscoFuerte(context: Context, activity: Activity): Boolean 
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
         if (dpm.isDeviceOwnerApp(context.packageName) != true) return false
+        // Ademas de la app, se permiten los paquetes de la pantalla de accesos para que
+        // WhatsApp, calculadora, marcador y ajustes de wifi abran sin salir del bloqueo.
         dpm.setLockTaskPackages(
             com.example.admin.CajaposDeviceAdminReceiver.componente(context),
-            arrayOf(context.packageName)
+            com.example.admin.AccesosKiosco.paquetesPermitidos(context)
         )
         activity.startLockTask()
         true

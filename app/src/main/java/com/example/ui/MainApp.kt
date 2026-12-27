@@ -244,6 +244,10 @@ fun MainApp(viewModel: PosViewModel) {
     val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
     val ordersRoles by viewModel.ordersRoles.collectAsStateWithLifecycle()
     val catalogEnabled by viewModel.catalogEnabled.collectAsStateWithLifecycle()
+    val accessPanelEnabled by viewModel.accessPanelEnabled.collectAsStateWithLifecycle()
+    val accessPanelLabel by viewModel.accessPanelLabel.collectAsStateWithLifecycle()
+    var showPanelAccesos by remember { mutableStateOf(false) }
+    val puedeAbrirAccesos = accessPanelEnabled && viewModel.puedeAbrirAccesos()
     val catalogLabel by viewModel.catalogLabel.collectAsStateWithLifecycle()
     val catalogRoles by viewModel.catalogRoles.collectAsStateWithLifecycle()
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
@@ -797,6 +801,20 @@ fun MainApp(viewModel: PosViewModel) {
                                 )
                             },
                             actions = {
+                                // Pantalla de accesos del kiosco (WhatsApp, calculadora, llamadas, wifi).
+                                if (puedeAbrirAccesos) {
+                                    IconButton(
+                                        onClick = { showPanelAccesos = true },
+                                        modifier = Modifier.testTag("topbar_accesos_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.GridView,
+                                            contentDescription = accessPanelLabel,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+
                                 val nonStockAlertsCount = systemNotifications.count { it.type != NotificationType.LOW_STOCK }
                                 val totalAlertBadge = lowStockAlertProducts.size + nonStockAlertsCount
                                 Box(modifier = Modifier.padding(end = 4.dp)) {
@@ -1104,6 +1122,10 @@ fun MainApp(viewModel: PosViewModel) {
             canUseAssistant = canUseAssistant,
             onOpenChat = { showAssistantChat = true }
         )
+    }
+
+    if (showPanelAccesos && puedeAbrirAccesos) {
+        com.example.ui.kiosk.PanelAccesosDialog(onDismiss = { showPanelAccesos = false })
     }
 
     if (showStockAlertsDialog) {

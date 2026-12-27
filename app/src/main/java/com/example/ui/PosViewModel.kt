@@ -1160,6 +1160,25 @@ class PosViewModel(
     val ordersRoles = _ordersRoles.asStateFlow()
 
     // --- SMARTLIST286 CATALOG LICENSE MIRRORS ---
+    // Pantalla de accesos del kiosco: interruptor por licencia, como los otros modulos.
+    private val _accessPanelEnabled = MutableStateFlow(prefs.accessPanelEnabled)
+    val accessPanelEnabled = _accessPanelEnabled.asStateFlow()
+
+    private val _accessPanelLabel = MutableStateFlow(prefs.accessPanelLabel)
+    val accessPanelLabel = _accessPanelLabel.asStateFlow()
+
+    private val _accessPanelRoles = MutableStateFlow(prefs.accessPanelRoles)
+    val accessPanelRoles = _accessPanelRoles.asStateFlow()
+
+    /** La pantalla de accesos solo existe si la licencia la habilita y el rol lo permite. */
+    fun puedeAbrirAccesos(): Boolean {
+        if (!prefs.accessPanelEnabled) return false
+        val user = _currentUser.value
+        val esMaestra = BuildConfig.MASTER_USER.isNotBlank() &&
+            user?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true
+        return AssistantGate.roleAllowed(prefs.accessPanelRoles, user?.role, esMaestra)
+    }
+
     private val _catalogEnabled = MutableStateFlow(prefs.catalogEnabled)
     val catalogEnabled = _catalogEnabled.asStateFlow()
 
@@ -1983,6 +2002,10 @@ class PosViewModel(
         prefs.ordersLabel = record.resolvedOrdersLabel()
         prefs.ordersRoles = record.resolvedOrdersRoles()
 
+        prefs.accessPanelEnabled = valid && record.resolvedAccessPanelEnabled()
+        prefs.accessPanelLabel = record.resolvedAccessPanelLabel()
+        prefs.accessPanelRoles = record.resolvedAccessPanelRoles()
+
         prefs.catalogEnabled = valid && record.resolvedCatalogEnabled()
         prefs.catalogLabel = record.resolvedCatalogLabel()
         prefs.catalogRoles = record.resolvedCatalogRoles()
@@ -2166,6 +2189,10 @@ class PosViewModel(
         _ordersEnabled.value = prefs.ordersEnabled
         _ordersLabel.value = prefs.ordersLabel
         _ordersRoles.value = prefs.ordersRoles
+
+        _accessPanelEnabled.value = prefs.accessPanelEnabled
+        _accessPanelLabel.value = prefs.accessPanelLabel
+        _accessPanelRoles.value = prefs.accessPanelRoles
 
         _catalogEnabled.value = prefs.catalogEnabled
         _catalogLabel.value = prefs.catalogLabel

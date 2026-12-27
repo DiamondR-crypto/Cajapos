@@ -349,6 +349,20 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean("kioskEnabled", false)
         set(value) = prefs.edit().putBoolean("kioskEnabled", value).apply()
 
+    // --- PANTALLA DE ACCESOS (LICENCIA) ---
+
+    var accessPanelEnabled: Boolean
+        get() = prefs.getBoolean("accessPanelEnabled", false)
+        set(value) = prefs.edit().putBoolean("accessPanelEnabled", value).apply()
+
+    var accessPanelLabel: String
+        get() = prefs.getString("accessPanelLabel", "Accesos")?.takeIf { it.isNotBlank() } ?: "Accesos"
+        set(value) = prefs.edit().putString("accessPanelLabel", value.trim().take(40).ifBlank { "Accesos" }).apply()
+
+    var accessPanelRoles: String
+        get() = prefs.getString("accessPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+        set(value) = prefs.edit().putString("accessPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
+
     /** Si al abrir la app se pide fijar la pantalla (pinning del sistema). */
     var kioskPinOnStart: Boolean
         get() = prefs.getBoolean("kioskPinOnStart", false)

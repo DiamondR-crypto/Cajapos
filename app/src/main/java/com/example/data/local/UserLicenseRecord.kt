@@ -39,7 +39,10 @@ data class UserLicenseRecord(
     val catalogEnabled: Boolean? = null,
     val catalogLabel: String? = null,
     val catalogRoles: String? = null,
-    val catalogProductLimit: Int? = null
+    val catalogProductLimit: Int? = null,
+    val accessPanelEnabled: Boolean? = null,
+    val accessPanelLabel: String? = null,
+    val accessPanelRoles: String? = null
 ) {
     fun resolvedAssistantMode(): String {
         val raw = assistantMode?.trim()?.uppercase()
@@ -68,6 +71,13 @@ data class UserLicenseRecord(
         catalogLabel?.trim()?.takeIf { it.isNotBlank() }?.take(40) ?: "SmartList286"
     fun resolvedCatalogRoles(): String =
         catalogRoles?.trim()?.takeIf { it.isNotBlank() }?.take(100) ?: "ADMIN,SUPERVISOR"
+
+    /** Pantalla de accesos del kiosco (WhatsApp, calculadora, llamadas, wifi). */
+    fun resolvedAccessPanelEnabled(): Boolean = accessPanelEnabled ?: false
+    fun resolvedAccessPanelLabel(): String =
+        accessPanelLabel?.trim()?.take(40)?.takeIf { it.isNotBlank() } ?: "Accesos"
+    fun resolvedAccessPanelRoles(): String =
+        accessPanelRoles?.trim()?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
 
     /** Tope de productos publicados en el catálogo. 0 = sin límite. */
     fun resolvedCatalogProductLimit(): Int = (catalogProductLimit ?: 0).coerceAtLeast(0)
