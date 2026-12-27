@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                     if (viewModel.prefs.kioskEnabled && esDueno && viewModel.prefs.isLicensed) {
                         dpm?.setLockTaskPackages(
                             com.example.admin.CajaposDeviceAdminReceiver.componente(this),
-                            com.example.admin.AccesosKiosco.paquetePermitidos(this)
+                            com.example.admin.AccesosKiosco.paquetesPermitidos(this)
                         )
                         startLockTask()
                     }
