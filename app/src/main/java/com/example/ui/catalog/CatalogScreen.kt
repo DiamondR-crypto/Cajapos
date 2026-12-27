@@ -39,6 +39,7 @@ import com.example.data.local.Product
 import com.example.data.remote.*
 import com.example.data.repository.CatalogoRepository
 import com.example.ui.PosViewModel
+import com.example.ui.components.AvisoFotoNoTomadaDialog
 import com.example.utils.CurrencyMath
 import com.example.utils.PurchaseInvoiceOcrScanner
 import kotlinx.coroutines.launch
@@ -101,6 +102,7 @@ fun CatalogScreen(
     var showPhotoChoiceDialog by remember { mutableStateOf(false) }
     var cropBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var avisoCamaraFallida by remember { mutableStateOf(false) }
     var productToDelete by remember { mutableStateOf<Pair<Product, ProductoCatalogo>?>(null) }
 
     fun refreshRemoteData(target: NegocioCatalogo, rebuildIndexIfMissing: Boolean = true) {
@@ -190,7 +192,12 @@ fun CatalogScreen(
         contract = ActivityResultContracts.TakePicture()
     ) { ok: Boolean ->
         val uri = pendingCameraUri
-        if (ok && uri != null) launchCropForUri(uri)
+        if (ok && uri != null) {
+            launchCropForUri(uri)
+        } else {
+            // La camara del sistema no devolvio la foto: se avisa y se ofrece la galeria.
+            avisoCamaraFallida = true
+        }
     }
 
     fun startCamera() {
@@ -200,6 +207,7 @@ fun CatalogScreen(
             pendingCameraUri = uri
             cameraLauncher.launch(uri)
         } catch (e: Exception) {
+            avisoCamaraFallida = true
             Toast.makeText(context, "No se pudo abrir la cámara.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -807,6 +815,22 @@ fun CatalogScreen(
             dismissButton = {
                 TextButton(onClick = { productToDelete = null }) { Text("Cancelar") }
             }
+        )
+    }
+
+    if (avisoCamaraFallida) {
+        AvisoFotoNoTomadaDialog(
+            onReintentar = {
+                avisoCamaraFallida = false
+                startCamera()
+            },
+            onGaleria = {
+                avisoCamaraFallida = false
+                galleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { avisoCamaraFallida = false }
         )
     }
 }
