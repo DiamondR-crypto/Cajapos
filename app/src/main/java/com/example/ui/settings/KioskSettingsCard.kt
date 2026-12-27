@@ -71,7 +71,7 @@ fun KioskSettingsCard(
     var esInicio by remember { mutableStateOf(esPantallaDeInicio(context)) }
     var fijadaAhora by remember { mutableStateOf(estaFijadaEnPantalla(context)) }
     var esDueno by remember { mutableStateOf(esDuenoDeDispositivo(context)) }
-    var inicioPersistente by remember { mutableStateOf(hayInicioPersistente(context)) }
+    var inicioPersistente by remember { mutableStateOf(esPantallaDeInicio(context)) }
     // El paquete instalado y la clase del receptor no siempre coinciden con lo que uno escribe:
     // el comando se arma con los datos reales del APK para que no falle por un nombre mal puesto.
     val comandoDueno = "adb shell dpm set-device-owner " + context.packageName + "/" +
@@ -298,7 +298,8 @@ fun KioskSettingsCard(
                                     }
                                     // Con la app como duena se fija el inicio de forma persistente:
                                     // asi el boton Home vuelve siempre a la app, no al lanzador.
-                                    inicioPersistente = fijarInicioPersistente(context)
+                                    fijarInicioPersistente(context)
+                                    inicioPersistente = esPantallaDeInicio(context)
                                     val ok = entrarEnKioscoFuerte(context, act)
                                     fijadaAhora = estaFijadaEnPantalla(context)
                                     if (!ok) {
@@ -323,7 +324,7 @@ fun KioskSettingsCard(
                                     // Se saca el inicio persistente para no dejar el telefono
                                     // secuestrado: vuelve a abrir el lanzador de siempre.
                                     quitarInicioPersistente(context)
-                                    inicioPersistente = hayInicioPersistente(context)
+                                    inicioPersistente = esPantallaDeInicio(context)
                                     try {
                                         actividad()?.stopLockTask()
                                     } catch (_: Exception) {
@@ -340,7 +341,7 @@ fun KioskSettingsCard(
                             OutlinedButton(
                                 onClick = {
                                     esDueno = esDuenoDeDispositivo(context)
-                                    inicioPersistente = hayInicioPersistente(context)
+                                    inicioPersistente = esPantallaDeInicio(context)
                                 },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
@@ -349,9 +350,9 @@ fun KioskSettingsCard(
                         }
                         Text(
                             if (inicioPersistente) {
-                                "Inicio persistente: PUESTO. El botón Home abre esta app aunque el teléfono tenga otro lanzador."
+                                "Inicio del sistema: esta app. El botón Home vuelve acá aunque el teléfono tenga otro lanzador."
                             } else {
-                                "Inicio persistente: no puesto. Mientras no se ponga, el botón Home puede irse al lanzador de fábrica."
+                                "Inicio del sistema: otra app. El botón Home se va al lanzador de fábrica."
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -472,22 +473,6 @@ private fun quitarInicioPersistente(context: Context): Boolean {
             context.packageName
         )
         true
-    } catch (_: Exception) {
-        false
-    }
-}
-
-/** Si el inicio persistente de esta app esta puesto. */
-private fun hayInicioPersistente(context: Context): Boolean {
-    return try {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            ?: return false
-        if (dpm.isDeviceOwnerApp(context.packageName) != true) return false
-        val admin = com.example.admin.CajaposDeviceAdminReceiver.componente(context)
-        val userId = android.os.Process.myUserHandle().hashCode()
-        dpm.getPersistentPreferredActivities(admin, userId)
-            .any { it.component?.packageName == context.packageName }
     } catch (_: Exception) {
         false
     }
