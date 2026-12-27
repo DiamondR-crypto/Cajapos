@@ -45,6 +45,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.local.Product
 import com.example.ui.assistant.AssistantChatDialog
+import com.example.ui.components.CalculadoraDivisasDialog
 import com.example.ui.cashea.CasheaScreen
 import com.example.ui.customers.CustomersScreen
 import com.example.ui.dashboard.DashboardScreen
@@ -244,6 +245,7 @@ fun MainApp(viewModel: PosViewModel) {
     val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
     val ordersRoles by viewModel.ordersRoles.collectAsStateWithLifecycle()
     val catalogEnabled by viewModel.catalogEnabled.collectAsStateWithLifecycle()
+    var showCalculadoraDivisas by remember { mutableStateOf(false) }
     val catalogLabel by viewModel.catalogLabel.collectAsStateWithLifecycle()
     val catalogRoles by viewModel.catalogRoles.collectAsStateWithLifecycle()
     val isLicensed by viewModel.isLicensed.collectAsStateWithLifecycle()
@@ -797,6 +799,18 @@ fun MainApp(viewModel: PosViewModel) {
                                 )
                             },
                             actions = {
+                                // Calculadora de dolares: solo consulta, no toca el cobro.
+                                IconButton(
+                                    onClick = { showCalculadoraDivisas = true },
+                                    modifier = Modifier.testTag("topbar_calculadora_button")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Calculate,
+                                        contentDescription = "Calculadora de dólares",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
                                 val nonStockAlertsCount = systemNotifications.count { it.type != NotificationType.LOW_STOCK }
                                 val totalAlertBadge = lowStockAlertProducts.size + nonStockAlertsCount
                                 Box(modifier = Modifier.padding(end = 4.dp)) {
@@ -1104,6 +1118,10 @@ fun MainApp(viewModel: PosViewModel) {
             canUseAssistant = canUseAssistant,
             onOpenChat = { showAssistantChat = true }
         )
+    }
+
+    if (showCalculadoraDivisas) {
+        CalculadoraDivisasDialog(viewModel = viewModel, onDismiss = { showCalculadoraDivisas = false })
     }
 
     if (showStockAlertsDialog) {
