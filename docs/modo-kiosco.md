@@ -11,7 +11,8 @@ Dos niveles, los dos ya en la app.
 
 ## Nivel 1: pasos en el teléfono
 
-1. Instalar el APK.
+1. Instalar el APK. Si se instala por USB, usar **siempre** `adb install -r -t` (ver el aviso
+   de testOnly más abajo: sin `-t` el sistema rechaza el APK con `INSTALL_FAILED_TEST_ONLY`).
 2. Ajustes > Modo kiosco > prender **Activar modo kiosco**.
 3. Tocar **Elegir app de inicio**. Se abre la pantalla de inicio de Android: elegir
    **SmartPOS286** y **Siempre**.
@@ -42,9 +43,12 @@ abre los ajustes de Wi-Fi).
 ### Antes de empezar (importante si el teléfono se puede devolver)
 
 - El administrador va declarado como **testOnly** justamente para poder quitarlo **sin
-  restablecer** el teléfono. Eso se activa solo en las compilaciones de prueba (debug): en la
-  compilación de producción queda apagado, porque Play no acepta apps marcadas como testOnly.
-  Consecuencia: en la versión de producción, quitar el dueño exige restablecer el teléfono.
+  restablecer** el teléfono.
+- Por eso el APK de prueba se instala con `adb install -r -t`. Sin `-t`, Android lo rechaza con
+  `INSTALL_FAILED_TEST_ONLY`.
+- La marca testOnly se activa solo en las compilaciones de prueba (debug). En la de producción
+  queda apagada, porque Play no acepta apps marcadas como testOnly. Consecuencia: en la versión
+  de producción, quitar el dueño exige restablecer el teléfono.
 - Un **restablecimiento de fábrica siempre lo saca**.
 - Si el teléfono ya tiene una cuenta de Google agregada, **`dpm set-device-owner` va a fallar**.
   En ese caso hay que restablecer primero y, en el asistente inicial, **no agregar ninguna
@@ -69,7 +73,7 @@ abre los ajustes de Wi-Fi).
    Debe listar el equipo como `device` (no `unauthorized`).
 6. Instalar la app (si no está instalada). Con el APK en la carpeta actual:
    ```
-   adb install -r SmartPOS286.apk
+   adb install -r -t SmartPOS286.apk
    ```
 7. Poner a la app como **dueña del dispositivo**. Ojo: el paquete instalado es
    `com.aistudio.cajapos.mqplvx` y la clase del receptor es
