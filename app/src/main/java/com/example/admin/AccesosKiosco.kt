@@ -40,27 +40,15 @@ object AccesosKiosco {
     }
 
     private fun accesoWhatsApp(context: Context, pm: PackageManager): Acceso {
+        // Primero la pantalla principal de WhatsApp; si el telefono no la expone, se resuelve
+        // el intent de lanzar el paquete. Nunca se decide por el nombre del paquete solo.
         val intent = try {
             pm.getLaunchIntentForPackage(PAQUETE_WHATSAPP)
         } catch (_: Exception) {
             null
-        }
-        return Acceso(
-            id = "whatsapp",
-            etiqueta = "WhatsApp",
-            detalle = if (intent != null) "Abrir WhatsApp" else "No está instalado",
-            paquete = if (intent != null) PAQUETE_WHATSAPP else null,
-            intent = intent,
-            disponible = intent != null
-        )
-    }
-
-    private fun accesoCalculadora(context: Context, pm: PackageManager): Acceso {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)
-        } else {
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setPackage("com.android.calculator2")
+        } ?: Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setPackage(PAQUETE_WHATSAPP)
         }
         val paquete = try {
             pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
@@ -68,12 +56,64 @@ object AccesosKiosco {
             null
         }
         return Acceso(
-            id = "calculadora",
-            etiqueta = "Calculadora",
-            detalle = if (paquete != null) "Abrir calculadora" else "No está instalada",
+            id = "whatsapp",
+            etiqueta = "WhatsApp",
+            detalle = if (paquete != null) "Abrir WhatsApp" else "No está instalado",
             paquete = paquete,
             intent = if (paquete != null) intent else null,
             disponible = paquete != null
+        )
+    }
+
+    /** Paquetes de calculadora conocidos, como respaldo si el telefono no expone la categoria. */
+    private val PAQUETES_CALCULADORA = listOf(
+        "com.google.android.calculator",
+        "com.android.calculator2",
+        "com.android.calculator",
+        "com.miui.calculator",
+        "com.sec.android.app.popupcalculator",
+        "com.coloros.calculator",
+        "com.transsion.calculator",
+        "com.oneplus.calculator"
+    )
+
+    private fun accesoCalculadora(context: Context, pm: PackageManager): Acceso {
+        // 1) Por categoria (lo correcto, sin nombres fijos). 2) Si no resuelve, por variantes
+        // conocidas. Lo que decide es resolveActivity: si el intent resuelve, el boton sirve.
+        val intentos = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intentos.add(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR))
+        }
+        PAQUETES_CALCULADORA.forEach { paquete ->
+            try {
+                pm.getLaunchIntentForPackage(paquete)?.let { intentos.add(it) }
+            } catch (_: Exception) {
+            }
+        }
+        intentos.forEach { intent ->
+            val paquete = try {
+                pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            } catch (_: Exception) {
+                null
+            }
+            if (paquete != null) {
+                return Acceso(
+                    id = "calculadora",
+                    etiqueta = "Calculadora",
+                    detalle = "Abrir calculadora",
+                    paquete = paquete,
+                    intent = intent,
+                    disponible = true
+                )
+            }
+        }
+        return Acceso(
+            id = "calculadora",
+            etiqueta = "Calculadora",
+            detalle = "No está disponible",
+            paquete = null,
+            intent = null,
+            disponible = false
         )
     }
 
