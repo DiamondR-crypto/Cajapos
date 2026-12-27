@@ -47,9 +47,34 @@ class MainActivity : ComponentActivity() {
             viewModel.forceVerifyBcvRateOnEntry(applicationContext)
             viewModel.restoreOrRetrySupabaseSessionOnLaunch(applicationContext)
         }
+        // Modo kiosco: al arrancar el telefono (o al abrir la app), si esta prendido, la app es
+        // duena y la licencia esta vigente, se vuelve a entrar en kiosco sola. Sin eso el bloqueo
+        // se pierde al reiniciar y el telefono queda con los botones del sistema andando.
+        val kioscoAlArrancar = intent?.getBooleanExtra(
+            com.example.admin.KioskBootReceiver.EXTRA_ENTRAR_KIOSCO,
+            false
+        ) == true
+        if (kioscoAlArrancar || viewModel.prefs.kioskEnabled) {
+            window.decorView.postDelayed({
+                try {
+                    val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java)
+                    val esDueno = dpm?.isDeviceOwnerApp(packageName) == true
+                    if (viewModel.prefs.kioskEnabled && esDueno && viewModel.prefs.isLicensed) {
+                        dpm?.setLockTaskPackages(
+                            com.example.admin.CajaposDeviceAdminReceiver.componente(this),
+                            com.example.admin.AccesosKiosco.paquetePermitidos(this)
+                        )
+                        startLockTask()
+                    }
+                } catch (_: Exception) {
+                    // Si el telefono no lo permite, la app sigue normal; la salida esta en Ajustes.
+                }
+            }, 1500L)
+        }
+
         // Modo kiosco nivel 1: si el dueno lo dejo configurado, se pide fijar la pantalla.
         // Android muestra su propia confirmacion; nunca se fuerza sin su OK.
-        if (viewModel.prefs.kioskEnabled && viewModel.prefs.kioskPinOnStart) {
+        if (viewModel.prefs.kioskEnabled && viewModel.prefs.kioskPinOnStart && !kioscoAlArrancar) {
             window.decorView.postDelayed({
                 try {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {

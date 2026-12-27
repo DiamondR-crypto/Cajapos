@@ -98,6 +98,11 @@ abre los ajustes de Wi-Fi).
    persistente está puesto.
 10. Probar: intentar salir con atrás + vista de apps y con el botón de inicio. Debe quedarse en
     la app.
+10b. Probar el reinicio: apagar y prender el teléfono. La app tiene que abrir sola **y volver a
+    quedar bloqueada**, sin que nadie entre al kiosco a mano. Eso lo hace el receptor de arranque
+    (`KioskBootReceiver`), solo si se cumplen las tres: el interruptor de kiosco está prendido,
+    la app es dueña del dispositivo y la licencia está vigente. Si alguna falla, abre normal y
+    no bloquea nada.
 11. Para salir del kiosco (el dueño): Ajustes > Modo kiosco > **Salir del kiosco**. Eso suelta
     la tarea bloqueada **y** quita el inicio persistente, para no dejar el teléfono secuestrado:
     el botón Home vuelve a abrir el lanzador de siempre.
@@ -134,7 +139,9 @@ administración del dispositivo (puede pedir confirmación).
   quitado antes: hay que volver a restablecer y repetir el procedimiento.
 - Con la tarea bloqueada activa, el teléfono queda en esta app. Si el dueño quiere dejar
   alcanzable otra app (por ejemplo la impresora), hay que agregarla a la lista permitida.
-- Si el teléfono se reinicia, el kiosco de verdad se vuelve a activar solo porque el dueño sigue
-  configurado; el nivel 1 (fijado simple) sí se suelta.
+- Si el teléfono se reinicia, el kiosco de verdad se vuelve a activar solo: el receptor de
+  arranque vuelve a entrar en kiosco si el interruptor está prendido, la app es dueña y la
+  licencia está vigente. El nivel 1 (fijado simple) sí se suelta al reiniciar.
+- La salida del dueño sigue existiendo siempre: Ajustes > Modo kiosco > Salir del kiosco.
 - Para devolver el teléfono por garantía: correr `dpm remove-active-admin`, desinstalar la app y,
   si se quiere dejar limpio, restablecer de fábrica.
