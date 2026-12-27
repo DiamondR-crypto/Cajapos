@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Politicas del administrador de dispositivos de Cajapos (modo kiosco nivel 2).
+  Se mantienen al minimo: solo lo necesario para el punto de venta dedicado.
+  force-lock permite bloquear la pantalla desde la app si algun dia hace falta.
+-->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <force-lock />
+    </uses-policies>
+</device-admin>

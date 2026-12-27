@@ -1,67 +1,109 @@
 # Modo kiosco (punto de venta dedicado)
 
-Dos niveles. El nivel 1 es lo que está construido y se prueba sin computadora. El nivel 2 está
-documentado y **no** está construido todavía.
+Dos niveles, los dos ya en la app.
 
-## Nivel 1 — lo que hay hoy en la app
+- **Nivel 1** — se prueba sin computadora: la app se ofrece como pantalla de inicio y se puede
+  fijar en pantalla (pinning del sistema). Se prende y se apaga en Ajustes > Modo kiosco.
+- **Nivel 2** — kiosco de verdad: la app queda como **dueño del dispositivo** y entra en tarea
+  bloqueada, sin salida por gestos. Necesita un paso por computadora, una sola vez por USB.
 
-Se prende y se apaga en **Ajustes > Modo kiosco**. Nada queda forzado para todos los equipos.
+---
 
-1. **Abrir sola al prender el teléfono.** La app se declara como pantalla de inicio
-   (`CATEGORY_HOME` en el manifiesto, además del lanzador normal). Android no deja elegir la
-   pantalla de inicio desde la app: el dueño la elige una vez en el sistema.
-2. **Fijar en pantalla (screen pinning del sistema).** Se puede fijar a mano ("Fijar ahora") o
-   pedir que se fije al abrir ("Fijar al abrir la app"). Android muestra su propia confirmación
-   la primera vez.
-3. **Salida del dueño.** El botón "Soltar" en Ajustes > Modo kiosco suelta el fijado. También
-   sirve el gesto del sistema: atrás + vista de apps mantenidos.
-
-Qué NO hace el nivel 1:
-
-- No impide que alguien cambie la app de inicio en Ajustes de Android.
-- No impide desinstalar la app ni abrir otras apps si se suelta el fijado.
-- No sobrevive un reinicio: al reiniciar, el fijado se suelta solo (vuelve a fijarse si está
-  activado "Fijar al abrir la app").
-- El fijado no permite más de una app: mientras está fijado, el teléfono queda en esta app.
-
-### Pasos en el teléfono (para pasar tal cual)
+## Nivel 1: pasos en el teléfono
 
 1. Instalar el APK.
-2. Abrir Ajustes > Modo kiosco y prender **Activar modo kiosco**.
+2. Ajustes > Modo kiosco > prender **Activar modo kiosco**.
 3. Tocar **Elegir app de inicio**. Se abre la pantalla de inicio de Android: elegir
-   **SmartPOS286** y marcar **Siempre** (o "Usar siempre esta app").
-4. Volver a la app y tocar **Comprobar** para confirmar que quedó como pantalla de inicio.
+   **SmartPOS286** y **Siempre**.
+4. Volver a la app y tocar **Comprobar**: debe decir que la app es la pantalla de inicio.
 5. Probar: apagar y prender el teléfono. Debe abrir la app sola.
 6. Para dejarlo fijo: prender **Fijar al abrir la app**, o tocar **Fijar ahora** y confirmar el
    aviso de Android.
-7. Para salir: Ajustes > Modo kiosco > **Soltar**. O mantener atrás + vista de apps.
-8. Para dejarlo como un teléfono normal: apagar **Activar modo kiosco** y, en Ajustes de
-   Android > Aplicaciones > Aplicación de inicio, elegir el lanzador que tenía antes.
+7. Para salir: Ajustes > Modo kiosco > **Soltar**, o mantener atrás + vista de apps.
 
-## Nivel 2 — kiosco de verdad (documentado, sin construir)
+Lo que el nivel 1 **no** hace: no impide cambiar la app de inicio en Ajustes de Android, no
+impide desinstalar, y el fijado se suelta al reiniciar.
 
-Lo que falta para que el equipo quede realmente bloqueado, sin depender de que nadie toque
-Ajustes:
+---
 
-1. **Receptor de administrador de dispositivos** (`DeviceAdminReceiver`) declarado en el
-   manifiesto con su política (`device_admin.xml`).
-2. **Dueño del dispositivo** (`DevicePolicyManager`), que es lo que habilita bloquear de verdad:
-   - `adb shell dpm set-device-owner com.example/.admin.CajaposDeviceAdminReceiver` una vez por
-     USB, con el teléfono recién restablecido y sin ninguna cuenta agregada.
-   - Para equipos reales, Google recomienda **enrolamiento por QR** (Android Enterprise) en vez
-     del comando por USB: se genera un QR desde el panel y el teléfono se enrola solo al
-     arrancar.
-3. **Lock task allowlisting**: con `setLockTaskPackages` se permite que la app entre en modo
-   tarea bloqueada sin que el usuario pueda salir; ahí se define qué apps quedan alcanzables
-   (por ejemplo, la impresora o el teléfono, si el dueño quiere).
-4. **Políticas del dueño**: impedir desinstalar, impedir agregar cuentas, impedir cambiar la app
-   de inicio, y (opcional) apagar la cámara o el Bluetooth según lo que necesite la caja.
+## Nivel 2: dueño del dispositivo (kiosco de verdad)
 
-Riesgos a tener en cuenta antes de construirlo:
+### Antes de empezar (importante si el teléfono se puede devolver)
 
-- Ser dueño del dispositivo es difícil de revertir en el equipo: hay que quitar el dueño antes
-  de poder desinstalar o cambiar cosas.
-- Si el equipo se restablece sin el dueño configurado, el modo kiosco fuerte no se puede activar
-  por USB sin volver a restablecerlo.
-- El modo de tarea bloqueada con allowlist puede dejar la caja sin acceso al teclado del sistema
-  o a la impresora si no se listan bien las apps.
+- El administrador va declarado como **testOnly** en el manifiesto justamente para poder
+  quitarlo **sin restablecer** el teléfono.
+- Un **restablecimiento de fábrica siempre lo saca**.
+- Si el teléfono ya tiene una cuenta de Google agregada, **`dpm set-device-owner` va a fallar**.
+  En ese caso hay que restablecer primero y, en el asistente inicial, **no agregar ninguna
+  cuenta** (se puede saltear y agregarla después de configurar el dueño).
+- Después de un restablecimiento, si el equipo tenía una cuenta de Google, Android puede pedir
+  esa cuenta al arrancar (protección de restablecimiento, FRP). Tener a mano el correo y la
+  contraseña de esa cuenta antes de restablecer.
+
+### Paso a paso
+
+1. **En el teléfono**: Ajustes > Acerca del teléfono > tocar 7 veces "Número de compilación"
+   para habilitar Opciones de desarrollador.
+2. Ajustes > Opciones de desarrollador > prender **Depuración USB**.
+3. **En la computadora**: instalar las herramientas de Android (adb). Con Ubuntu:
+   `sudo apt install android-tools-adb`. Con Windows/Mac: Android SDK Platform Tools.
+4. Conectar el teléfono por USB. En el teléfono, aceptar el aviso **"¿Permitir depuración USB?"**
+   (marcar "Permitir siempre desde esta computadora").
+5. En la computadora, comprobar que el teléfono aparece:
+   ```
+   adb devices
+   ```
+   Debe listar el equipo como `device` (no `unauthorized`).
+6. Instalar la app (si no está instalada). Con el APK en la carpeta actual:
+   ```
+   adb install -r SmartPOS286.apk
+   ```
+7. Poner a la app como **dueña del dispositivo**:
+   ```
+   adb shell dpm set-device-owner com.example/.admin.CajaposDeviceAdminReceiver
+   ```
+   Si sale `Success: Device owner set to package ComponentInfo{com.example/...}`, quedó.
+   Si sale un error de cuentas existentes, ver "Si el teléfono ya tiene cuenta" más abajo.
+8. Abrir la app > Ajustes > Modo kiosco. Ahora el punto 3 debe decir que la app es dueña del
+   teléfono. Tocar **Comprobar** si hace falta.
+9. Tocar **Entrar en kiosco**. La app entra en tarea bloqueada: los gestos del sistema no salen.
+10. Probar: intentar salir con atrás + vista de apps y con el botón de inicio. Debe quedarse en
+    la app.
+11. Para salir del kiosco (el dueño): Ajustes > Modo kiosco > **Salir del kiosco**.
+
+### Quitar el dueño del dispositivo (camino de vuelta)
+
+Con el teléfono conectado por USB y la depuración activada:
+
+```
+adb shell dpm remove-active-admin com.example/.admin.CajaposDeviceAdminReceiver
+```
+
+Si responde `Success`, el teléfono vuelve a ser normal: se puede desinstalar la app, cambiar la
+app de inicio y demas. **Este comando solo funciona porque el administrador está declarado como
+testOnly.** Si en el futuro se quita esa marca, la única forma de sacarlo es restablecer de
+fábrica.
+
+También se puede desactivar el administrador desde Ajustes > Seguridad > Aplicaciones de
+administración del dispositivo (puede pedir confirmación).
+
+### Si el teléfono ya tiene cuenta de Google
+
+`dpm set-device-owner` falla con un mensaje de cuentas existentes. Dos caminos:
+
+- **Sacar las cuentas** (si el equipo es de uno): Ajustes > Cuentas > elegir la cuenta > Quitar
+  cuenta, y repetir para todas. Después reintentar el comando del paso 7.
+- **Restablecer de fábrica** (lo más seguro): Ajustes > Sistema > Opciones de restablecimiento >
+  Borrar todos los datos. Al arrancar, en el asistente **saltear** la cuenta de Google, volver a
+  activar la depuración USB, instalar la app y correr el comando del paso 7.
+
+### Advertencias
+
+- Ser dueño del dispositivo es difícil de revertir si el equipo se restablece sin haberlo
+  quitado antes: hay que volver a restablecer y repetir el procedimiento.
+- Con la tarea bloqueada activa, el teléfono queda en esta app. Si el dueño quiere dejar
+  alcanzable otra app (por ejemplo la impresora), hay que agregarla a la lista permitida.
+- Si el teléfono se reinicia, el kiosco de verdad se vuelve a activar solo porque el dueño sigue
+  configurado; el nivel 1 (fijado simple) sí se suelta.
+- Para devolver el teléfono por garantía: correr `dpm remove-active-admin`, desinstalar la app y,
+  si se quiere dejar limpio, restablecer de fábrica.

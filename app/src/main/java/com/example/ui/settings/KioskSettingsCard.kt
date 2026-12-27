@@ -1,6 +1,7 @@
 package com.example.ui.settings
 
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -67,6 +68,7 @@ fun KioskSettingsCard(
     var pinOnStart by remember { mutableStateOf(prefs.kioskPinOnStart) }
     var esInicio by remember { mutableStateOf(esPantallaDeInicio(context)) }
     var fijadaAhora by remember { mutableStateOf(estaFijadaEnPantalla(context)) }
+    var esDueno by remember { mutableStateOf(esDuenoDeDispositivo(context)) }
 
     fun actividad(): Activity? {
         var ctx = context
@@ -260,6 +262,80 @@ fun KioskSettingsCard(
                     }
                 }
 
+                // 3) Nivel de verdad: dueño del dispositivo
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("3. Kiosco de verdad (dueño del dispositivo)", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        Text(
+                            if (esDueno) {
+                                "Este teléfono ya reconoce a la app como dueño. Aquí el kiosco se bloquea de verdad: nadie sale sin permiso."
+                            } else {
+                                "Falta un paso por computadora, una sola vez por USB: adb shell dpm set-device-owner com.example/.admin.CajaposDeviceAdminReceiver. El paso a paso está en docs/modo-kiosco.md."
+                            },
+                            fontSize = 11.sp,
+                            color = if (esDueno) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    val act = actividad()
+                                    if (act == null) {
+                                        Toast.makeText(context, "No se pudo entrar al kiosco desde aquí.", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
+                                    val ok = entrarEnKioscoFuerte(context, act)
+                                    fijadaAhora = estaFijadaEnPantalla(context)
+                                    if (!ok) {
+                                        Toast.makeText(
+                                            context,
+                                            "Este teléfono todavía no tiene a la app como dueño. Hace falta el paso por USB.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                },
+                                enabled = esDueno,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                                modifier = Modifier.testTag("kiosk_strong_enter")
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Entrar en kiosco", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        actividad()?.stopLockTask()
+                                    } catch (_: Exception) {
+                                    }
+                                    fijadaAhora = estaFijadaEnPantalla(context)
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("kiosk_strong_exit")
+                            ) {
+                                Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Salir del kiosco", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { esDueno = esDuenoDeDispositivo(context) },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Comprobar", fontSize = 12.sp)
+                            }
+                        }
+                        Text(
+                            "Para quitar el dueño (por ejemplo si hay que devolver el teléfono): adb shell dpm remove-active-admin com.example/.admin.CajaposDeviceAdminReceiver. Un restablecimiento de fábrica también lo saca.",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Salida del dueño: en Ajustes > Modo kiosco, Soltar. Si el teléfono se reinicia, el kiosco se suelta solo hasta que se vuelva a fijar.",
@@ -294,6 +370,36 @@ private fun estaFijadaEnPantalla(context: Context): Boolean {
     return try {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         am?.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/** Si esta app es dueña del dispositivo (modo kiosco de verdad habilitado). */
+private fun esDuenoDeDispositivo(context: Context): Boolean {
+    return try {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        dpm?.isDeviceOwnerApp(context.packageName) == true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * Kiosco de verdad: con la app como dueña del dispositivo se permite la tarea bloqueada para
+ * esta app y se entra sin que el usuario pueda salir por los gestos del sistema.
+ */
+private fun entrarEnKioscoFuerte(context: Context, activity: Activity): Boolean {
+    return try {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        if (dpm.isDeviceOwnerApp(context.packageName) != true) return false
+        dpm.setLockTaskPackages(
+            com.example.admin.CajaposDeviceAdminReceiver.componente(context),
+            arrayOf(context.packageName)
+        )
+        activity.startLockTask()
+        true
     } catch (_: Exception) {
         false
     }
