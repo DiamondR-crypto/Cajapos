@@ -30,8 +30,10 @@ impide desinstalar, y el fijado se suelta al reiniciar.
 
 ### Antes de empezar (importante si el teléfono se puede devolver)
 
-- El administrador va declarado como **testOnly** en el manifiesto justamente para poder
-  quitarlo **sin restablecer** el teléfono.
+- El administrador va declarado como **testOnly** justamente para poder quitarlo **sin
+  restablecer** el teléfono. Eso se activa solo en las compilaciones de prueba (debug): en la
+  compilación de producción queda apagado, porque Play no acepta apps marcadas como testOnly.
+  Consecuencia: en la versión de producción, quitar el dueño exige restablecer el teléfono.
 - Un **restablecimiento de fábrica siempre lo saca**.
 - Si el teléfono ya tiene una cuenta de Google agregada, **`dpm set-device-owner` va a fallar**.
   En ese caso hay que restablecer primero y, en el asistente inicial, **no agregar ninguna
@@ -58,10 +60,19 @@ impide desinstalar, y el fijado se suelta al reiniciar.
    ```
    adb install -r SmartPOS286.apk
    ```
-7. Poner a la app como **dueña del dispositivo**:
+7. Poner a la app como **dueña del dispositivo**. Ojo: el paquete instalado es
+   `com.aistudio.cajapos.mqplvx` y la clase del receptor es
+   `com.example.admin.CajaposDeviceAdminReceiver`. El comando correcto, con el componente
+   completo, es:
    ```
-   adb shell dpm set-device-owner com.example/.admin.CajaposDeviceAdminReceiver
+   adb shell dpm set-device-owner com.aistudio.cajapos.mqplvx/com.example.admin.CajaposDeviceAdminReceiver
    ```
+   Si el comando se arma con un paquete que no es el instalado, Android responde
+   `IllegalArgumentException: Unknown admin`. Para ver el paquete real:
+   ```
+   adb shell pm list packages | grep -i cajapos
+   ```
+   La app también muestra el comando exacto en Ajustes > Modo kiosco.
    Si sale `Success: Device owner set to package ComponentInfo{com.example/...}`, quedó.
    Si sale un error de cuentas existentes, ver "Si el teléfono ya tiene cuenta" más abajo.
 8. Abrir la app > Ajustes > Modo kiosco. Ahora el punto 3 debe decir que la app es dueña del
@@ -76,7 +87,7 @@ impide desinstalar, y el fijado se suelta al reiniciar.
 Con el teléfono conectado por USB y la depuración activada:
 
 ```
-adb shell dpm remove-active-admin com.example/.admin.CajaposDeviceAdminReceiver
+adb shell dpm remove-active-admin com.aistudio.cajapos.mqplvx/com.example.admin.CajaposDeviceAdminReceiver
 ```
 
 Si responde `Success`, el teléfono vuelve a ser normal: se puede desinstalar la app, cambiar la

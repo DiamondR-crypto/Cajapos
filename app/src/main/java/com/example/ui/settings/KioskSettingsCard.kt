@@ -69,6 +69,12 @@ fun KioskSettingsCard(
     var esInicio by remember { mutableStateOf(esPantallaDeInicio(context)) }
     var fijadaAhora by remember { mutableStateOf(estaFijadaEnPantalla(context)) }
     var esDueno by remember { mutableStateOf(esDuenoDeDispositivo(context)) }
+    // El paquete instalado y la clase del receptor no siempre coinciden con lo que uno escribe:
+    // el comando se arma con los datos reales del APK para que no falle por un nombre mal puesto.
+    val comandoDueno = "adb shell dpm set-device-owner " + context.packageName + "/" +
+        com.example.admin.CajaposDeviceAdminReceiver::class.java.name
+    val comandoQuitar = "adb shell dpm remove-active-admin " + context.packageName + "/" +
+        com.example.admin.CajaposDeviceAdminReceiver::class.java.name
 
     fun actividad(): Activity? {
         var ctx = context
@@ -274,7 +280,7 @@ fun KioskSettingsCard(
                             if (esDueno) {
                                 "Este teléfono ya reconoce a la app como dueño. Aquí el kiosco se bloquea de verdad: nadie sale sin permiso."
                             } else {
-                                "Falta un paso por computadora, una sola vez por USB: adb shell dpm set-device-owner com.example/.admin.CajaposDeviceAdminReceiver. El paso a paso está en docs/modo-kiosco.md."
+                                "Falta un paso por computadora, una sola vez por USB:\n$comandoDueno\nEl paso a paso está en docs/modo-kiosco.md."
                             },
                             fontSize = 11.sp,
                             color = if (esDueno) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -329,7 +335,7 @@ fun KioskSettingsCard(
                             }
                         }
                         Text(
-                            "Para quitar el dueño (por ejemplo si hay que devolver el teléfono): adb shell dpm remove-active-admin com.example/.admin.CajaposDeviceAdminReceiver. Un restablecimiento de fábrica también lo saca.",
+                            "Para quitar el dueño (por ejemplo si hay que devolver el teléfono):\n$comandoQuitar\nUn restablecimiento de fábrica también lo saca.",
                             fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

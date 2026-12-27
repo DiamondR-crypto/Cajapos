@@ -61,8 +61,15 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      // En produccion la app NO se marca como testOnly: Play no acepta apps asi.
+      manifestPlaceholders["testOnlyApp"] = "false"
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      // En las compilaciones de prueba si: permite quitar el dueno del dispositivo con
+      // adb shell dpm remove-active-admin sin restablecer el telefono.
+      manifestPlaceholders["testOnlyApp"] = "true"
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

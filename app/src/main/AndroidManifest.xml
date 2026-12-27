@@ -40,6 +40,7 @@
         tools:targetApi="s" />
 
     <application
+        android:testOnly="${testOnlyApp}"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -71,13 +72,13 @@
             </intent-filter>
         </activity>
         <!-- Modo kiosco nivel 2: administrador de dispositivos.
-             android:testOnly="true" permite quitarlo con adb shell dpm remove-active-admin
-             sin restablecer el telefono. -->
+             El android:testOnly de <application> (marcador testOnlyApp) es lo que permite
+             quitarlo con adb shell dpm remove-active-admin sin restablecer el telefono.
+             Va en <application> porque ahi es donde Android lo lee. -->
         <receiver
             android:name=".admin.CajaposDeviceAdminReceiver"
             android:exported="true"
-            android:permission="android.permission.BIND_DEVICE_ADMIN"
-            android:testOnly="true">
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
                 android:resource="@xml/device_admin" />
