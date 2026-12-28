@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -57,35 +58,29 @@ fun WelcomeSetupScreen(viewModel: PosViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // App Logo / Icon Header
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF4F46E5).copy(alpha = 0.15f),
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Storefront,
-                            contentDescription = null,
-                            tint = Color(0xFF4F46E5),
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-                }
+                // Logo de NOMA Suite
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.logo_noma),
+                    contentDescription = "NOMA Suite",
+                    tint = Color.Unspecified,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "¡Bienvenido a SmartPOS286!",
+                        text = "¡Bienvenido a NOMA Suite!",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Sistema Comercial Inteligente, POS y Control de Inventario",
+                        text = "Todo tu negocio, centralizado en una sola Suite",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

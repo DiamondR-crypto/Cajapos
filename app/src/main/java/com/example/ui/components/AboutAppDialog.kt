@@ -75,15 +75,15 @@ fun AboutAppDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    painter = painterResource(id = R.drawable.ic_pos_286_logo),
-                                    contentDescription = "SmartPOS286",
+                                    painter = painterResource(id = R.drawable.logo_noma),
+                                    contentDescription = "NOMA Suite",
                                     tint = Color.Unspecified,
                                     modifier = Modifier.size(36.dp)
                                 )
                             }
                             Column {
                                 Text(
-                                    text = "Acerca de SmartPOS286",
+                                    text = "Acerca de NOMA Suite",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -154,7 +154,7 @@ fun AboutAppDialog(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     content = {
                         Text(
-                            text = "SmartPOS286 v2.5 • Edición Comercial",
+                            text = "NOMA Suite v${com.example.BuildConfig.VERSION_NAME} • Edición Comercial",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -194,7 +194,7 @@ private fun GeneralOverviewTab() {
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = "¿Qué es SmartPOS286?",
+                        text = "¿Qué es NOMA Suite?",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -202,7 +202,7 @@ private fun GeneralOverviewTab() {
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "SmartPOS286 es una plataforma integral de facturación con inteligencia artificial, diseñada para el control total de comercios, bodegones, restaurantes, farmacias y tiendas minoristas. Permite gestionar ventas multimoneda ($ USD y Bs.), inventario en tiempo real, arqueos de caja, clientes, proveedores y estadísticas de rentabilidad.",
+                    text = "NOMA Suite es una plataforma integral de facturación con inteligencia artificial, diseñada para el control total de comercios, bodegones, restaurantes, farmacias y tiendas minoristas. Permite gestionar ventas multimoneda ($ USD y Bs.), inventario en tiempo real, arqueos de caja, clientes, proveedores y estadísticas de rentabilidad.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -360,7 +360,7 @@ private fun RolesAndPermissionsTab() {
         )
 
         Text(
-            text = "SmartPOS286 implementa control de acceso basado en roles para proteger la información confidencial y delimitar responsabilidades:",
+            text = "NOMA Suite implementa control de acceso basado en roles para proteger la información confidencial y delimitar responsabilidades:",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

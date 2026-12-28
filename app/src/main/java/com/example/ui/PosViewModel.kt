@@ -802,7 +802,7 @@ class PosViewModel(
                             _isGoogleAuthLoading.value = false
                             onResult(
                                 false,
-                                "Acceso rechazado: el correo $emailLower no tiene una licencia activa en SmartPOS286. Pide la activación a tu proveedor."
+                                "Acceso rechazado: el correo $emailLower no tiene una licencia activa en NOMA Suite. Pide la activación a tu proveedor."
                             )
                             return@launch
                         }
@@ -884,7 +884,7 @@ class PosViewModel(
                 syncSupabaseSessionStateFromRepo()
                 onResult(
                     false,
-                    "Acceso rechazado: el correo $emailLower no tiene una licencia activa en SmartPOS286. Pide la activación a tu proveedor."
+                    "Acceso rechazado: el correo $emailLower no tiene una licencia activa en NOMA Suite. Pide la activación a tu proveedor."
                 )
                 return@launch
             }

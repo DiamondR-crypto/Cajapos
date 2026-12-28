@@ -18,8 +18,10 @@ android {
     applicationId = "com.aistudio.cajapos.mqplvx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.0.1 BETA"
+    // Esquema: versionName MAJOR.MINOR.PATCH y versionCode = MAJOR*10000 + MINOR*100 + PATCH.
+    // 2.0.0 = cambio de marca a NOMA Suite (mismo paquete, mismos datos).
+    versionCode = 20000
+    versionName = "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
