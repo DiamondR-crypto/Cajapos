@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -115,7 +116,9 @@ class MainActivity : ComponentActivity() {
                         visible = mostrandoArranque,
                         exit = fadeOut(animationSpec = tween(durationMillis = 500))
                     ) {
-                        com.example.ui.arranque.PantallaDeCarga()
+                        com.example.ui.arranque.PantallaDeCarga(
+                            sinAnimaciones = viewModel.sinAnimaciones.collectAsState().value
+                        )
                     }
                 }
             }
