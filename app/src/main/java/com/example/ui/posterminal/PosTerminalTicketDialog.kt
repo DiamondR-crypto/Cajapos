@@ -35,6 +35,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.example.data.local.PosTerminalRecord
 import com.example.ui.PosViewModel
+import com.example.ui.components.AvisoFotoNoTomadaDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.ResponsivePair
 import com.example.ui.components.bringIntoViewOnFocus
@@ -57,6 +58,7 @@ fun PosTerminalTicketDialog(
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var avisoCamaraFallida by remember { mutableStateOf(false) }
     var isScanning by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var usedGeminiVision by remember { mutableStateOf(false) }
@@ -136,7 +138,12 @@ fun PosTerminalTicketDialog(
         contract = ActivityResultContracts.TakePicture()
     ) { success: Boolean ->
         val uri = pendingCameraUri
-        if (success && uri != null) processImageUri(uri)
+        if (success && uri != null) {
+            processImageUri(uri)
+        } else {
+            // La camara del sistema no devolvio la foto: se avisa y se ofrece la galeria.
+            avisoCamaraFallida = true
+        }
     }
 
     fun launchCameraCapture() {
@@ -146,6 +153,7 @@ fun PosTerminalTicketDialog(
             pendingCameraUri = uri
             takePictureLauncher.launch(uri)
         } catch (e: Exception) {
+            avisoCamaraFallida = true
             Toast.makeText(context, "No se pudo abrir la cámara: ${e.localizedMessage ?: "Error"}", Toast.LENGTH_LONG).show()
         }
     }
@@ -166,6 +174,22 @@ fun PosTerminalTicketDialog(
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    if (avisoCamaraFallida) {
+        AvisoFotoNoTomadaDialog(
+            onReintentar = {
+                avisoCamaraFallida = false
+                handleTakePhotoClick()
+            },
+            onGaleria = {
+                avisoCamaraFallida = false
+                galleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { avisoCamaraFallida = false }
+        )
     }
 
     KeyboardAwareDialog(

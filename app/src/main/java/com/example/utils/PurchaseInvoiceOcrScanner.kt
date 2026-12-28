@@ -5,19 +5,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Base64
 import com.example.data.local.Product
 import com.example.data.local.Supplier
-import com.example.data.repository.GeminiRepository
-import com.example.data.repository.InvoiceExtractionResponse
+import com.example.data.remote.EscaneoFacturaNube
 import com.example.ui.assistant.ConversationalAssistantEngine
-import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -33,83 +30,85 @@ object PurchaseInvoiceOcrScanner {
         return File(context.cacheDir, "invoice_ocr_$timeStamp.jpg")
     }
 
+    /**
+     * Lee la factura en la nube: la foto va a la funcion de Supabase, que guarda la clave de
+     * Gemini y devuelve el JSON ya organizado. En el telefono no se hace OCR ni se carga ML Kit.
+     * Sin internet o sin sesion no hay lectura: se devuelve SIN_CONEXION con el motivo, para que
+     * la pantalla lo diga claro en vez de fallar en silencio.
+     */
     suspend fun scanAndExtractInvoice(
         context: Context,
         imageUri: Uri,
-        geminiRepository: GeminiRepository,
+        accessToken: String?,
         existingProducts: List<Product>,
         existingSuppliers: List<Supplier>
     ): Result<ParsedInvoiceOcrResult> = withContext(Dispatchers.IO) {
         try {
-            // 1. Reconocimiento de texto en dispositivo con ML Kit + reconstrucción espacial de filas/columnas
-            val rawOcrText = recognizeInvoiceText(context, imageUri)
-
-            // 2. Lectura con IA. No hay respaldo automático a expresiones regulares: si la IA no
-            //    devuelve renglones, la pantalla muestra el texto OCR y la tabla vacía para teclear.
-            if (!geminiRepository.hasValidApiKey()) {
+            if (!hayInternet(context)) {
                 return@withContext Result.success(
-                    unreadInvoiceResult(
-                        rawOcrText = rawOcrText,
-                        message = "El asistente en línea no está configurado en este equipo, así que no se leyó la factura. Revisa el texto OCR y agrega los renglones a mano."
+                    sinConexionResult(
+                        "Sin internet. La lectura de facturas ahora se hace en la nube: conéctate y vuelve a intentar, o agrega los renglones a mano."
                     )
+                )
+            }
+            if (accessToken.isNullOrBlank()) {
+                return@withContext Result.success(
+                    sinConexionResult(
+                        "Sin sesión del negocio. Entra con el correo y la contraseña para leer facturas en la nube, o agrega los renglones a mano."
+                    )
+                )
+            }
+
+            val base64Image = encodeUriToJpegBase64(context, imageUri)
+            if (base64Image.isBlank()) {
+                return@withContext Result.failure(
+                    Exception("No se pudo abrir la foto de la factura. Tómala otra vez.")
                 )
             }
 
             val suppliersSummary = ConversationalAssistantEngine.buildSuppliersSummary(existingSuppliers)
             val catalogSummary = ConversationalAssistantEngine.buildCatalogSummary(existingProducts)
-            val base64Image = encodeUriToJpegBase64(context, imageUri)
-            val problems = mutableListOf<String>()
 
-            // 2a. Imagen + texto OCR de apoyo
-            if (base64Image.isNotBlank() || rawOcrText.isNotBlank()) {
-                val aiImage = geminiRepository.extractPurchaseInvoiceFromImage(
-                    imageBase64 = base64Image,
-                    ocrRawText = rawOcrText,
-                    suppliersSummary = suppliersSummary,
-                    catalogSummary = catalogSummary
-                )
-                val parsedFromImage = aiImage.getOrNull()?.let { response ->
-                    PurchaseInvoiceOcrParser.parseFromGeminiJson(
-                        jsonText = response.jsonText,
-                        rawOcrText = rawOcrText,
-                        existingProducts = existingProducts,
-                        existingSuppliers = existingSuppliers
-                    )?.takeIf { it.items.isNotEmpty() }
+            val lectura = EscaneoFacturaNube.leerFactura(
+                accessToken = accessToken,
+                imageBase64 = base64Image,
+                suppliersSummary = suppliersSummary,
+                catalogSummary = catalogSummary
+            )
+
+            val error = lectura.exceptionOrNull()
+            if (error != null) {
+                val mensaje = error.localizedMessage ?: "No se pudo leer la factura en la nube."
+                return@withContext if (error is EscaneoFacturaNube.ErrorNube && error.sinConexion) {
+                    Result.success(sinConexionResult(mensaje))
+                } else {
+                    Result.success(
+                        aiFailedResult(
+                            "No se pudo leer la factura con IA. $mensaje Agrega los renglones a mano."
+                        )
+                    )
                 }
-                if (parsedFromImage != null) {
-                    return@withContext Result.success(parsedFromImage)
-                }
-                problems += describeAiProblem(aiImage)
             }
 
-            // 2b. Segundo intento: solo el texto OCR, sin imagen
-            if (rawOcrText.isNotBlank()) {
-                val aiText = geminiRepository.preProcessAndExtractPurchaseInvoiceFromText(
-                    ocrRawText = rawOcrText,
-                    suppliersSummary = suppliersSummary,
-                    catalogSummary = catalogSummary
-                )
-                val parsedFromText = aiText.getOrNull()?.let { response ->
-                    PurchaseInvoiceOcrParser.parseFromGeminiJson(
-                        jsonText = response.jsonText,
-                        rawOcrText = rawOcrText,
-                        existingProducts = existingProducts,
-                        existingSuppliers = existingSuppliers
-                    )?.takeIf { it.items.isNotEmpty() }
-                }
-                if (parsedFromText != null) {
-                    return@withContext Result.success(parsedFromText)
-                }
-                problems += describeAiProblem(aiText)
+            val respuesta = lectura.getOrThrow()
+            val parsed = PurchaseInvoiceOcrParser.parseFromGeminiJson(
+                jsonText = respuesta.jsonText,
+                rawOcrText = "",
+                existingProducts = existingProducts,
+                existingSuppliers = existingSuppliers
+            )
+            if (parsed != null && parsed.items.isNotEmpty()) {
+                return@withContext Result.success(parsed)
             }
 
-            val detail = problems.distinct().joinToString(" ")
-            val message = buildString {
-                append("No se pudo leer la factura con IA, así que no se agregó ningún producto.")
-                if (detail.isNotBlank()) append(" ").append(detail)
-                append(" Revisa el texto OCR y agrega los renglones a mano, o usa «Leer como texto» y revisa cada renglón.")
+            val motivo = if (respuesta.truncated) {
+                "La respuesta de la IA se cortó por longitud."
+            } else {
+                "La IA respondió pero no devolvió renglones."
             }
-            Result.success(unreadInvoiceResult(rawOcrText = rawOcrText, message = message))
+            Result.success(
+                aiFailedResult("No se pudo leer la factura con IA. Motivo: $motivo Agrega los renglones a mano.")
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -141,35 +140,40 @@ object PurchaseInvoiceOcrScanner {
         }
     }
 
-    private suspend fun recognizeInvoiceText(context: Context, imageUri: Uri): String {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val inputImage = InputImage.fromFilePath(context, imageUri)
-        val visionText = try {
-            recognizer.process(inputImage).await()
-        } finally {
-            recognizer.close()
-        }
-        return buildStructuredOcrText(visionText)
-    }
-
-    private fun unreadInvoiceResult(rawOcrText: String, message: String) = ParsedInvoiceOcrResult(
+    private fun sinConexionResult(message: String) = ParsedInvoiceOcrResult(
         supplierName = "",
         invoiceNumber = "",
         totalAmountUsd = 0.0,
         items = emptyList(),
-        rawText = rawOcrText,
+        rawText = "",
+        preProcessedText = "",
+        usedGeminiVision = false,
+        readStatus = InvoiceReadStatus.SIN_CONEXION,
+        readMessage = message
+    )
+
+    private fun aiFailedResult(message: String) = ParsedInvoiceOcrResult(
+        supplierName = "",
+        invoiceNumber = "",
+        totalAmountUsd = 0.0,
+        items = emptyList(),
+        rawText = "",
         preProcessedText = "",
         usedGeminiVision = false,
         readStatus = InvoiceReadStatus.AI_FAILED,
         readMessage = message
     )
 
-    private fun describeAiProblem(result: Result<InvoiceExtractionResponse>): String {
-        val error = result.exceptionOrNull()
-        return when {
-            error != null -> "Motivo: ${error.localizedMessage ?: "error desconocido"}."
-            result.getOrNull()?.truncated == true -> "La respuesta de la IA se cortó por longitud."
-            else -> "La IA respondió pero no devolvió renglones."
+    /** Conexion con internet disponible ahora mismo. */
+    private fun hayInternet(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val red = cm.activeNetwork ?: return false
+            val capacidades = cm.getNetworkCapabilities(red) ?: return false
+            capacidades.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
         }
     }
 
