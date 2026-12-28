@@ -200,9 +200,14 @@ fun InventoryAlertsDialog(
                 }
 
                 pedidosVisibles.forEach { notif ->
+                    // El fondo es claro siempre, asi que el texto va oscuro siempre: si se deja el
+                    // color del tema, en tema oscuro queda blanco sobre blanco y no se lee.
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFFEFF6FF),
+                            contentColor = Color(0xFF1E3A8A)
+                        ),
                         border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -219,14 +224,20 @@ fun InventoryAlertsDialog(
                                 Text(
                                     notif.title,
                                     fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleSmall
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color(0xFF1E3A8A)
                                 )
                             }
-                            Text(notif.message, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                notif.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF334155)
+                            )
                             if (onGoToOrders != null) {
                                 TextButton(
                                     onClick = onGoToOrders,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF1D4ED8))
                                 ) {
                                     Text("Ver pedidos", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -406,6 +417,14 @@ fun InventoryAlertsDialog(
                                     NotificationType.LOW_STOCK -> Color(0xFFFEF2F2)
                                     NotificationType.LICENSE_EXPIRY -> Color(0xFFFFF7ED)
                                     NotificationType.SYSTEM_ALERT -> Color(0xFFEFF6FF)
+                                },
+                                // Fondo claro fijo: el texto tambien va fijo, si no en tema oscuro
+                                // queda blanco sobre blanco.
+                                contentColor = when (notif.type) {
+                                    NotificationType.ORDER -> Color(0xFF1E3A8A)
+                                    NotificationType.LOW_STOCK -> Color(0xFF7F1D1D)
+                                    NotificationType.LICENSE_EXPIRY -> Color(0xFF7C2D12)
+                                    NotificationType.SYSTEM_ALERT -> Color(0xFF1E3A8A)
                                 }
                             ),
                             border = BorderStroke(
@@ -439,9 +458,28 @@ fun InventoryAlertsDialog(
                                             NotificationType.SYSTEM_ALERT -> Color(0xFF2563EB)
                                         }
                                     )
-                                    Text(notif.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        notif.title,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = when (notif.type) {
+                                            NotificationType.ORDER -> Color(0xFF1E3A8A)
+                                            NotificationType.LOW_STOCK -> Color(0xFF7F1D1D)
+                                            NotificationType.LICENSE_EXPIRY -> Color(0xFF7C2D12)
+                                            NotificationType.SYSTEM_ALERT -> Color(0xFF1E3A8A)
+                                        }
+                                    )
                                 }
-                                Text(notif.message, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    notif.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = when (notif.type) {
+                                        NotificationType.ORDER -> Color(0xFF334155)
+                                        NotificationType.LOW_STOCK -> Color(0xFF7F1D1D)
+                                        NotificationType.LICENSE_EXPIRY -> Color(0xFF7C2D12)
+                                        NotificationType.SYSTEM_ALERT -> Color(0xFF334155)
+                                    }
+                                )
                             }
                         }
                     }
