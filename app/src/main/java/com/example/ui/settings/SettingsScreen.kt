@@ -2953,6 +2953,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        // --- ACTUALIZACIONES ---
+        com.example.ui.update.ActualizacionesCard(viewModel = viewModel)
+
         // --- VERSION & SYSTEM STATUS CARD ---
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -2973,7 +2976,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Versión 1.0.1 BETA • Base de Datos v18",
+                            "Versión ${com.example.BuildConfig.VERSION_NAME} • Base de Datos v18",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

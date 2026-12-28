@@ -1090,6 +1090,56 @@ class PosViewModel(
     private val _licenseActivatedAt = MutableStateFlow(prefs.licenseActivatedAt)
     val licenseActivatedAt = _licenseActivatedAt.asStateFlow()
 
+    // --- ACTUALIZACIONES ---
+    private val _buscandoActualizacion = MutableStateFlow(false)
+    val buscandoActualizacion = _buscandoActualizacion.asStateFlow()
+
+    private val _resultadoActualizacion = MutableStateFlow(prefs.ultimoResultadoActualizaciones)
+    val resultadoActualizacion = _resultadoActualizacion.asStateFlow()
+
+    private val _hayVersionNueva = MutableStateFlow(false)
+    val hayVersionNueva = _hayVersionNueva.asStateFlow()
+
+    private val _bloqueoVersion = MutableStateFlow(
+        com.example.data.update.VersionMinima.decidir(
+            versionInstalada = BuildConfig.VERSION_NAME,
+            versionMinima = prefs.versionMinimaRemota,
+            primeraVezVistoMs = prefs.versionMinimaVistaDesde
+        )
+    )
+    val bloqueoVersion = _bloqueoVersion.asStateFlow()
+
+    /**
+     * Busca si hay una version nueva publicada. Nunca bloquea por esto: si la consulta falla,
+     * solo deja el mensaje y la app sigue trabajando.
+     */
+    fun buscarActualizaciones(context: Context) {
+        if (_buscandoActualizacion.value) return
+        viewModelScope.launch {
+            _buscandoActualizacion.value = true
+            val estado = com.example.data.update.Actualizaciones.consultar(context)
+            _buscandoActualizacion.value = false
+            _hayVersionNueva.value = estado.hayNueva
+            val texto = when {
+                !estado.consultado -> estado.detalle
+                estado.hayNueva -> "Hay una versión nueva publicada. Versión instalada: ${BuildConfig.VERSION_NAME}."
+                else -> "Estás al día. Versión instalada: ${BuildConfig.VERSION_NAME}."
+            }
+            prefs.ultimoResultadoActualizaciones = texto
+            prefs.ultimaRevisionActualizaciones = System.currentTimeMillis()
+            _resultadoActualizacion.value = texto
+        }
+    }
+
+    /** Vuelve a evaluar la version minima contra la instalada. */
+    fun evaluarVersionMinima() {
+        _bloqueoVersion.value = com.example.data.update.VersionMinima.decidir(
+            versionInstalada = BuildConfig.VERSION_NAME,
+            versionMinima = prefs.versionMinimaRemota,
+            primeraVezVistoMs = prefs.versionMinimaVistaDesde
+        )
+    }
+
     // --- LICENSE MANAGEMENT & LIMITS ---
     private val _isLicensed = MutableStateFlow(prefs.isLicensed)
     val isLicensed = _isLicensed.asStateFlow()
@@ -1969,6 +2019,19 @@ class PosViewModel(
         prefs.isUnlimitedDailyInvoices = record.unlimitedDailyInvoices ?: valid
         prefs.customDailyInvoiceLimit = record.customDailyInvoiceLimit ?: if (valid) 999999 else 5
         prefs.maxDevices = (record.maxDevices ?: prefs.maxDevices).coerceAtLeast(1)
+
+        // Version minima que fija el panel de licencias. Se guarda el texto y desde cuando se vio:
+        // el margen para bloquear corre desde la primera vez que la app la leyo.
+        val versionMinima = record.minAppVersion?.trim().orEmpty()
+        if (versionMinima.isNotBlank()) {
+            if (prefs.versionMinimaRemota != versionMinima) {
+                prefs.versionMinimaRemota = versionMinima
+                prefs.versionMinimaVistaDesde = now
+            } else if (prefs.versionMinimaVistaDesde == 0L) {
+                prefs.versionMinimaVistaDesde = now
+            }
+            evaluarVersionMinima()
+        }
 
         // Assistant, Orders, Catalog flags from user_licenses
         prefs.assistantMode = record.resolvedAssistantMode()

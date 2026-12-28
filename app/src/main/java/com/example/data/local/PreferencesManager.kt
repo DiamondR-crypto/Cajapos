@@ -7,6 +7,27 @@ class PreferencesManager(context: Context) {
     val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
 
+    // --- Actualizaciones ---
+    /** Ultima version minima que fijo el panel de licencias (texto tal cual vino). */
+    var versionMinimaRemota: String
+        get() = prefs.getString("versionMinimaRemota", "") ?: ""
+        set(value) = prefs.edit().putString("versionMinimaRemota", value.trim().take(40)).apply()
+
+    /** Cuando la app vio por primera vez ese minimo: de aca sale el margen para bloquear. */
+    var versionMinimaVistaDesde: Long
+        get() = prefs.getLong("versionMinimaVistaDesde", 0L)
+        set(value) = prefs.edit().putLong("versionMinimaVistaDesde", value).apply()
+
+    /** Ultima vez que se busco una version nueva, con exito o sin el. */
+    var ultimaRevisionActualizaciones: Long
+        get() = prefs.getLong("ultimaRevisionActualizaciones", 0L)
+        set(value) = prefs.edit().putLong("ultimaRevisionActualizaciones", value).apply()
+
+    /** Resultado de la ultima busqueda, en texto, para mostrarlo en Ajustes. */
+    var ultimoResultadoActualizaciones: String
+        get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
+        set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()
+
     var storeName: String
         get() = prefs.getString("storeName", "Mi Tienda") ?: "Mi Tienda"
         set(value) = prefs.edit().putString("storeName", value).apply()

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,6 +106,10 @@ fun MainApp(viewModel: PosViewModel) {
             }
         )
     }
+
+    // Version minima que fija el panel de licencias: si la app quedo por debajo y el margen ya
+    // se cumplio, no deja seguir hasta actualizar. Si el chequeo fallo, no bloquea nunca.
+    com.example.ui.update.BloqueoPorVersionDialog(viewModel = viewModel)
 
     val isDeviceLimitBlocked by viewModel.isDeviceLimitBlocked.collectAsStateWithLifecycle()
     val maxDevices by viewModel.maxDevices.collectAsStateWithLifecycle()
@@ -359,6 +364,10 @@ fun MainApp(viewModel: PosViewModel) {
         else -> items.find { it.route == currentRoute }?.title ?: "NOMA Suite"
     }
 
+    // Aviso de version nueva (no bloquea): se puede cerrar y seguir trabajando.
+    val hayVersionNueva by viewModel.hayVersionNueva.collectAsStateWithLifecycle()
+    var avisoVersionCerrado by remember { mutableStateOf(false) }
+
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val isDark = (appTheme == "DARK")
 
@@ -370,6 +379,20 @@ fun MainApp(viewModel: PosViewModel) {
             .fillMaxSize()
             .background(appBackgroundColor)
     ) {
+        if (hayVersionNueva && !avisoVersionCerrado) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
+                    .padding(bottom = 14.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                com.example.ui.update.AvisoVersionNueva(
+                    viewModel = viewModel,
+                    onDismiss = { avisoVersionCerrado = true }
+                )
+            }
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             // Fully Hidable & Collapsible Hierarchical Navigation Rail
             AnimatedVisibility(
