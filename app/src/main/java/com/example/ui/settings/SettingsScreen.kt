@@ -2953,6 +2953,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        // --- INTERFAZ LIGERA ---
+        com.example.ui.update.InterfazLigeraCard(viewModel = viewModel)
+
         // --- ACTUALIZACIONES ---
         com.example.ui.update.ActualizacionesCard(viewModel = viewModel)
 

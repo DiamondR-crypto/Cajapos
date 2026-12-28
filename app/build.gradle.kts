@@ -25,6 +25,11 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    // Solo ARM: los telefonos y tablets reales. x86 era para emuladores y pesaba 23 MB.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+
     val masterEnvProps = Properties()
     listOf(rootProject.file(".env.example"), rootProject.file(".env")).forEach { envFile ->
       if (envFile.exists()) {
@@ -60,9 +65,18 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8: el dex era un tercio del APK. Sin ofuscar, para que los errores se lean y para no
+      // romper nada por reflexion.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      // Para los APK de prueba: firmar con la clave de depuracion asi instala encima de lo que ya
+      // tiene Leonardo. En produccion va la clave de siempre.
+      signingConfig = if (project.hasProperty("trialSigning")) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("release")
+      }
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
   }
@@ -160,7 +174,6 @@ dependencies {
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
   implementation(libs.kotlinx.coroutines.play.services)
-  implementation(libs.mlkit.text.recognition)
   
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)

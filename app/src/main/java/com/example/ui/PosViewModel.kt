@@ -1090,6 +1090,15 @@ class PosViewModel(
     private val _licenseActivatedAt = MutableStateFlow(prefs.licenseActivatedAt)
     val licenseActivatedAt = _licenseActivatedAt.asStateFlow()
 
+    // --- INTERFAZ LIGERA ---
+    private val _sinAnimaciones = MutableStateFlow(prefs.sinAnimaciones)
+    val sinAnimaciones = _sinAnimaciones.asStateFlow()
+
+    fun setSinAnimaciones(valor: Boolean) {
+        prefs.sinAnimaciones = valor
+        _sinAnimaciones.value = valor
+    }
+
     // --- ACTUALIZACIONES ---
     private val _buscandoActualizacion = MutableStateFlow(false)
     val buscandoActualizacion = _buscandoActualizacion.asStateFlow()

@@ -38,6 +38,11 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
         set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()
 
+    /** Interfaz ligera: apaga las animaciones propias de la app en telefonos flojos. */
+    var sinAnimaciones: Boolean
+        get() = prefs.getBoolean("sinAnimaciones", false)
+        set(value) = prefs.edit().putBoolean("sinAnimaciones", value).apply()
+
     var storeName: String
         get() = prefs.getString("storeName", "Mi Tienda") ?: "Mi Tienda"
         set(value) = prefs.edit().putString("storeName", value).apply()

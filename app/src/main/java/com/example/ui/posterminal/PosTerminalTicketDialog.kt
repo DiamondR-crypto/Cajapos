@@ -250,43 +250,47 @@ fun PosTerminalTicketDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Capture actions (Camera & Photo Picker)
-                ResponsivePair(
-                    breakpoint = 340.dp,
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    first = { mod ->
-                        Button(
-                            onClick = { handleTakePhotoClick() },
-                            enabled = !isScanning,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = mod
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("pos_ticket_camera_button")
-                        ) {
-                            Icon(Icons.Filled.CameraAlt, contentDescription = "Tomar foto", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Tomar Foto", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                // La lectura automatica de tickets se saco del APK (pesaba 41 MB de OCR).
+                // Los datos se cargan a mano en los campos de abajo.
+                if (PosTicketOcrScanner.disponible) {
+                    // Capture actions (Camera & Photo Picker)
+                    ResponsivePair(
+                        breakpoint = 340.dp,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        first = { mod ->
+                            Button(
+                                onClick = { handleTakePhotoClick() },
+                                enabled = !isScanning,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                modifier = mod
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pos_ticket_camera_button")
+                            ) {
+                                Icon(Icons.Filled.CameraAlt, contentDescription = "Tomar foto", modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Tomar Foto", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        },
+                        second = { mod ->
+                            OutlinedButton(
+                                onClick = {
+                                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                enabled = !isScanning,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = mod
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pos_ticket_gallery_button")
+                            ) {
+                                Icon(Icons.Filled.PhotoLibrary, contentDescription = "Seleccionar imagen", modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Subir Imagen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            }
                         }
-                    },
-                    second = { mod ->
-                        OutlinedButton(
-                            onClick = {
-                                galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            enabled = !isScanning,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = mod
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("pos_ticket_gallery_button")
-                        ) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = "Seleccionar imagen", modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Subir Imagen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
-                )
+                    )
+                }
 
                 // Image preview + scanning status
                 if (selectedImageUri != null) {
