@@ -3,6 +3,9 @@ name: Compilar APK release de prueba
 # APK de release (con R8) para probar. No publica nada: solo deja el APK como artifact del run.
 # El flujo de siempre (Build-apk.yml) queda igual, sin tocar.
 on:
+  # Tambien con push a una rama de release: asi se arma solo en cada cambio de la rama.
+  push:
+    branches: [ 'release/**' ]
   workflow_dispatch:
     inputs:
       upload_artifact:
