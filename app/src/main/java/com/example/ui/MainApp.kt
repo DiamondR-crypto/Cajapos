@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -183,6 +184,8 @@ fun MainApp(viewModel: PosViewModel) {
     val navController = rememberNavController()
     var showAssistantChat by remember { mutableStateOf(false) }
     var showStockAlertsDialog by remember { mutableStateOf(false) }
+    // Calculadora de dolares: solo consulta, no toca el cobro. Acceso rapido en la barra.
+    var showCalculadoraDivisas by remember { mutableStateOf(false) }
     var autoAlertBannerProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
     var isSidebarVisible by remember { mutableStateOf(false) } // Default hidden to give maximum screen space
     var isSidebarExpanded by remember { mutableStateOf(true) }
@@ -822,6 +825,17 @@ fun MainApp(viewModel: PosViewModel) {
                                 )
                             },
                             actions = {
+                                IconButton(
+                                    onClick = { showCalculadoraDivisas = true },
+                                    modifier = Modifier.testTag("topbar_calculadora_button")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Calculate,
+                                        contentDescription = "Calculadora de dólares",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+
                                 val nonStockAlertsCount = systemNotifications.count { it.type != NotificationType.LOW_STOCK }
                                 val totalAlertBadge = lowStockAlertProducts.size + nonStockAlertsCount
                                 Box(modifier = Modifier.padding(end = 4.dp)) {
@@ -1128,6 +1142,13 @@ fun MainApp(viewModel: PosViewModel) {
         DraggableAssistantBubble(
             canUseAssistant = canUseAssistant,
             onOpenChat = { showAssistantChat = true }
+        )
+    }
+
+    if (showCalculadoraDivisas) {
+        com.example.ui.components.CalculadoraDivisasDialog(
+            viewModel = viewModel,
+            onDismiss = { showCalculadoraDivisas = false }
         )
     }
 
