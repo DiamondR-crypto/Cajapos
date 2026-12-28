@@ -4,6 +4,9 @@ name: Compilar APK kiosco (release, R8)
 # No publica nada solo: deja el APK como artifact del run. La release kiosko-latest se
 # actualiza a mano despues de verificar el APK.
 on:
+  # Tambien con push a la rama de kiosco: asi se arma solo en cada cambio.
+  push:
+    branches: [ 'kiosco-release/**' ]
   workflow_dispatch:
     inputs:
       upload_artifact:
