@@ -43,10 +43,12 @@ import com.example.ui.components.KeyboardAwareDialog
  */
 @Composable
 fun PanelAccesosDialog(
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** En kiosco los accesos abren en ventana flotante encima de la caja. */
+    ventanaFlotante: Boolean = false
 ) {
     val context = LocalContext.current
-    val accesos = remember { AccesosKiosco.resolver(context) }
+    val accesos = remember(ventanaFlotante) { AccesosKiosco.resolver(context, ventanaFlotante) }
 
     KeyboardAwareDialog(
         onDismissRequest = onDismiss,
@@ -105,7 +107,7 @@ fun PanelAccesosDialog(
                             ),
                             onClick = {
                                 if (!acceso.disponible) return@Surface
-                                if (!AccesosKiosco.abrir(context, acceso)) {
+                                if (!AccesosKiosco.abrir(context, acceso, ventanaFlotante)) {
                                     Toast.makeText(
                                         context,
                                         "No se pudo abrir ${acceso.etiqueta}.",
@@ -158,14 +160,17 @@ fun PanelAccesosDialog(
                 }
             }
 
-            val flotante = remember { AccesosKiosco.soportaVentanaFlotante(context) }
+            val soporta = remember { AccesosKiosco.soportaVentanaFlotante(context) }
             Text(
-                if (flotante) {
-                    "WhatsApp se abre en ventana flotante: queda encima de la caja y se puede mover y ajustar."
-                } else {
-                    "Este equipo no tiene ventana flotante, así que WhatsApp se abre a pantalla completa. " +
-                        "Para tenerla hace falta una vez por USB: adb shell settings put global enable_freeform_support 1 " +
-                        "y adb shell settings put global force_resizable_activities 1, y reiniciar el teléfono."
+                when {
+                    !ventanaFlotante ->
+                        "Fuera del kiosco los accesos abren a pantalla completa. Wi-Fi siempre abre a pantalla completa: es un panel del sistema."
+                    soporta ->
+                        "En kiosco, WhatsApp, calculadora y llamadas abren en ventana flotante del tamaño que fija la app, encima de la caja. Wi-Fi abre a pantalla completa: es un panel del sistema."
+                    else ->
+                        "Este equipo no tiene ventana flotante, así que los accesos abren a pantalla completa. " +
+                            "Para tenerla hace falta una vez por USB: adb shell settings put global enable_freeform_support 1 " +
+                            "y adb shell settings put global force_resizable_activities 1, y reiniciar el teléfono."
                 },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

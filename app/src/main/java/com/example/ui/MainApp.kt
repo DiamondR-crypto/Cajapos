@@ -1157,7 +1157,11 @@ fun MainApp(viewModel: PosViewModel) {
     }
 
     if (showPanelAccesos && puedeAbrirAccesos) {
-        com.example.ui.kiosk.PanelAccesosDialog(onDismiss = { showPanelAccesos = false })
+        // Con el interruptor de kiosco prendido, los accesos abren en ventana flotante.
+        com.example.ui.kiosk.PanelAccesosDialog(
+            onDismiss = { showPanelAccesos = false },
+            ventanaFlotante = viewModel.prefs.kioskEnabled
+        )
     }
 
     if (showDocumentos && puedeVerDocumentos) {

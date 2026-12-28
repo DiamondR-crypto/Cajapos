@@ -159,12 +159,15 @@ administración del dispositivo (puede pedir confirmación).
 - Para devolver el teléfono por garantía: correr `dpm remove-active-admin`, desinstalar la app y,
   si se quiere dejar limpio, restablecer de fábrica.
 
-## WhatsApp en ventana flotante
+## Accesos en ventana flotante
 
-El acceso de WhatsApp del panel de Accesos pide la ventana flotante: la app de WhatsApp queda
-encima de la caja, chica y movible, para atender un cliente sin salir del punto de venta.
+Con el interruptor de kiosco prendido, los accesos del panel (WhatsApp, calculadora y llamadas)
+piden la ventana flotante: quedan encima de la caja, chicos y movibles, para atender un cliente
+sin salir del punto de venta. El tamaño lo fija la app (`AccesosKiosco`): 72% del ancho y 62% del
+alto de la pantalla, con 8 dp de margen arriba a la izquierda. Wi-Fi queda a pantalla completa
+porque es un panel del sistema, no una app.
 
-La pide con `ActivityOptions.setLaunchBounds` más el modo de ventana flotante (`WINDOWING_MODE_FREEFORM`,
+Se pide con `ActivityOptions.setLaunchBounds` más el modo de ventana flotante (`WINDOWING_MODE_FREEFORM`,
 que no está en el SDK público y va por reflexión). Si el equipo la acepta, abre flotando; si no,
 abre a pantalla completa. **El resultado es el mismo en cada toque del mismo teléfono**: no alterna.
 
@@ -184,9 +187,25 @@ adb shell settings put global force_resizable_activities 1
 adb reboot
 ```
 
-Después de reiniciar, el panel de Accesos dice "Abre en ventana flotante, encima de la caja".
-Antes, dice "Abre a pantalla completa" y muestra el comando en la misma pantalla, así no hay que
-adivinar.
+Después de reiniciar, el panel de Accesos agrega "ventana flotante" al detalle de cada acceso.
+Si el equipo no la soporta, dice "pantalla completa" y muestra el comando en la misma pantalla,
+así no hay que adivinar.
+
+### La barra de la ventana
+
+La barra con la X la dibuja el sistema, no la app: depende de cada ROM. En MIUI (Redmi) no
+aparece, así que la ventana se cierra desde Recientes. En un Android con ventanas libres de
+fábrica (por ejemplo el Daewoo Neon con la opción de desarrollador prendida) sale la barra
+completa. Si no hay barra, la app no puede dibujarla: es la ventana de otra app.
+
+Para comprobar qué pasó de verdad, con el teléfono conectado y la ventana abierta:
+
+```
+adb shell dumpsys window windows | grep -iE "whatsapp|windowingMode|frame="
+```
+
+Si dice `mWindowingMode=freeform` y el `frame` mide más o menos el 72% del ancho de la pantalla,
+la ventana flotante abrió con el tamaño que fija la app.
 
 ### Paquete
 

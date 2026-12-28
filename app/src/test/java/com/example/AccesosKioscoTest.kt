@@ -60,6 +60,12 @@ class AccesosKioscoTest {
     }
 
     @Test
+    fun sinSoporteElPanelNoPrometeVentanaFlotante() {
+        val accesos = AccesosKiosco.resolver(context, ventanaFlotante = true)
+        assertTrue(accesos.none { it.detalle.contains("ventana flotante") })
+    }
+
+    @Test
     fun elDetalleDeWhatsAppDiceComoVaAAbrir() {
         Settings.Global.putInt(context.contentResolver, "enable_freeform_support", 1)
         val whatsapp = AccesosKiosco.resolver(context).first { it.id == AccesosKiosco.ID_WHATSAPP }

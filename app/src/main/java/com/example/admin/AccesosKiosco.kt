@@ -35,6 +35,13 @@ object AccesosKiosco {
     /** Ajuste global que habilita las ventanas flotantes en la mayoria de los equipos. */
     private const val AJUSTE_FREEFORM = "enable_freeform_support"
 
+    /** Tamano de la ventana flotante, fijado aca y no por el telefono. */
+    private const val ANCHO_FLOTANTE = 0.72f
+    private const val ALTO_FLOTANTE = 0.62f
+    private const val MARGEN_FLOTANTE_DP = 8f
+
+    const val ID_WIFI = "wifi"
+
     data class Acceso(
         val id: String,
         val etiqueta: String,
@@ -44,14 +51,29 @@ object AccesosKiosco {
         val disponible: Boolean
     )
 
-    fun resolver(context: Context): List<Acceso> {
+    /**
+     * Los accesos disponibles en este telefono.
+     *
+     * [ventanaFlotante] lo pone quien muestra el panel: en kiosco los accesos se abren en ventana
+     * flotante encima de la caja. El panel de Wi-Fi no entra: es un panel del sistema, no una app.
+     */
+    fun resolver(context: Context, ventanaFlotante: Boolean = false): List<Acceso> {
         val pm = context.packageManager
+        val flotante = ventanaFlotante && soportaVentanaFlotante(context)
         return listOf(
             accesoWhatsApp(context, pm),
             accesoCalculadora(context, pm),
             accesoLlamadas(context, pm),
             accesoWifi(context, pm)
-        )
+        ).map { acceso ->
+            when {
+                !acceso.disponible -> acceso
+                acceso.id == ID_WIFI -> acceso
+                flotante -> acceso.copy(detalle = "${acceso.detalle} · ventana flotante")
+                ventanaFlotante -> acceso.copy(detalle = "${acceso.detalle} · pantalla completa")
+                else -> acceso
+            }
+        }
     }
 
     private fun accesoWhatsApp(context: Context, pm: PackageManager): Acceso {
@@ -79,15 +101,10 @@ object AccesosKiosco {
                 paquete = resuelto
             }
         }
-        val flotante = soportaVentanaFlotante(context)
         return Acceso(
             id = ID_WHATSAPP,
             etiqueta = "WhatsApp",
-            detalle = when {
-                paquete == null -> "No está instalado"
-                flotante -> "Abre en ventana flotante, encima de la caja"
-                else -> "Abre a pantalla completa"
-            },
+            detalle = if (paquete != null) "Abrir WhatsApp" else "No está instalado",
             paquete = paquete,
             intent = if (paquete != null) intent else null,
             disponible = paquete != null
@@ -117,9 +134,9 @@ object AccesosKiosco {
     /** Tamano de la ventana flotante: chica, pegada arriba, para ver la caja detras. */
     private fun rectanguloFlotante(context: Context): Rect {
         val metricas = context.resources.displayMetrics
-        val margen = (metricas.density * 8).toInt()
-        val ancho = (metricas.widthPixels * 0.72f).toInt()
-        val alto = (metricas.heightPixels * 0.62f).toInt()
+        val margen = (metricas.density * MARGEN_FLOTANTE_DP).toInt()
+        val ancho = (metricas.widthPixels * ANCHO_FLOTANTE).toInt()
+        val alto = (metricas.heightPixels * ALTO_FLOTANTE).toInt()
         return Rect(margen, margen, margen + ancho, margen + alto)
     }
 
@@ -254,14 +271,17 @@ object AccesosKiosco {
     /**
      * Abre el acceso. Devuelve false si no se pudo.
      *
-     * WhatsApp se pide en ventana flotante cuando el equipo la soporta, para que el que cobra lo
-     * vea encima de la caja. Si el telefono no la soporta, abre a pantalla completa: el resultado
-     * es el mismo en cada toque, nunca una vez de cada forma.
+     * En kiosco los accesos se piden en ventana flotante, con el tamano que fija esta clase, para
+     * que el que cobra los vea encima de la caja. Si el telefono no la soporta, abren a pantalla
+     * completa: el resultado es el mismo en cada toque, nunca una vez de cada forma.
      */
-    fun abrir(context: Context, acceso: Acceso): Boolean {
+    fun abrir(context: Context, acceso: Acceso, ventanaFlotante: Boolean = false): Boolean {
         val intent = acceso.intent ?: return false
         val paraAbrir = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (acceso.id == ID_WHATSAPP && soportaVentanaFlotante(context)) {
+        val enFlotante = ventanaFlotante &&
+            acceso.id != ID_WIFI &&
+            soportaVentanaFlotante(context)
+        if (enFlotante) {
             opcionesFlotantes(context)?.let { opciones ->
                 try {
                     context.startActivity(paraAbrir, opciones)
