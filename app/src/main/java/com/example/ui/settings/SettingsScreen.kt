@@ -2967,7 +2967,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            "SmartPOS286",
+                            "NOMA Suite",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary
@@ -3387,7 +3387,7 @@ fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    "Bienvenido a SmartPOS. Al utilizar nuestra aplicación, usted acepta los siguientes términos y condiciones oficiales de uso y operación:",
+                    "Bienvenido a NOMA Suite. Al utilizar nuestra aplicación, usted acepta los siguientes términos y condiciones oficiales de uso y operación:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

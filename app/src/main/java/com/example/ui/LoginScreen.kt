@@ -305,8 +305,8 @@ private fun UserSelectionStep(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ic_pos_286_logo),
-                contentDescription = "SmartPOS286 Logo",
+                painter = painterResource(id = R.drawable.logo_noma),
+                contentDescription = "NOMA Suite",
                 tint = Color.Unspecified,
                 modifier = Modifier.size(52.dp)
             )

@@ -351,12 +351,12 @@ fun MainApp(viewModel: PosViewModel) {
         Screen.Withholdings.route -> "Retenciones de \"$cleanStoreName\""
         Screen.Users.route -> "Usuarios de \"$cleanStoreName\""
         Screen.Settings.route -> "Ajustes de \"$cleanStoreName\""
-        Screen.Pos.route -> "SmartPOS286 de \"$cleanStoreName\""
+        Screen.Pos.route -> "NOMA Suite de \"$cleanStoreName\""
         Screen.Quotes.route -> "Presupuestos de \"$cleanStoreName\""
         Screen.DeliveryNotes.route -> "Notas de Entrega de \"$cleanStoreName\""
         Screen.Orders.route -> "$ordersLabel de \"$cleanStoreName\""
         Screen.SmartList.route -> "$catalogLabel de \"$cleanStoreName\""
-        else -> items.find { it.route == currentRoute }?.title ?: "SmartPOS286"
+        else -> items.find { it.route == currentRoute }?.title ?: "NOMA Suite"
     }
 
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
@@ -420,7 +420,7 @@ fun MainApp(viewModel: PosViewModel) {
                                 }
                             }
 
-                            // SmartPOS286 Logo Badge
+                            // Logo de NOMA Suite
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -453,8 +453,8 @@ fun MainApp(viewModel: PosViewModel) {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        painter = painterResource(id = R.drawable.ic_pos_286_logo),
-                                        contentDescription = "SmartPOS286 Logo",
+                                        painter = painterResource(id = R.drawable.logo_noma),
+                                        contentDescription = "NOMA Suite",
                                         tint = Color.Unspecified,
                                         modifier = Modifier.size(32.dp)
                                     )
@@ -463,7 +463,7 @@ fun MainApp(viewModel: PosViewModel) {
                                 if (isSidebarExpanded) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "SmartPOS286",
+                                            "NOMA Suite",
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.primary

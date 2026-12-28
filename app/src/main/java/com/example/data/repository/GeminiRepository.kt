@@ -327,7 +327,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         ),
         FunctionDeclaration(
             name = "navigateToModule",
-            description = "Navega a una pantalla o módulo específico de la aplicación SmartPOS286.",
+            description = "Navega a una pantalla o módulo específico de la aplicación NOMA Suite.",
             parameters = FunctionParameters(
                 type = "OBJECT",
                 properties = mapOf(
@@ -387,7 +387,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             "- Si dan costo sin precio de venta al crear un producto, puedes preparar 'registerNewProduct' con costPriceUsd."
         }
         val staticPrefix = """
-            Eres Oli, el asistente comercial de SmartPOS286.
+            Eres Oli, el asistente comercial de NOMA Suite.
             Responde SIEMPRE 100% en español, directo y sin relleno ni razonamientos en inglés.
             $brevityRule
 
@@ -573,7 +573,7 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         val apiKey = getEffectiveApiKeyOrNull()
             ?: return@withContext AssistantApiResponse.Error("El asistente en línea no está configurado en este equipo.")
 
-        val systemInstructionText = "Eres Oli, asistente de SmartPOS286. Responde en español en máximo 3 oraciones cortas (40 palabras). Tasa BCV: $bcvRate Bs/USD. Usa información actualizada de la búsqueda web e indica la fuente de forma breve."
+        val systemInstructionText = "Eres Oli, asistente de NOMA Suite. Responde en español en máximo 3 oraciones cortas (40 palabras). Tasa BCV: $bcvRate Bs/USD. Usa información actualizada de la búsqueda web e indica la fuente de forma breve."
         val contents = listOf(Content(role = "user", parts = listOf(Part(text = userPrompt.trim()))))
 
         try {
