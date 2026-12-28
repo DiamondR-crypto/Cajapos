@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,13 +62,21 @@ fun PantallaDeCarga(modifier: Modifier = Modifier) {
         label = "fundido_arranque"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(AzulArranque)
             .testTag("pantalla_de_carga"),
         contentAlignment = Alignment.Center
     ) {
+        // En tablet el logo de 116 dp quedaria chico y perdido en el medio: todo escala con el lado
+        // corto de la pantalla. En telefono queda igual que antes.
+        val ladoCortoDp = minOf(maxWidth.value, maxHeight.value)
+        val tamanoLogo = (ladoCortoDp * 0.26f).coerceIn(116f, 280f).dp
+        val tamanoNombre = (tamanoLogo.value * 0.24f).coerceIn(27f, 52f).sp
+        val tamanoGiro = (tamanoLogo.value * 0.20f).coerceIn(26f, 52f).dp
+        val tamanoTexto = (tamanoLogo.value * 0.11f).coerceIn(14f, 26f).sp
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -75,28 +84,28 @@ fun PantallaDeCarga(modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(id = R.drawable.logo_noma_solo),
                 contentDescription = "NOMA Suite",
-                modifier = Modifier.size(116.dp)
+                modifier = Modifier.size(tamanoLogo)
             )
-            Box(modifier = Modifier.height(14.dp))
+            Box(modifier = Modifier.height((tamanoLogo.value * 0.12f).dp))
             Text(
                 text = "NOMA Suite",
                 color = Color.White,
-                fontSize = 27.sp,
+                fontSize = tamanoNombre,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp,
                 textAlign = TextAlign.Center
             )
-            Box(modifier = Modifier.height(30.dp))
+            Box(modifier = Modifier.height((tamanoLogo.value * 0.26f).dp))
             CircularProgressIndicator(
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(tamanoGiro),
                 color = Color(0xFF7DD3FC),
-                strokeWidth = 2.5.dp
+                strokeWidth = (tamanoGiro.value * 0.096f).dp
             )
-            Box(modifier = Modifier.height(22.dp))
+            Box(modifier = Modifier.height((tamanoLogo.value * 0.19f).dp))
             Text(
                 text = "Estamos preparando tu suite",
                 color = Color.White.copy(alpha = 0.72f * opacidad),
-                fontSize = 14.sp,
+                fontSize = tamanoTexto,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .blur(desenfoque.dp)
