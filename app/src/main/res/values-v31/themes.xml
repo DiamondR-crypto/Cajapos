@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Android 12 y mas: el sistema dibuja su propia pantalla de arranque. Se le pone el mismo
+         azul y el mismo logo que la pantalla de la app, y sin circulo de fondo, para que el paso
+         de una a otra no se note. -->
+    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/noma_azul_arranque</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/logo_noma_solo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -19,10 +19,19 @@ import com.example.ui.theme.MyApplicationTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     
@@ -88,11 +97,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
             MyApplicationTheme(darkTheme = (appTheme == "DARK")) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    MainApp(viewModel)
+                // Pantalla de carga encima de la app: la app ya arranca detras, asi el tiempo de
+                // carga no se suma. Se va con un fundido, sin salto desde la pantalla del sistema.
+                var mostrandoArranque by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(1500)
+                    mostrandoArranque = false
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        MainApp(viewModel)
+                    }
+                    AnimatedVisibility(
+                        visible = mostrandoArranque,
+                        exit = fadeOut(animationSpec = tween(durationMillis = 500))
+                    ) {
+                        com.example.ui.arranque.PantallaDeCarga()
+                    }
                 }
             }
         }
