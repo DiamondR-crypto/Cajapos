@@ -34,6 +34,7 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.GeminiRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
+import com.example.data.repository.RestorePreview
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaRechazadaFiscal
 import com.example.data.repository.ImprentaSinConexion
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -6760,12 +6762,74 @@ class PosViewModel(
             )
             if (result.success) {
                 refreshCompanyAndLicenseStateFromPrefs()
-                cloudSyncRepository.runInitialMigrationIfNeeded()
+                // Lo restaurado se sube como un cambio local mas: sin borrar ni pisar, y sin
+                // depender de la sincronizacion inicial (que se hace una sola vez por equipo).
+                val push = cloudSyncRepository.pushLocalSnapshotToCloud()
                 if (!prefs.supabaseOnly) firestoreSyncRepository.scheduleEncryptedBackupSync()
+                val aviso = push.exceptionOrNull()?.localizedMessage
+                onResult(
+                    if (push.isSuccess || aviso.isNullOrBlank()) result
+                    else result.copy(message = result.message + " Aviso: " + aviso)
+                )
+                return@launch
             }
             onResult(result)
         }
     }
+
+    /**
+     * Lee la fecha del respaldo antes de restaurarlo y la compara con el dato mas nuevo del
+     * equipo, para poder avisar si pueden reaparecer datos borrados.
+     */
+    suspend fun inspectEncryptedBackup(
+        context: Context,
+        uri: Uri,
+        customPassphrase: String? = null
+    ): RestorePreview? {
+        return try {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val db = AppDatabase.getDatabase(context)
+            val manager = SecureEncryptedBackupManager(context, db)
+            val pkg = manager.decryptBackupPackage(bytes, customPassphrase).getOrNull() ?: return null
+            RestorePreview(
+                backupExportedAtMs = pkg.exportedAt,
+                newestLocalRecordAtMs = newestLocalRecordTimestamp(),
+                hasLocalData = hasLocalDataForRestoreWarning()
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Mismo aviso, para el respaldo que ya esta en la nube. */
+    suspend fun restorePreviewForRemoteBackup(exportedAtMs: Long): RestorePreview =
+        RestorePreview(
+            backupExportedAtMs = exportedAtMs,
+            newestLocalRecordAtMs = newestLocalRecordTimestamp(),
+            hasLocalData = hasLocalDataForRestoreWarning()
+        )
+
+    private suspend fun newestLocalRecordTimestamp(): Long {
+        val sales = repository.allSales.first()
+        val expenses = repository.allExpenses.first()
+        val purchases = repository.allPurchaseInvoices.first()
+        val notes = repository.allDeliveryNotes.first()
+        val quotes = repository.allQuotes.first()
+        val terminals = repository.allPosTerminalRecords.first()
+        return maxOf(
+            sales.maxOfOrNull { it.timestamp } ?: 0L,
+            expenses.maxOfOrNull { it.timestamp } ?: 0L,
+            purchases.maxOfOrNull { it.timestamp } ?: 0L,
+            notes.maxOfOrNull { it.timestamp } ?: 0L,
+            quotes.maxOfOrNull { it.timestamp } ?: 0L,
+            terminals.maxOfOrNull { it.transactionTimestamp } ?: 0L
+        )
+    }
+
+    private suspend fun hasLocalDataForRestoreWarning(): Boolean =
+        repository.allProducts.first().isNotEmpty() ||
+            repository.allSales.first().isNotEmpty() ||
+            repository.allCustomers.first().isNotEmpty()
 
     fun backupEncryptedJsonToFirebaseNow(onResult: (Boolean, String) -> Unit) {
         if (prefs.supabaseOnly) {
@@ -6807,8 +6871,13 @@ class PosViewModel(
                 res.fold(
                     onSuccess = { importRes ->
                         refreshCompanyAndLicenseStateFromPrefs()
-                        cloudSyncRepository.runInitialMigrationIfNeeded()
-                        onResult(true, importRes.message)
+                        val push = cloudSyncRepository.pushLocalSnapshotToCloud()
+                        val aviso = push.exceptionOrNull()?.localizedMessage
+                        onResult(
+                            true,
+                            if (push.isSuccess || aviso.isNullOrBlank()) importRes.message
+                            else importRes.message + " Aviso: " + aviso
+                        )
                     },
                     onFailure = { err ->
                         onResult(false, err.localizedMessage ?: "No se pudo recuperar el respaldo de Google.")

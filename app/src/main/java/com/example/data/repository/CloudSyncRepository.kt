@@ -652,6 +652,53 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         return@withContext res
     }
 
+    /**
+     * Empuja el estado actual del equipo a Supabase como un cambio local mas: sin borrar nada y
+     * sin pisar lo que ya existe (upsert con ON CONFLICT DO NOTHING). Se usa despues de restaurar
+     * un respaldo, para que lo restaurado suba a la nube y llegue a los demas equipos en vivo,
+     * aunque este equipo ya haya hecho su sincronizacion inicial.
+     */
+    suspend fun pushLocalSnapshotToCloud(source: String = "restore_push"): Result<MigrationResult> =
+        withContext(Dispatchers.IO) {
+            if (!isConfigured()) {
+                return@withContext Result.failure(IllegalStateException("Sin conexion configurada con la nube."))
+            }
+            if (!hasActiveSupabaseSession()) {
+                return@withContext Result.failure(
+                    IllegalStateException("Sin sesion del negocio: lo restaurado queda en este telefono hasta que entres con el correo y la contrasena del negocio.")
+                )
+            }
+            val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
+                ?: return@withContext Result.failure(IllegalStateException("Identidad de dueno incompleta."))
+            val client = supabase
+                ?: return@withContext Result.failure(IllegalStateException("Cliente Supabase no disponible."))
+            if (!isHostReachable()) {
+                return@withContext Result.failure(
+                    IllegalStateException("Sin conexion a la nube: lo restaurado queda en este telefono y se subira cuando vuelva la senal.")
+                )
+            }
+            // Marca de tiempo nueva: la subida se registra como una migracion mas y no se saltea
+            // aunque este equipo ya haya hecho su sincronizacion inicial.
+            val snapshot = SupabaseMigrationHelper.collectRoomSnapshot(localRepository, ownerEmail, ownerUid)
+                .copy(source = source, exportedAtMs = System.currentTimeMillis())
+            val gateway = PostgrestMigrationGateway(client)
+            val result = SupabaseMigrationHelper.migrateSnapshotToSupabase(
+                snapshot = snapshot,
+                ownerEmail = ownerEmail,
+                ownerUid = ownerUid,
+                mappingDao = localRepository.cloudIdMappingDao(),
+                gateway = gateway
+            )
+            flushPendingWrites(ignoreBackoff = true)
+            if (result.isSuccess) {
+                // Baja lo que ya habia en la nube y deja el tiempo real prendido, igual que al
+                // abrir la cuenta en un equipo nuevo.
+                realtimeHelper.pullAllFromSupabaseOnce(client, ownerEmail)
+                realtimeHelper.startRealtimeSubscriptions(client, ownerEmail, scope, saleArrivedCallback)
+            }
+            result
+        }
+
     suspend fun restoreFirestoreBackupPackageAndMigrate(fsBackup: FsEncryptedBackup): Result<MigrationResult> =
         withContext(Dispatchers.IO) {
             val (ownerEmail, ownerUid) = resolvedOwnerIdentity()

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
+import com.example.data.repository.RestorePreview
 import com.example.ui.PosViewModel
 import com.example.ui.SEARCH_MODE_BUTTON
 import com.example.ui.SEARCH_MODE_LIVE
@@ -238,11 +239,31 @@ fun SettingsScreen(viewModel: PosViewModel) {
         }
     }
 
+    // Aviso previo: si el respaldo es mas viejo que los datos del equipo, lo que se borro
+    // despues de su fecha puede volver a aparecer al subirlo a la nube.
+    var restoreWarningPreview by remember { mutableStateOf<RestorePreview?>(null) }
+    var restoreWarningAccepted by remember { mutableStateOf(false) }
+    var pendingRestoreAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val revisarAntesDeRestaurar: (Uri) -> Unit = { uri ->
+        val pass = if (useCustomPassphrase && encryptedPassphrase.isNotBlank()) encryptedPassphrase else viewModel.currentBackupPassphrase()
+        scope.launch {
+            val preview = viewModel.inspectEncryptedBackup(context, uri, pass)
+            if (preview != null && preview.needsWarning) {
+                restoreWarningAccepted = false
+                restoreWarningPreview = preview
+                pendingRestoreAction = { runEncryptedImport(uri) }
+            } else {
+                runEncryptedImport(uri)
+            }
+        }
+    }
+
     val encryptedImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            if (importAppendMode) runEncryptedImport(it) else pendingEncryptedReplaceUri = it
+            if (importAppendMode) revisarAntesDeRestaurar(it) else pendingEncryptedReplaceUri = it
         }
     }
 
@@ -289,13 +310,75 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     onClick = {
                         val target = uri
                         pendingEncryptedReplaceUri = null
-                        runEncryptedImport(target)
+                        revisarAntesDeRestaurar(target)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("Sí, reemplazar") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingEncryptedReplaceUri = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    restoreWarningPreview?.let { preview ->
+        AlertDialog(
+            onDismissRequest = {
+                restoreWarningPreview = null
+                restoreWarningAccepted = false
+                pendingRestoreAction = null
+            },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Este respaldo es más viejo que tus datos", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "El respaldo es del " + fechaCorta(preview.backupExportedAtMs) +
+                            " y en este equipo hay datos hasta el " + fechaCorta(preview.newestLocalRecordAtMs) + ".",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Al restaurar no se borra nada de lo que ya tenés, pero lo que se eliminó después de la fecha del respaldo puede volver a aparecer acá y en los demás equipos, porque el respaldo todavía lo tiene adentro.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { restoreWarningAccepted = !restoreWarningAccepted }
+                            .testTag("restore_warning_ack")
+                    ) {
+                        Checkbox(
+                            checked = restoreWarningAccepted,
+                            onCheckedChange = { restoreWarningAccepted = it }
+                        )
+                        Text(
+                            "Entiendo que pueden reaparecer datos eliminados",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = restoreWarningAccepted,
+                    onClick = {
+                        val accion = pendingRestoreAction
+                        restoreWarningPreview = null
+                        restoreWarningAccepted = false
+                        pendingRestoreAction = null
+                        accion?.invoke()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_restore_old_backup_button")
+                ) { Text("Restaurar igual") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    restoreWarningPreview = null
+                    restoreWarningAccepted = false
+                    pendingRestoreAction = null
+                }) { Text("Cancelar") }
             }
         )
     }
@@ -3345,8 +3428,23 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 Button(
                     onClick = {
                         showRestoreGoogleBackupDialog = false
-                        viewModel.restoreGoogleFirebaseBackupAndSync(appendMode = googleRestoreAppendMode) { _, msg ->
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        val append = googleRestoreAppendMode
+                        val exportedAt = remoteEncryptedBackupInfo?.exportedAtMs ?: 0L
+                        scope.launch {
+                            val preview = viewModel.restorePreviewForRemoteBackup(exportedAt)
+                            if (preview.needsWarning) {
+                                restoreWarningAccepted = false
+                                restoreWarningPreview = preview
+                                pendingRestoreAction = {
+                                    viewModel.restoreGoogleFirebaseBackupAndSync(appendMode = append) { _, msg ->
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            } else {
+                                viewModel.restoreGoogleFirebaseBackupAndSync(appendMode = append) { _, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
@@ -3503,4 +3601,10 @@ private fun SettingsSectionHeader(
             )
         }
     }
+}
+
+/** Fecha corta para los avisos: 28/12/2026 14:05. */
+private fun fechaCorta(ms: Long): String {
+    if (ms <= 0L) return "sin fecha"
+    return java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 }
