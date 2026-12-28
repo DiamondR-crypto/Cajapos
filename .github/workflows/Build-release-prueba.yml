@@ -68,6 +68,8 @@ jobs:
           mkdir -p app
           printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > app/debug.keystore
           test -s app/debug.keystore
+          # La configuracion de firma de depuracion del proyecto busca el keystore en la raiz.
+          cp app/debug.keystore ./debug.keystore
 
       - name: Pruebas unitarias
         run: |

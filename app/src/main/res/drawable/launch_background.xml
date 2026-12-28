@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fondo de arranque: el logo de NOMA Suite sobre el azul de la marca, para que no
-     aparezca un flash blanco mientras carga la app. -->
+<!-- Fondo de arranque: el logo de NOMA Suite (sin el cuadro) sobre el azul de la marca. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -11,5 +10,5 @@
         android:width="132dp"
         android:height="132dp"
         android:gravity="center"
-        android:drawable="@drawable/logo_noma" />
+        android:drawable="@drawable/logo_noma_solo" />
 </layer-list>
