@@ -7,6 +7,11 @@ class PreferencesManager(context: Context) {
     val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
 
+    /** Interfaz ligera: apaga las animaciones propias de la app en telefonos flojos. */
+    var sinAnimaciones: Boolean
+        get() = prefs.getBoolean("sinAnimaciones", false)
+        set(value) = prefs.edit().putBoolean("sinAnimaciones", value).apply()
+
     var storeName: String
         get() = prefs.getString("storeName", "Mi Tienda") ?: "Mi Tienda"
         set(value) = prefs.edit().putString("storeName", value).apply()

@@ -2958,6 +2958,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
             }
         }
 
+        // --- INTERFAZ LIGERA ---
+        com.example.ui.update.InterfazLigeraCard(viewModel = viewModel)
+
         // --- VERSION & SYSTEM STATUS CARD ---
         Surface(
             shape = RoundedCornerShape(14.dp),

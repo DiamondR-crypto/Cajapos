@@ -369,6 +369,8 @@ fun MainApp(viewModel: PosViewModel) {
         else -> items.find { it.route == currentRoute }?.title ?: "NOMA Suite"
     }
 
+    val sinAnimaciones by viewModel.sinAnimaciones.collectAsStateWithLifecycle()
+
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val isDark = (appTheme == "DARK")
 
@@ -384,8 +386,8 @@ fun MainApp(viewModel: PosViewModel) {
             // Fully Hidable & Collapsible Hierarchical Navigation Rail
             AnimatedVisibility(
                 visible = isSidebarVisible,
-                enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-                exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
+                enter = if (sinAnimaciones) EnterTransition.None else slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+                exit = if (sinAnimaciones) ExitTransition.None else slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
             ) {
                 NavigationRail(
                     modifier = Modifier
