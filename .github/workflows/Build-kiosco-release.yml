@@ -1,0 +1,109 @@
+name: Compilar APK kiosco (release, R8)
+
+# APK del modo kiosco en release: solo ARM, con R8 y recursos recortados.
+# No publica nada solo: deja el APK como artifact del run. La release kiosko-latest se
+# actualiza a mano despues de verificar el APK.
+on:
+  workflow_dispatch:
+    inputs:
+      upload_artifact:
+        description: "Subir el APK como artifact del run"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: current
+
+      - name: Crear google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+      - name: Crear archivo .env desde Secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_KEY:-}" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL y/o SUPABASE_KEY."
+            exit 1
+          fi
+          {
+            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
+            printf 'SUPABASE_KEY=%s\n' "$SUPABASE_KEY"
+            if [ -n "${GEMINI_API_KEY:-}" ]; then
+              printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY"
+            else
+              echo "::warning::Falta GEMINI_API_KEY: el APK sale sin asistente de IA."
+            fi
+          } > .env
+
+      - name: Restaurar keystore de depuracion
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto ANDROID_DEBUG_KEYSTORE_B64."
+            exit 1
+          fi
+          mkdir -p app
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > app/debug.keystore
+          test -s app/debug.keystore
+          # La configuracion de firma de depuracion del proyecto busca el keystore en la raiz.
+          cp app/debug.keystore ./debug.keystore
+
+      - name: Pruebas unitarias
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper
+          fi
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Guardar reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+               app/build/reports/tests/testDebugUnitTest
+               app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+
+      - name: Compilar APK kiosco release con R8
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper
+          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease -PtrialSigning --stacktrace
+
+      - name: Tamaño del APK
+        run: |
+          ls -l app/build/outputs/apk/release/*.apk
+          du -h app/build/outputs/apk/release/*.apk
+
+      - name: Subir APK kiosco release
+        if: inputs.upload_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-kiosco
+          path: |
+               app/build/outputs/apk/release/*.apk

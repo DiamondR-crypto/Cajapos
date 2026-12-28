@@ -23,6 +23,11 @@ android {
     versionCode = 20000
     versionName = "2.0.0"
 
+    // Solo ARM: los telefonos y tablets reales. x86 era para emuladores y pesaba 23 MB.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     val masterEnvProps = Properties()
@@ -60,9 +65,18 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8: el dex era un tercio del APK. Sin ofuscar, para que los errores se lean y para no
+      // romper nada por reflexion (el kiosco depende del administrador de dispositivos).
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      // Para los APK de kiosco: firmar con la clave de depuracion asi instala encima de lo que
+      // ya tiene Leonardo (el keystore de subida no esta en el repositorio).
+      signingConfig = if (project.hasProperty("trialSigning")) {
+        signingConfigs.getByName("debugConfig")
+      } else {
+        signingConfigs.getByName("release")
+      }
       // En produccion la app NO se marca como testOnly: Play no acepta apps asi.
       manifestPlaceholders["testOnlyApp"] = "false"
     }
