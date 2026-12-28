@@ -1,6 +1,7 @@
 package com.example.utils
 
 import android.content.Context
+import com.google.mlkit.vision.text.Text
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -180,6 +181,45 @@ object PurchaseInvoiceOcrScanner {
      * Reconstruye filas visuales ordenando las líneas de ML Kit por su coordenada vertical (Y)
      * y agrupando columnas horizontales de izquierda a derecha separadas por " | ".
      */
+    internal fun buildStructuredOcrText(visionText: Text): String {
+        val allLines = visionText.textBlocks
+            .flatMap { it.lines }
+            .filter { it.text.isNotBlank() && it.boundingBox != null }
+
+        if (allLines.isEmpty()) {
+            return visionText.text.trim()
+        }
+
+        val sortedByY = allLines.sortedBy { it.boundingBox!!.centerY() }
+        val rows = mutableListOf<MutableList<Text.Line>>()
+
+        for (line in sortedByY) {
+            val box = line.boundingBox!!
+            val lineCenterY = box.centerY()
+            val lineHeight = box.height().coerceAtLeast(12)
+
+            val matchingRow = rows.lastOrNull()?.takeIf { currentRow ->
+                val refBox = currentRow.first().boundingBox!!
+                val rowCenterY = currentRow.map { it.boundingBox!!.centerY() }.average()
+                val tolerance = maxOf(lineHeight, refBox.height(), 14) * 0.55
+                abs(lineCenterY - rowCenterY) <= tolerance
+            }
+
+            if (matchingRow != null) {
+                matchingRow.add(line)
+            } else {
+                rows.add(mutableListOf(line))
+            }
+        }
+
+        val reconstructed = rows.joinToString("\n") { row ->
+            row.sortedBy { it.boundingBox!!.left }
+                .joinToString("  |  ") { it.text.trim() }
+        }.trim()
+
+        return reconstructed.ifBlank { visionText.text.trim() }
+    }
+
     internal fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int = 1600): Bitmap? {
         return try {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
