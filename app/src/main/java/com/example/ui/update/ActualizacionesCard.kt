@@ -82,9 +82,22 @@ fun ActualizacionesCard(viewModel: PosViewModel) {
                     else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val minima = viewModel.prefs.versionMinimaRemota
+            if (minima.isNotBlank()) {
+                Text(
+                    "Versión mínima de la licencia: $minima" +
+                        if (viewModel.prefs.versionMinimaConsultadaEn > 0L) "" else " (sin leer todavía)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (bloqueo.desactualizada) {
                 Text(
-                    "La app necesita actualizarse para seguir trabajando.",
+                    if (bloqueo.bloquear) {
+                        "La app necesita actualizarse para seguir trabajando."
+                    } else {
+                        "La app necesita actualizarse. " + bloqueo.motivo
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error

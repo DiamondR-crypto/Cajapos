@@ -1189,6 +1189,31 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
 
     // ---- Bloque 6: Single Source of Truth `user_licenses` (Read-Only from App) ----
 
+    /**
+     * Lee la fila unica de `app_config` (version minima que exige el panel).
+     *
+     * Devuelve null si no hay sesion, si el host no responde o si la consulta falla: en ese caso
+     * la app no bloquea nada, solo avisa.
+     */
+    suspend fun fetchAppConfig(): com.example.data.remote.AppConfigRemota? {
+        if (!hasActiveSupabaseSession() || !isHostReachable()) return null
+        val client = supabase ?: return null
+        return try {
+            val filas = client.postgrest["app_config"]
+                .select {
+                    filter {
+                        eq("id", 1)
+                    }
+                }
+                .decodeList<com.example.data.remote.AppConfigRemota>()
+            filas.firstOrNull()
+        } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
+            Log.w(TAG, "No se pudo leer app_config: ${e.message}")
+            null
+        }
+    }
+
     suspend fun checkRemoteAccountLicense(googleAccount: String): UserLicenseRecord? {
         val cleanEmail = googleAccount.trim().lowercase()
         if (cleanEmail.isBlank() || !hasActiveSupabaseSession() || !isHostReachable()) return null

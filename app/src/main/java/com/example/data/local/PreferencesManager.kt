@@ -13,10 +13,20 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("versionMinimaRemota", "") ?: ""
         set(value) = prefs.edit().putString("versionMinimaRemota", value.trim().take(40)).apply()
 
-    /** Cuando la app vio por primera vez ese minimo: de aca sale el margen para bloquear. */
-    var versionMinimaVistaDesde: Long
-        get() = prefs.getLong("versionMinimaVistaDesde", 0L)
-        set(value) = prefs.edit().putLong("versionMinimaVistaDesde", value).apply()
+    /** Cuando el panel publico ese minimo (UTC, en ms). De aca corre el margen de gracia. */
+    var versionMinimaPublicadaEn: Long
+        get() = prefs.getLong("versionMinimaPublicadaEn", 0L)
+        set(value) = prefs.edit().putLong("versionMinimaPublicadaEn", value).apply()
+
+    /** Dias de gracia que fija el panel (0 a 90). */
+    var versionMinimaDiasGracia: Int
+        get() = prefs.getInt("versionMinimaDiasGracia", 7)
+        set(value) = prefs.edit().putInt("versionMinimaDiasGracia", value.coerceIn(0, 90)).apply()
+
+    /** Ultima lectura buena de app_config. Si es 0, la app nunca pudo leer el minimo. */
+    var versionMinimaConsultadaEn: Long
+        get() = prefs.getLong("versionMinimaConsultadaEn", 0L)
+        set(value) = prefs.edit().putLong("versionMinimaConsultadaEn", value).apply()
 
     /** Ultima vez que se busco una version nueva, con exito o sin el. */
     var ultimaRevisionActualizaciones: Long

@@ -39,13 +39,7 @@ data class UserLicenseRecord(
     val catalogEnabled: Boolean? = null,
     val catalogLabel: String? = null,
     val catalogRoles: String? = null,
-    val catalogProductLimit: Int? = null,
-    /**
-     * Version minima que fija el panel de licencias. Texto: "2.1.0" o un versionCode entero.
-     * El nombre del campo tiene que coincidir con la columna de `user_licenses`
-     * (ver VersionMinima.CAMPO_LICENCIA).
-     */
-    val minAppVersion: String? = null
+    val catalogProductLimit: Int? = null
 ) {
     fun resolvedAssistantMode(): String {
         val raw = assistantMode?.trim()?.uppercase()

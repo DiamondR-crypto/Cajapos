@@ -1104,7 +1104,8 @@ class PosViewModel(
         com.example.data.update.VersionMinima.decidir(
             versionInstalada = BuildConfig.VERSION_NAME,
             versionMinima = prefs.versionMinimaRemota,
-            primeraVezVistoMs = prefs.versionMinimaVistaDesde
+            publicadaEnMs = prefs.versionMinimaPublicadaEn.takeIf { it > 0L },
+            diasGracia = prefs.versionMinimaDiasGracia
         )
     )
     val bloqueoVersion = _bloqueoVersion.asStateFlow()
@@ -1117,6 +1118,7 @@ class PosViewModel(
         if (_buscandoActualizacion.value) return
         viewModelScope.launch {
             _buscandoActualizacion.value = true
+            refrescarVersionMinima()
             val estado = com.example.data.update.Actualizaciones.consultar(context)
             _buscandoActualizacion.value = false
             _hayVersionNueva.value = estado.hayNueva
@@ -1131,13 +1133,50 @@ class PosViewModel(
         }
     }
 
-    /** Vuelve a evaluar la version minima contra la instalada. */
+    /** Vuelve a evaluar la version minima contra la instalada, con lo ultimo que se leyo. */
     fun evaluarVersionMinima() {
         _bloqueoVersion.value = com.example.data.update.VersionMinima.decidir(
             versionInstalada = BuildConfig.VERSION_NAME,
             versionMinima = prefs.versionMinimaRemota,
-            primeraVezVistoMs = prefs.versionMinimaVistaDesde
+            publicadaEnMs = prefs.versionMinimaPublicadaEn.takeIf { it > 0L },
+            diasGracia = prefs.versionMinimaDiasGracia
         )
+    }
+
+    /**
+     * Lee la version minima de `app_config` y la guarda. Si la consulta falla, deja lo que ya
+     * habia y no bloquea nada nuevo: la app sigue trabajando.
+     */
+    suspend fun refrescarVersionMinima() {
+        val config = cloudSyncRepository.fetchAppConfig() ?: run {
+            evaluarVersionMinima()
+            return
+        }
+        val minima = config.versionMinima?.trim().orEmpty()
+        prefs.versionMinimaRemota = minima
+        prefs.versionMinimaPublicadaEn = parsearFechaUtc(config.publicadaEn) ?: 0L
+        prefs.versionMinimaDiasGracia = (config.diasGracia
+            ?: com.example.data.update.VersionMinima.DIAS_GRACIA_POR_DEFECTO).coerceIn(0, 90)
+        prefs.versionMinimaConsultadaEn = System.currentTimeMillis()
+        evaluarVersionMinima()
+    }
+
+    private fun parsearFechaUtc(valor: String?): Long? {
+        val limpio = valor?.trim().orEmpty()
+        if (limpio.isBlank()) return null
+        val sinFraccion = if (limpio.contains('.')) limpio.substringBefore('.') + limpio.substringAfter('.', "").dropWhile { it != '+' && it != '-' && it != 'Z' } else limpio
+        return try {
+            val formato = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+            formato.parse(sinFraccion)?.time
+        } catch (_: Exception) {
+            try {
+                val formato = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                formato.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                formato.parse(sinFraccion)?.time
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     // --- LICENSE MANAGEMENT & LIMITS ---
@@ -2020,19 +2059,6 @@ class PosViewModel(
         prefs.customDailyInvoiceLimit = record.customDailyInvoiceLimit ?: if (valid) 999999 else 5
         prefs.maxDevices = (record.maxDevices ?: prefs.maxDevices).coerceAtLeast(1)
 
-        // Version minima que fija el panel de licencias. Se guarda el texto y desde cuando se vio:
-        // el margen para bloquear corre desde la primera vez que la app la leyo.
-        val versionMinima = record.minAppVersion?.trim().orEmpty()
-        if (versionMinima.isNotBlank()) {
-            if (prefs.versionMinimaRemota != versionMinima) {
-                prefs.versionMinimaRemota = versionMinima
-                prefs.versionMinimaVistaDesde = now
-            } else if (prefs.versionMinimaVistaDesde == 0L) {
-                prefs.versionMinimaVistaDesde = now
-            }
-            evaluarVersionMinima()
-        }
-
         // Assistant, Orders, Catalog flags from user_licenses
         prefs.assistantMode = record.resolvedAssistantMode()
         prefs.assistantWebSearch = record.resolvedAssistantWebSearch()
@@ -2080,6 +2106,7 @@ class PosViewModel(
                 return@launch
             }
 
+            refrescarVersionMinima()
             val remoteRecord = cloudSyncRepository.checkRemoteAccountLicense(googleAcc)
             if (remoteRecord != null) {
                 prefs.lastLicenseServerCheck = now
