@@ -42,6 +42,8 @@ function esquemaFactura() {
     type: "OBJECT",
     properties: {
       supplierName: { type: "STRING", description: "Nombre o razon social del proveedor emisor, no el cliente ni el comprador" },
+      supplierRif: { type: "STRING", description: "RIF del emisor (el proveedor), con guiones: J-29693692-7. Nunca el RIF del cliente" },
+      customerRif: { type: "STRING", description: "RIF o C.I. del cliente o comprador, tal como esta impreso. Vacio si no aparece" },
       invoiceNumber: { type: "STRING", description: "Numero de factura o comprobante" },
       currency: { type: "STRING", description: "USD o VES segun la moneda impresa" },
       subtotalAmount: { type: "NUMBER", description: "Subtotal impreso antes de impuestos" },
@@ -49,6 +51,9 @@ function esquemaFactura() {
       ivaPercentage: { type: "NUMBER", description: "Porcentaje de IVA impreso" },
       ivaAmount: { type: "NUMBER", description: "Monto de IVA impreso" },
       totalAmountUsd: { type: "NUMBER", description: "Total impreso, solo si la linea TOTAL se ve completa en la imagen. Si no se ve, omite este campo." },
+      totalAmountPrinted: { type: "STRING", description: "El total copiado caracter por caracter como esta impreso, con sus puntos y comas, por ejemplo 242.430,80. Sin simbolo de moneda" },
+      subtotalAmountPrinted: { type: "STRING", description: "El subtotal copiado caracter por caracter como esta impreso, por ejemplo 255.150,30" },
+      exchangeRatePrinted: { type: "STRING", description: "La tasa BCV impresa en la factura, copiada como esta, por ejemplo 949,22. Vacio si la factura no la trae" },
       items: { type: "ARRAY", description: "Renglones de producto de la tabla", items: esquemaItem() },
       dudas: {
         type: "ARRAY",
@@ -65,7 +70,7 @@ function construirPrompt(suppliersSummary: string, catalogSummary: string, ocrRa
 Analiza la imagen de esta factura de compra.
 
 Devuelve UNICAMENTE un objeto JSON valido con esta estructura exacta:
-{"supplierName":"","invoiceNumber":"","currency":"USD","subtotalAmount":0.00,"hasIva":false,"ivaPercentage":0.0,"ivaAmount":0.00,"totalAmountUsd":0.00,"items":[{"code":"","name":"","quantity":1.0,"unitCostUsd":0.00,"lineTotalUsd":0.00,"isTaxExempt":false}],"dudas":[]}
+{"supplierName":"","supplierRif":"","customerRif":"","invoiceNumber":"","currency":"USD","subtotalAmount":0.00,"subtotalAmountPrinted":"","hasIva":false,"ivaPercentage":0.0,"ivaAmount":0.00,"totalAmountUsd":0.00,"totalAmountPrinted":"","exchangeRatePrinted":"","items":[{"code":"","name":"","quantity":1.0,"unitCostUsd":0.00,"lineTotalUsd":0.00,"isTaxExempt":false}],"dudas":[]}
 
 REGLA DE ORO: es preferible devolver menos renglones que inventar uno. Si un renglon no se puede leer con certeza, NO lo incluyas en "items" y describelo en "dudas".
 
@@ -87,6 +92,17 @@ REGLAS DE DATOS:
 13. CATALOGO: si un producto coincide claramente con uno del catalogo, usa el nombre del catalogo. Si no coincide con seguridad, deja el nombre tal como esta impreso. Si el proveedor coincide con uno registrado, usa su nombre exacto.
 14. CUADRE: al final verifica que la suma de lineTotalUsd de los items coincida con el total impreso, o con el subtotal si el IVA va aparte. Si no coincide, revisa los renglones antes de responder; si aun asi no coincide, indicalo en "dudas".
 15. TOTAL: copia el numero de la linea "TOTAL" impresa SOLO si esa linea se ve completa en la imagen. Si no se ve, omite el campo totalAmountUsd. NUNCA sumes los renglones para rellenar este campo: la app lo calcula sola.
+
+NUMEROS ESCRITOS A LA VENEZOLANA:
+16. En una factura venezolana el punto separa miles y la coma separa decimales: "242.430,80" son doscientos cuarenta y dos mil cuatrocientos treinta bolivares con ochenta, NO 242,43. "1.234,56" es mil doscientos treinta y cuatro con cincuenta y seis. En las facturas en dolares es al reves: "1,234.56".
+17. En totalAmountPrinted y subtotalAmountPrinted copia el numero tal cual esta impreso, sin agregar ni quitar puntos ni comas y sin simbolo de moneda. Es lo que la app usa para no equivocarse de escala.
+18. En totalAmountUsd y subtotalAmount escribe el mismo monto ya convertido a numero con punto decimal: 242430.80. Nunca 242.43.
+
+RIF:
+19. El RIF del emisor esta arriba, junto al nombre o al logo del proveedor. El RIF del cliente esta en el bloque de datos del comprador, junto a "Razon Social" o "Cliente". supplierRif es SIEMPRE el del emisor; el del cliente va en customerRif y no se usa como proveedor.
+
+TASA:
+20. Si la factura imprime la tasa del BCV (por ejemplo "Equivalente a la tasa BCV 949,22"), copiala en exchangeRatePrinted. Esa es la tasa del dia de emision y manda sobre la del dia del escaneo. Si la factura no la trae, deja el campo vacio.
 
 PROVEEDORES REGISTRADOS:
 ${suppliersSummary || "(ninguno)"}

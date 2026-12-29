@@ -815,6 +815,8 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
         type = "OBJECT",
         properties = mapOf(
             "supplierName" to PropertySchema(type = "STRING", description = "Nombre o razón social del proveedor emisor, no el cliente ni el comprador"),
+            "supplierRif" to PropertySchema(type = "STRING", description = "RIF del emisor (el proveedor), con guiones: J-29693692-7. Nunca el RIF del cliente"),
+            "customerRif" to PropertySchema(type = "STRING", description = "RIF o C.I. del cliente o comprador, tal como está impreso. Vacío si no aparece"),
             "invoiceNumber" to PropertySchema(type = "STRING", description = "Número de factura o comprobante"),
             "currency" to PropertySchema(type = "STRING", description = "USD o VES según la moneda impresa"),
             "subtotalAmount" to PropertySchema(type = "NUMBER", description = "Subtotal impreso antes de impuestos"),
@@ -822,6 +824,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             "ivaPercentage" to PropertySchema(type = "NUMBER", description = "Porcentaje de IVA impreso"),
             "ivaAmount" to PropertySchema(type = "NUMBER", description = "Monto de IVA impreso"),
             "totalAmountUsd" to PropertySchema(type = "NUMBER", description = "Total impreso, solo si la línea TOTAL se ve completa en la imagen. Si no se ve, omite este campo."),
+            "totalAmountPrinted" to PropertySchema(type = "STRING", description = "El total copiado carácter por carácter como está impreso, con sus puntos y comas, por ejemplo 242.430,80. Sin símbolo de moneda"),
+            "subtotalAmountPrinted" to PropertySchema(type = "STRING", description = "El subtotal copiado carácter por carácter como está impreso, por ejemplo 255.150,30"),
+            "exchangeRatePrinted" to PropertySchema(type = "STRING", description = "La tasa BCV impresa en la factura, copiada como está, por ejemplo 949,22. Vacío si la factura no la trae"),
             "items" to PropertySchema(type = "ARRAY", description = "Renglones de producto de la tabla", items = invoiceItemSchema),
             "dudas" to PropertySchema(
                 type = "ARRAY",
@@ -869,6 +874,17 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             13. CATÁLOGO: si un producto coincide claramente con uno del catálogo, usa el nombre del catálogo. Si no coincide con seguridad, deja el nombre tal como está impreso. Si el proveedor coincide con uno registrado, usa su nombre exacto.
             14. CUADRE: al final verifica que la suma de lineTotalUsd de los ítems coincida con el total impreso, o con el subtotal si el IVA va aparte. Si no coincide, revisa los renglones antes de responder; si aun así no coincide, indícalo en "dudas".
             15. TOTAL: copia el número de la línea "TOTAL" impresa SOLO si esa línea se ve completa en la imagen. Si no se ve, omite el campo totalAmountUsd. NUNCA sumes los renglones para rellenar este campo: la app lo calcula sola.
+
+            NÚMEROS ESCRITOS A LA VENEZOLANA:
+            16. En una factura venezolana el punto separa miles y la coma separa decimales: "242.430,80" son doscientos cuarenta y dos mil cuatrocientos treinta bolívares con ochenta, NO 242,43. "1.234,56" es mil doscientos treinta y cuatro con cincuenta y seis. En las facturas en dólares es al revés: "1,234.56".
+            17. En totalAmountPrinted y subtotalAmountPrinted copia el número tal cual está impreso, sin agregar ni quitar puntos ni comas y sin símbolo de moneda. Es lo que la app usa para no equivocarse de escala.
+            18. En totalAmountUsd y subtotalAmount escribe el mismo monto ya convertido a número con punto decimal: 242430.80. Nunca 242.43.
+
+            RIF:
+            19. El RIF del emisor está arriba, junto al nombre o al logo del proveedor. El RIF del cliente está en el bloque de datos del comprador, junto a "Razón Social" o "Cliente". supplierRif es SIEMPRE el del emisor; el del cliente va en customerRif y no se usa como proveedor.
+
+            TASA:
+            20. Si la factura imprime la tasa del BCV (por ejemplo "Equivalente a la tasa BCV 949,22"), cópiala en exchangeRatePrinted. Esa es la tasa del día de emisión y manda sobre la del día del escaneo. Si la factura no la trae, deja el campo vacío.
 
             PROVEEDORES REGISTRADOS:
             $suppliersSummary

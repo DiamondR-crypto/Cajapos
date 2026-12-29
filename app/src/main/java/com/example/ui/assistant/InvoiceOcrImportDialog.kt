@@ -85,6 +85,7 @@ fun InvoiceOcrImportDialog(
     var scannedIvaAmount by remember { mutableStateOf(0.0) }
 
     var supplierName by remember { mutableStateOf("") }
+    var supplierRif by remember { mutableStateOf("") }
     var invoiceNumber by remember { mutableStateOf("") }
     var totalAmountText by remember { mutableStateOf("") }
     var isTotalManuallyEdited by remember { mutableStateOf(false) }
@@ -178,7 +179,12 @@ fun InvoiceOcrImportDialog(
 
     fun applyParsedResult(parsed: ParsedInvoiceOcrResult) {
         supplierName = parsed.supplierName
+        supplierRif = parsed.supplierRif
         invoiceNumber = parsed.invoiceNumber
+        // La tasa que manda es la impresa en la factura: es la del dia de emision, no la de hoy.
+        if (parsed.detectedExchangeRate > 0.0) {
+            exchangeRateText = fmt2(parsed.detectedExchangeRate)
+        }
         selectedCurrency = parsed.detectedCurrency
         applyIva = parsed.hasDetectedIva
         ivaPercentText = if (parsed.detectedIvaPercent > 0.0) {
@@ -862,6 +868,20 @@ fun InvoiceOcrImportDialog(
                                         colors = darkFieldColors()
                                     )
 
+                                    OutlinedTextField(
+                                        value = supplierRif,
+                                        onValueChange = { supplierRif = it },
+                                        label = { Text("RIF del proveedor", fontSize = 11.5.sp) },
+                                        placeholder = { Text("J-29693692-7", color = Color(0xFF64748B)) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .bringIntoViewOnFocus()
+                                            .testTag("invoice_ocr_supplier_rif_input"),
+                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                                        colors = darkFieldColors()
+                                    )
+
                                     ResponsivePair(
                                         breakpoint = 340.dp,
                                         horizontalSpacing = 8.dp,
@@ -1303,6 +1323,7 @@ fun InvoiceOcrImportDialog(
                                         }
                                         viewModel.importScannedPurchaseInvoice(
                                             supplierName = supplierName,
+                                            supplierRif = supplierRif,
                                             invoiceNumber = invoiceNumber,
                                             totalAmountUsd = effectiveGrandTotalUsd,
                                             items = convertedItemsUsd,

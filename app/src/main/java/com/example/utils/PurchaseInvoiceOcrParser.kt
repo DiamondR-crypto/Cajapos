@@ -101,6 +101,10 @@ data class ParsedInvoiceOcrResult(
     val detectedIvaPercent: Double = 16.0,
     val detectedIvaAmount: Double = 0.0,
     val detectedSubtotalAmount: Double = 0.0,
+    /** RIF del emisor (el del proveedor), no el del cliente. */
+    val supplierRif: String = "",
+    /** Tasa BCV impresa en la factura. 0 si la factura no la trae. */
+    val detectedExchangeRate: Double = 0.0,
     val readStatus: InvoiceReadStatus = InvoiceReadStatus.AI_OK,
     val readMessage: String = "",
     val doubts: List<String> = emptyList()
@@ -262,6 +266,18 @@ object PurchaseInvoiceOcrParser {
             val preProcessedText = jsonString(obj["preProcessedText"])
             val fallbackSourceText = preProcessedText.ifBlank { rawOcrText }
 
+            // Los montos se leen de lo que esta impreso en la factura: la IA copia el texto
+            // ("242.430,80") y aca se interpreta con el formato del documento. Asi el punto de
+            // miles venezolano no se convierte en decimal.
+            val totalImpreso = jsonString(obj["totalAmountPrinted"])
+            val subtotalImpreso = jsonString(obj["subtotalAmountPrinted"])
+            val tasaImpresa = jsonString(obj["exchangeRatePrinted"])
+            val formatoNumerico = detectarFormatoNumerico(
+                listOf(totalImpreso, subtotalImpreso, tasaImpresa, preProcessedText)
+                    .joinToString(" ")
+            )
+            val dudasExtra = mutableListOf<String>()
+
             val supplierRaw = jsonString(obj["supplierName"])
             val resolvedSupplier = matchSupplierName(supplierRaw, existingSuppliers)
                 .ifBlank { extractSupplierName(fallbackSourceText, existingSuppliers) }
@@ -282,8 +298,11 @@ object PurchaseInvoiceOcrParser {
                 .let { if (it.isNaN() || it <= 0.0) 16.0 else it }
             val ivaAmount = (jsonDouble(obj["ivaAmount"]) ?: ocrIva.ivaAmount)
                 .let { if (it.isNaN() || it < 0.0) 0.0 else it }
-            val subtotalAmount = (jsonDouble(obj["subtotalAmount"]) ?: ocrIva.subtotalAmount)
-                .let { if (it.isNaN() || it < 0.0) 0.0 else it }
+            val subtotalAmount = (
+                parseImporte(subtotalImpreso, formatoNumerico)
+                    ?: jsonDouble(obj["subtotalAmount"])
+                    ?: ocrIva.subtotalAmount
+                ).let { if (it.isNaN() || it < 0.0) 0.0 else it }
 
             val rawItems = mutableListOf<ExtractedInvoiceItem>()
             val itemsArray = runCatching { obj["items"]?.jsonArray }.getOrNull()
@@ -337,14 +356,32 @@ object PurchaseInvoiceOcrParser {
             }.getOrNull().orEmpty()
 
             val linkedItems = linkWithExistingInventory(finalItems, existingProducts)
-            val jsonTotal = jsonDouble(obj["totalAmountUsd"]) ?: 0.0
+            val sumaRenglones = linkedItems.sumOf { item -> item.invoiceLineTotal }
+            val totalLeido = parseImporte(totalImpreso, formatoNumerico)
+                ?: jsonDouble(obj["totalAmountUsd"])
+                ?: 0.0
             // Si la IA no vio la línea TOTAL impresa, el total es la suma de los renglones:
             // no se adivina del texto OCR, para no inventar un total que nadie imprimió.
-            val parsedTotal = if (jsonTotal.isNaN() || jsonTotal <= 0.0) {
-                linkedItems.sumOf { item -> item.invoiceLineTotal }
-            } else {
-                jsonTotal
+            val totalBase = if (totalLeido.isNaN() || totalLeido <= 0.0) sumaRenglones else totalLeido
+            val parsedTotal = corregirEscalaTotal(totalBase, subtotalAmount, sumaRenglones)
+            if (parsedTotal != totalBase) {
+                dudasExtra.add(
+                    "El total venia como ${fmt2(totalBase)} y se corrigio a ${fmt2(parsedTotal)}: " +
+                        "el punto de miles se habia leido como decimal."
+                )
             }
+
+            // RIF del emisor: el que la IA identifico como proveedor y, si no hay o coincide con
+            // el del cliente, el primero del documento fuera del bloque del comprador.
+            val rifEmisorIa = normalizarRif(jsonString(obj["supplierRif"])).orEmpty()
+            val rifClienteIa = normalizarRif(jsonString(obj["customerRif"])).orEmpty()
+            val supplierRif = when {
+                rifEmisorIa.isNotBlank() && rifEmisorIa != rifClienteIa -> rifEmisorIa
+                else -> extractRifEmisor(fallbackSourceText, resolvedSupplier)
+            }
+            val tasaFactura = parseImporte(tasaImpresa, formatoNumerico)
+                ?.takeIf { it > 0.0 && it < 1_000_000.0 }
+                ?: 0.0
 
             ParsedInvoiceOcrResult(
                 supplierName = resolvedSupplier,
@@ -359,8 +396,10 @@ object PurchaseInvoiceOcrParser {
                 detectedIvaPercent = ivaPercent,
                 detectedIvaAmount = round2(ivaAmount),
                 detectedSubtotalAmount = round2(subtotalAmount),
+                supplierRif = supplierRif,
+                detectedExchangeRate = tasaFactura,
                 readStatus = InvoiceReadStatus.AI_OK,
-                doubts = doubts
+                doubts = doubts + dudasExtra
             )
         } catch (_: Exception) {
             null
@@ -528,6 +567,59 @@ object PurchaseInvoiceOcrParser {
             }
         }
         return ""
+    }
+
+    private val rifRegex = Regex("""\b([JVEPGCjvepgc])[\s\-.]?(\d{8,10})[\s\-.]?(\d)\b""")
+
+    /** Deja el RIF escrito siempre igual: J-29693692-7. Devuelve null si no es un RIF. */
+    fun normalizarRif(candidato: String): String? {
+        val m = rifRegex.find(candidato.trim()) ?: return null
+        val letra = m.groupValues[1].uppercase(Locale.US)
+        val cuerpo = m.groupValues[2]
+        val digito = m.groupValues[3]
+        if (cuerpo.length !in 8..9) return null
+        return "$letra-$cuerpo-$digito"
+    }
+
+    fun esRifValido(candidato: String): Boolean = normalizarRif(candidato) != null
+
+    /**
+     * RIF del emisor de la factura, que es el del proveedor. Descarta el del cliente: en una
+     * factura venezolana los dos aparecen y el del cliente va en el bloque de datos del comprador.
+     */
+    fun extractRifEmisor(rawText: String, nombreEmisor: String = ""): String {
+        if (rawText.isBlank()) return ""
+        val tokensEmisor = normalizeText(nombreEmisor).split(" ").filter { it.length >= 4 }
+        // El RIF del emisor va junto al nombre o al logo del proveedor: se premia esa cercania.
+        val lineas = rawText.lines()
+        val lineaNombre = if (tokensEmisor.isEmpty()) {
+            -1
+        } else {
+            lineas.indexOfFirst { linea -> tokensEmisor.any { normalizeText(linea).contains(it) } }
+        }
+        var enBloqueCliente = false
+        var mejor = ""
+        var mejorPuntos = Int.MIN_VALUE
+        lineas.forEachIndexed { indice, linea ->
+            val norm = normalizeText(linea)
+            val marcaCliente = norm.contains("cliente") || norm.contains("comprador") ||
+                norm.contains("razon social") || norm.contains("senor") || norm.contains("nombre o razon")
+            if (marcaCliente) enBloqueCliente = true
+            rifRegex.findAll(linea).forEach { m ->
+                val rif = normalizarRif(m.value) ?: return@forEach
+                var puntos = 0
+                if (indice < 8) puntos += 3
+                if (norm.contains("rif") || norm.contains(" r i f")) puntos += 2
+                if (enBloqueCliente) puntos -= 8
+                if (tokensEmisor.isNotEmpty() && tokensEmisor.any { norm.contains(it) }) puntos += 3
+                if (lineaNombre >= 0 && abs(indice - lineaNombre) <= 2) puntos += 4
+                if (puntos > mejorPuntos) {
+                    mejorPuntos = puntos
+                    mejor = rif
+                }
+            }
+        }
+        return mejor
     }
 
     fun extractInvoiceNumber(rawText: String): String {
@@ -864,6 +956,86 @@ object PurchaseInvoiceOcrParser {
             .toList()
     }
 
+    /**
+     * Formato de los numeros de una factura: en Venezuela se escribe 1.234,56 (punto de miles,
+     * coma decimal) y en las facturas en dolares 1,234.56. Adivinar mal cambia el monto por mil.
+     */
+    enum class FormatoNumerico { VENEZOLANO, INGLES, DESCONOCIDO }
+
+    fun detectarFormatoNumerico(texto: String): FormatoNumerico {
+        if (texto.isBlank()) return FormatoNumerico.DESCONOCIDO
+        val venezolanos = Regex("""\d{1,3}(?:\.\d{3})+,\d{1,4}""").findAll(texto).count()
+        val ingleses = Regex("""\d{1,3}(?:,\d{3})+\.\d{1,4}""").findAll(texto).count()
+        val comasDecimales = Regex("""\d+,\d{2}\b""").findAll(texto).count()
+        val puntosDecimales = Regex("""\d+\.\d{2}\b""").findAll(texto).count()
+        return when {
+            venezolanos > ingleses && venezolanos > 0 -> FormatoNumerico.VENEZOLANO
+            ingleses > venezolanos && ingleses > 0 -> FormatoNumerico.INGLES
+            comasDecimales > puntosDecimales -> FormatoNumerico.VENEZOLANO
+            puntosDecimales > comasDecimales -> FormatoNumerico.INGLES
+            else -> FormatoNumerico.DESCONOCIDO
+        }
+    }
+
+    /**
+     * Lee un monto tal como viene impreso o como lo devuelve la IA, respetando el formato del
+     * documento. Con formato venezolano, "242.430" son doscientos cuarenta y dos mil
+     * cuatrocientos treinta y no 242,43.
+     */
+    fun parseImporte(raw: String, formato: FormatoNumerico = FormatoNumerico.DESCONOCIDO): Double? {
+        var s = raw.trim()
+            .replace("\u00A0", "")
+            .replace("$", "")
+            .replace(Regex("""(?:Bs\.?S?|VES|USD|REF)""", RegexOption.IGNORE_CASE), "")
+            .replace(" ", "")
+        if (s.isBlank()) return null
+        val negativo = s.startsWith("-")
+        s = s.removePrefix("-").removePrefix("+")
+        if (s.isBlank()) return null
+
+        val comas = s.count { it == ',' }
+        val puntos = s.count { it == '.' }
+        val limpio = when {
+            comas > 0 && puntos > 0 -> {
+                if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+                    // 1.250,50
+                    s.replace(".", "").replace(',', '.')
+                } else {
+                    // 1,250.50
+                    s.replace(",", "")
+                }
+            }
+            comas > 0 -> {
+                val partes = s.split(',')
+                val gruposDeMil = partes.size > 1 && partes.drop(1).all { it.length == 3 }
+                when {
+                    formato == FormatoNumerico.INGLES && gruposDeMil -> s.replace(",", "")
+                    partes.size == 2 && partes[1].length == 3 && formato == FormatoNumerico.DESCONOCIDO &&
+                        partes[0].length <= 3 && partes[0] != "0" -> s.replace(",", "")
+                    partes.size > 2 && gruposDeMil -> s.replace(",", "")
+                    else -> s.replace(',', '.')
+                }
+            }
+            puntos > 0 -> {
+                val partes = s.split('.')
+                val gruposDeMil = partes.size > 1 && partes.drop(1).all { it.length == 3 }
+                when {
+                    partes.size > 2 && gruposDeMil -> s.replace(".", "")
+                    formato == FormatoNumerico.VENEZOLANO && gruposDeMil && partes[0].length <= 3 &&
+                        partes[0] != "0" -> s.replace(".", "")
+                    // Sin pista de formato, un punto seguido de tres cifras en una factura
+                    // venezolana es separador de miles; en una en dolares seria raro.
+                    formato == FormatoNumerico.DESCONOCIDO && gruposDeMil && partes[0].length <= 3 &&
+                        partes[0] != "0" -> s.replace(".", "")
+                    else -> s
+                }
+            }
+            else -> s
+        }
+        val valor = limpio.toDoubleOrNull() ?: return null
+        return if (negativo) -valor else valor
+    }
+
     fun parseFlexNumber(raw: String): Double? {
         var s = raw.trim()
             .replace("$", "")
@@ -906,6 +1078,21 @@ object PurchaseInvoiceOcrParser {
         }
         return s.toDoubleOrNull()
     }
+
+    /**
+     * Un total no puede ser mil veces mas chico que su propio subtotal o que la suma de los
+     * renglones. Cuando pasa, se leyo el punto de miles venezolano como decimal: 242.430,80
+     * quedo en 242.43. Solo se corrige cuando la relacion es exactamente por mil.
+     */
+    private fun corregirEscalaTotal(total: Double, subtotal: Double, sumaRenglones: Double): Double {
+        if (total <= 0.0) return total
+        val referencia = listOf(subtotal, sumaRenglones).firstOrNull { it > 0.0 } ?: return total
+        if (total >= referencia * 0.9) return total
+        val escalado = total * 1000.0
+        return if (escalado in (referencia * 0.95)..(referencia * 1.05)) escalado else total
+    }
+
+    private fun fmt2(value: Double): String = String.format(Locale.US, "%.2f", value)
 
     private fun round2(value: Double): Double {
         return (value * 100.0).roundToInt() / 100.0

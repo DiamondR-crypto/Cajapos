@@ -6622,6 +6622,7 @@ class PosViewModel(
 
     fun importScannedPurchaseInvoice(
         supplierName: String,
+        supplierRif: String = "",
         invoiceNumber: String,
         totalAmountUsd: Double,
         items: List<ExtractedInvoiceItem>,
@@ -6661,7 +6662,8 @@ class PosViewModel(
                     cleanSupplierName.isNotBlank() -> {
                         val newSup = Supplier(
                             name = cleanSupplierName,
-                            documentId = "",
+                            // El RIF que se guarda es el del emisor de la factura, no el del cliente.
+                            documentId = supplierRif.trim(),
                             phone = "",
                             address = ""
                         )
