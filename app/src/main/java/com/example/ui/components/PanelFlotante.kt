@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,10 +69,13 @@ fun AsistenteDialogAdaptativo(
             decorFitsSystemWindows = false
         )
     ) {
+        // El teclado de un Dialog no redimensiona su ventana por si solo.
+        DialogImeResizeEffect()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
+                .imePadding()
         ) {
             val densidad = LocalDensity.current
             val anchoPanel = minOf(anchoMax, this.maxWidth * 0.42f).coerceAtLeast(320.dp)
@@ -94,7 +98,14 @@ fun AsistenteDialogAdaptativo(
 
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(posicion.x.roundToInt(), posicion.y.roundToInt()) }
+                    .offset {
+                        // Se vuelve a acotar en cada medida: si aparece el teclado o
+                        // gira la pantalla, el panel no queda fuera de la vista.
+                        IntOffset(
+                            posicion.x.coerceIn(0f, limiteX).roundToInt(),
+                            posicion.y.coerceIn(0f, limiteY).roundToInt()
+                        )
+                    }
                     .width(anchoPanel)
                     .height(altoPanel)
             ) {
@@ -111,7 +122,7 @@ fun AsistenteDialogAdaptativo(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(22.dp)
-                                .pointerInput(Unit) {
+                                .pointerInput(limiteX, limiteY) {
                                     detectDragGestures(
                                         onDragStart = { arrastrando = true },
                                         onDragEnd = {
