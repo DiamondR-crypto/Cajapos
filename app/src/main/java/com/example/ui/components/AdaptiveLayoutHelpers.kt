@@ -234,8 +234,10 @@ fun KeyboardAwareDialog(
                 tonalElevation = tonalElevation,
                 border = border,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    // widthIn va antes de fillMaxWidth: al reves, el ancho ya quedo
+                    // fijo y el maximo no limita nada (el dialogo se estiraba en tablet).
                     .widthIn(max = maxWidth)
+                    .fillMaxWidth()
                     .heightIn(max = maxHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

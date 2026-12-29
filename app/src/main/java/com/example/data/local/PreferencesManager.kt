@@ -490,6 +490,17 @@ class PreferencesManager(context: Context) {
     fun hasLocalImprentaSettings(): Boolean =
         imprentaDigitalBaseUrl.isNotBlank() || imprentaDigitalUser.isNotBlank() || imprentaDigitalPassword.isNotBlank()
 
+    // --- PANEL FLOTANTE DEL ASISTENTE (tablet) ---
+    // -1 significa "todavia no se movio": se abre a la derecha, centrado.
+
+    var assistantPanelX: Float
+        get() = prefs.getFloat("assistantPanelX", -1f)
+        set(value) = prefs.edit().putFloat("assistantPanelX", value).apply()
+
+    var assistantPanelY: Float
+        get() = prefs.getFloat("assistantPanelY", -1f)
+        set(value) = prefs.edit().putFloat("assistantPanelY", value).apply()
+
     // --- VERIFICACION DE PAGO MOVIL (API Conciliacion del BDV) ---
     // Opcional y por cliente: apagada por defecto y sin valores cargados.
 

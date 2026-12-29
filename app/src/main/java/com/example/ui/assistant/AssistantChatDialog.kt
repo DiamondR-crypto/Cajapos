@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.ui.PosViewModel
+import com.example.ui.components.AsistenteDialogAdaptativo
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.QuoteTicketDialog
 import com.example.ui.components.ResponsiveActionRow
@@ -252,16 +253,21 @@ fun AssistantChatDialog(
     val isLiveUiVisible = canShowLiveControl && (isGeminiLiveActive ||
         geminiLiveStatus != GeminiLiveStatus.DISCONNECTED)
 
-    KeyboardAwareDialog(
+    AsistenteDialogAdaptativo(
         onDismissRequest = onDismiss,
-        maxWidth = 620.dp,
+        anchoMax = 620.dp,
         shape = RoundedCornerShape(24.dp),
         containerColor = Color(0xFF0F172A),
         tonalElevation = 16.dp,
         border = BorderStroke(1.dp, Color(0xFF334155)),
-        horizontalPadding = 10.dp,
-        verticalPadding = 10.dp,
-        modifier = Modifier.fillMaxHeight(0.92f)
+        posicionInicial = androidx.compose.ui.geometry.Offset(
+            viewModel.prefs.assistantPanelX,
+            viewModel.prefs.assistantPanelY
+        ),
+        onPosicionCambia = { punto ->
+            viewModel.prefs.assistantPanelX = punto.x
+            viewModel.prefs.assistantPanelY = punto.y
+        }
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
