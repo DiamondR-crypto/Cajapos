@@ -209,8 +209,10 @@ fun InvoiceOcrImportDialog(
             scanError = parsed.readMessage
             showRawOcrText = parsed.rawText.isNotBlank()
         }
-        isTotalManuallyEdited = false
         val initialTotal = if (parsed.totalAmountUsd > 0.0) parsed.totalAmountUsd else parsed.items.sumOf { it.invoiceLineTotal }
+        // Si el total vino impreso en la factura, manda ese: no se pisa con el calculado al
+        // cambiar renglones o IVA. Si hay diferencia, la pantalla ya lo avisa.
+        isTotalManuallyEdited = initialTotal > 0.0
         totalAmountText = if (initialTotal > 0.0) fmt2(initialTotal) else ""
     }
 

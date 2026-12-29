@@ -2,6 +2,7 @@ package com.example
 
 import com.example.utils.PurchaseInvoiceOcrParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -151,5 +152,61 @@ class EscaneoFacturaVenezolanaTest {
         assertNotNull(parsed)
         assertEquals(242430.0, parsed!!.totalAmountUsd, 0.01)
         assertTrue(parsed.doubts.any { it.contains("punto de miles") })
+    }
+
+    // Respuesta real de la funcion de Supabase ya desplegada, con la foto de la factura de
+    // GADUCA del 28/12/2026. Es la prueba de punta a punta del 29/12.
+    @Test
+    fun `la respuesta real de la nube queda bien en la app`() {
+        val json = """
+{
+  "supplierName": "DISTRIBUIDORA GADUCA, C.A.",
+  "invoiceNumber": "J-000158339",
+  "currency": "VES",
+  "items": [
+    {
+      "name": "PREPARADO DE MAYONESA DOÑA TITA 12X 460Grs.",
+      "quantity": 10.0,
+      "unitCostUsd": 25515.03,
+      "lineTotalUsd": 242430.8,
+      "code": "9000697",
+      "isTaxExempt": true
+    }
+  ],
+  "customerRif": "J-508683196",
+  "dudas": [
+    "El precio unitario impreso de 25.515,03 multiplicado por la cantidad de 10 da 255.150,30, pero el renglon muestra lineTotalUsd de 242.430,80 debido al descuento aplicado de 12.719,50."
+  ],
+  "exchangeRatePrinted": "949,22",
+  "hasIva": true,
+  "ivaAmount": 0.0,
+  "ivaPercentage": 16.0,
+  "subtotalAmount": 255150.3,
+  "subtotalAmountPrinted": "255.150,30",
+  "supplierRif": "J-29693692-7",
+  "totalAmountPrinted": "242.430,80",
+  "totalAmountUsd": 242430.8
+}
+        """.trimIndent()
+        val parsed = PurchaseInvoiceOcrParser.parseFromGeminiJson(
+            jsonText = json,
+            rawOcrText = "",
+            existingProducts = emptyList(),
+            existingSuppliers = emptyList()
+        )
+        assertNotNull(parsed)
+        parsed!!
+        assertEquals(242430.80, parsed.totalAmountUsd, 0.01)
+        assertEquals(255150.30, parsed.detectedSubtotalAmount, 0.01)
+        assertEquals(949.22, parsed.detectedExchangeRate, 0.001)
+        assertEquals("J-29693692-7", parsed.supplierRif)
+        assertEquals("J-000158339", parsed.invoiceNumber)
+        // La factura es exenta: el IVA impreso es 0 y no se suma nada.
+        assertFalse(parsed.hasDetectedIva)
+        assertEquals(0.0, parsed.detectedIvaAmount, 0.001)
+        assertEquals(com.example.utils.NivelConfianza.ALTA, parsed.confianza[com.example.utils.CamposFactura.TOTAL]?.nivel)
+        assertEquals(com.example.utils.NivelConfianza.ALTA, parsed.confianza[com.example.utils.CamposFactura.TASA]?.nivel)
+        assertEquals(com.example.utils.NivelConfianza.ALTA, parsed.confianza[com.example.utils.CamposFactura.RIF]?.nivel)
+        assertTrue(parsed.doubts.any { it.contains("IVA") })
     }
 }
