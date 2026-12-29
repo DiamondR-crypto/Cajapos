@@ -64,6 +64,13 @@ data class Sale(
     val anuladaMotivo: String = "",
     @ColumnInfo(defaultValue = "0")
     val anuladaAt: Long = 0L,
+    /** Verificacion del pago movil contra el API del banco: "", "APROBADO", "NO_ENCONTRADO", "ERROR", "SIN_CONEXION". */
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilEstado: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilReferencia: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilMensaje: String = "",
     /** Cantidades realmente descontadas del inventario por esta venta, como "id:cantidad;id:cantidad". */
     @ColumnInfo(defaultValue = "''")
     val stockDeducido: String = ""

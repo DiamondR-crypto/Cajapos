@@ -1644,6 +1644,64 @@ class PosViewModel(
     // --- IMPRENTA DIGITAL API INTEGRATION ---
     val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(prefs)
 
+    /** Verificacion opcional de pago movil contra el API de Conciliacion del BDV. */
+    val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
+
+    fun setPagoMovilVerificacion(enabled: Boolean) {
+        prefs.isPagoMovilVerificacionEnabled = enabled
+    }
+
+    fun guardarConfigPagoMovil(
+        endpoint: String,
+        apiKey: String,
+        telefonoDestino: String,
+        banco: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        prefs.pagoMovilEndpoint = endpoint.trim()
+        prefs.pagoMovilApiKey = apiKey.trim()
+        prefs.pagoMovilTelefonoDestino = telefonoDestino.trim()
+        prefs.pagoMovilBanco = banco.trim()
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        onResult(falta == null, falta ?: "Configuracion de pago movil guardada.")
+    }
+
+    /** Manda la consulta de ejemplo del manual: cualquier respuesta prueba el contrato. */
+    fun probarPagoMovil(onResult: (Boolean, String) -> Unit) {
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        if (falta != null) {
+            onResult(false, falta)
+            return
+        }
+        viewModelScope.launch {
+            val r = pagoMovilRepository.verificar(pagoMovilRepository.consultaDePrueba())
+            val detalle = when (r.estado) {
+                com.example.data.repository.PagoMovilRepository.Estado.APROBADO ->
+                    "El banco respondio: pago encontrado (monto ${r.monto ?: "no informado"})."
+                com.example.data.repository.PagoMovilRepository.Estado.NO_ENCONTRADO ->
+                    "El banco respondio y no encontro ese pago: ${r.mensaje}"
+                com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION ->
+                    "No se pudo conectar: ${r.mensaje}"
+                else -> "El banco respondio con error: ${r.mensaje}"
+            }
+            onResult(r.estado != com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION, detalle)
+        }
+    }
+
+    /** Guarda en la venta que el pago movil se verifico, con la referencia consultada. */
+    fun registrarPagoMovilVerificado(saleId: Int, estado: String, referencia: String, mensaje: String) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId) ?: return@launch
+            val actualizada = sale.copy(
+                pagoMovilEstado = estado,
+                pagoMovilReferencia = referencia,
+                pagoMovilMensaje = mensaje.take(300)
+            )
+            repository.updateSale(actualizada)
+            cloudSyncRepository.enqueueSaleUpdate(actualizada)
+        }
+    }
+
     private val _isImprentaDigitalEnabled = MutableStateFlow(prefs.isImprentaDigitalEnabled)
     val isImprentaDigitalEnabled = _isImprentaDigitalEnabled.asStateFlow()
 

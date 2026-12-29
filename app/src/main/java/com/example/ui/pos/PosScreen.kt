@@ -60,6 +60,7 @@ import com.example.ui.PosViewModel
 import com.example.data.local.DeliveryNote
 import com.example.data.local.DeliveryNoteItem
 import com.example.data.local.HeldSale
+import com.example.ui.components.PagoMovilDialog
 import com.example.ui.components.DeliveryNoteDialog
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.KeyboardAwareDialog
@@ -1478,6 +1479,10 @@ fun CheckoutDialog(
     var creditDueDateDays by remember { mutableStateOf(15) }
     var creditNotesInput by remember { mutableStateOf("") }
     var discountUsdInput by remember { mutableStateOf("") }
+    var showPagoMovilDialog by remember { mutableStateOf(false) }
+    var pagoMovilEstado by remember { mutableStateOf("") }
+    var pagoMovilReferencia by remember { mutableStateOf("") }
+    var pagoMovilMensaje by remember { mutableStateOf("") }
 
     val bcvRate by viewModel.bcvRate.collectAsStateWithLifecycle()
     val cart by viewModel.cart.collectAsStateWithLifecycle()
@@ -2150,6 +2155,71 @@ fun CheckoutDialog(
                     )
                 }
 
+                // Verificacion opcional del pago movil: no bloquea la venta, solo avisa.
+                if (viewModel.prefs.isPagoMovilVerificacionEnabled && paidMobileBs > 0.001) {
+                    val pagoMovilListo = viewModel.pagoMovilRepository.faltaConfiguracion() == null
+                    val colorPago = when (pagoMovilEstado) {
+                        "APROBADO" -> Color(0xFF047857)
+                        "NO_ENCONTRADO" -> Color(0xFFB91C1C)
+                        "ERROR", "SIN_CONEXION" -> Color(0xFFB45309)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colorPago.copy(alpha = 0.10f),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (pagoMovilEstado == "APROBADO") Icons.Filled.CheckCircle else Icons.Filled.CloudOff,
+                                contentDescription = null,
+                                tint = colorPago,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    when (pagoMovilEstado) {
+                                        "APROBADO" -> "Pago movil confirmado (ref. $pagoMovilReferencia)"
+                                        "NO_ENCONTRADO" -> "El banco no encontro ese pago movil"
+                                        "SIN_CONEXION" -> "No se pudo verificar el pago movil"
+                                        "ERROR" -> "El banco rechazo la consulta del pago movil"
+                                        else -> if (pagoMovilListo) "Pago movil sin verificar" else "Pago movil: falta configurar la API en Ajustes"
+                                    },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorPago
+                                )
+                                if (pagoMovilMensaje.isNotBlank() && pagoMovilEstado != "APROBADO") {
+                                    Text(
+                                        pagoMovilMensaje,
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (pagoMovilListo) {
+                                TextButton(
+                                    onClick = { showPagoMovilDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("pago_movil_button")
+                                ) {
+                                    Text(
+                                        if (pagoMovilEstado == "APROBADO") "Ver" else "Confirmar pago movil",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Actions
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -2189,6 +2259,14 @@ fun CheckoutDialog(
                                         saleErrorMessage = msg
                                     },
                                     onSuccess = { sale ->
+                                        if (pagoMovilEstado.isNotBlank()) {
+                                            viewModel.registrarPagoMovilVerificado(
+                                                sale.id,
+                                                pagoMovilEstado,
+                                                pagoMovilReferencia,
+                                                pagoMovilMensaje
+                                            )
+                                        }
                                         val items = cart.map {
                                             SaleItem(0, sale.id, it.product.id, it.product.name, it.quantity, it.effectivePrice, it.product.isTaxExempt)
                                         }
@@ -2205,6 +2283,20 @@ fun CheckoutDialog(
                     }
                 }
             }
+    }
+
+    if (showPagoMovilDialog) {
+        PagoMovilDialog(
+            viewModel = viewModel,
+            importeBs = paidMobileBs,
+            onDismiss = { showPagoMovilDialog = false },
+            onVerificado = { resultado, consulta ->
+                pagoMovilEstado = resultado.estado.name
+                pagoMovilReferencia = consulta.referencia
+                pagoMovilMensaje = resultado.mensaje
+                showPagoMovilDialog = false
+            }
+        )
     }
 
     if (showLicenseDialogInCheckout) {

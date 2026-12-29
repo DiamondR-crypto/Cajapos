@@ -198,6 +198,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val imprentaFallbackEmail by viewModel.imprentaFallbackEmail.collectAsStateWithLifecycle()
     var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
+    var pagoMovilEnabled by remember { mutableStateOf(viewModel.prefs.isPagoMovilVerificacionEnabled) }
+    var inputPagoMovilEndpoint by remember { mutableStateOf(viewModel.prefs.pagoMovilEndpoint) }
+    var inputPagoMovilApiKey by remember { mutableStateOf(viewModel.prefs.pagoMovilApiKey) }
+    var inputPagoMovilTelefono by remember { mutableStateOf(viewModel.prefs.pagoMovilTelefonoDestino) }
+    var inputPagoMovilBanco by remember { mutableStateOf(viewModel.prefs.pagoMovilBanco) }
+    var probandoPagoMovil by remember { mutableStateOf(false) }
+    var pagoMovilPrueba by remember { mutableStateOf<String?>(null) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
@@ -2528,6 +2535,156 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
                 }
             }
+        }
+
+        // --- VERIFICACION DE PAGO MOVIL (API CONCILIACION BDV) ---
+        SettingsSectionHeader(
+            title = "Verificación de pago móvil (BDV)",
+            expanded = openSection == "PAGOMOVIL",
+            onToggle = { toggleSection("PAGOMOVIL") }
+        )
+        if (openSection == "PAGOMOVIL") {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Phone,
+                        contentDescription = null,
+                        tint = if (pagoMovilEnabled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(
+                            if (pagoMovilEnabled) "Verificación de pago móvil (activa)" else "Verificación de pago móvil (desactivada)",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Opcional. Al facturar con pago móvil, la app puede consultar el API de Conciliación del banco y confirmar el pago antes de cerrar la venta.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = pagoMovilEnabled,
+                        onCheckedChange = {
+                            pagoMovilEnabled = it
+                            viewModel.setPagoMovilVerificacion(it)
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = inputPagoMovilEndpoint,
+                    onValueChange = { inputPagoMovilEndpoint = it },
+                    label = { Text("Endpoint del servicio") },
+                    placeholder = { Text("https://host:444/getMovement") },
+                    leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = inputPagoMovilApiKey,
+                    onValueChange = { inputPagoMovilApiKey = it },
+                    label = { Text("API Key (header X-API-Key)") },
+                    placeholder = { Text("La que entrega el banco") },
+                    leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = inputPagoMovilTelefono,
+                    onValueChange = { inputPagoMovilTelefono = it },
+                    label = { Text("Teléfono destino (el del comercio)") },
+                    placeholder = { Text("04127141363") },
+                    leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = inputPagoMovilBanco,
+                    onValueChange = { inputPagoMovilBanco = it },
+                    label = { Text("Código de banco de origen") },
+                    placeholder = { Text("0102 (Banco de Venezuela)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        Button(
+                            onClick = {
+                                viewModel.guardarConfigPagoMovil(
+                                    inputPagoMovilEndpoint,
+                                    inputPagoMovilApiKey,
+                                    inputPagoMovilTelefono,
+                                    inputPagoMovilBanco
+                                ) { ok, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (ok) {
+                                        inputPagoMovilEndpoint = viewModel.prefs.pagoMovilEndpoint
+                                        inputPagoMovilApiKey = viewModel.prefs.pagoMovilApiKey
+                                    }
+                                }
+                            },
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Guardar Config")
+                        }
+                    },
+                    second = { mod ->
+                        OutlinedButton(
+                            onClick = {
+                                probandoPagoMovil = true
+                                pagoMovilPrueba = null
+                                viewModel.probarPagoMovil { ok, msg ->
+                                    probandoPagoMovil = false
+                                    pagoMovilPrueba = (if (ok) "OK: " else "ERROR: ") + msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            enabled = !probandoPagoMovil,
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (probandoPagoMovil) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Verified, contentDescription = null, tint = Color(0xFF059669))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text("Probar conexión")
+                        }
+                    }
+                )
+
+                pagoMovilPrueba?.let { texto ->
+                    Text(
+                        texto,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (texto.startsWith("OK")) Color(0xFF047857) else Color(0xFFB91C1C)
+                    )
+                }
+                Text(
+                    "El manual del banco publica el ambiente de calidad como http://IP:444, pero el servicio contesta por https en ese mismo puerto: la app prueba el endpoint tal cual y, si no llega, reintenta con el otro esquema. Si la consulta falla o no hay internet, la venta NO se bloquea: se avisa que no se pudo verificar.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         }
 
         // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---

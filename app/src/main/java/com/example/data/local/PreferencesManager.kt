@@ -490,6 +490,32 @@ class PreferencesManager(context: Context) {
     fun hasLocalImprentaSettings(): Boolean =
         imprentaDigitalBaseUrl.isNotBlank() || imprentaDigitalUser.isNotBlank() || imprentaDigitalPassword.isNotBlank()
 
+    // --- VERIFICACION DE PAGO MOVIL (API Conciliacion del BDV) ---
+    // Opcional y por cliente: apagada por defecto y sin valores cargados.
+
+    var isPagoMovilVerificacionEnabled: Boolean
+        get() = prefs.getBoolean("pagoMovilVerificacionEnabled", false)
+        set(value) = prefs.edit().putBoolean("pagoMovilVerificacionEnabled", value).apply()
+
+    /** URL completa del servicio, por ejemplo https://host:444/getMovement */
+    var pagoMovilEndpoint: String
+        get() = prefs.getString("pagoMovilEndpoint", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilEndpoint", value).apply()
+
+    var pagoMovilApiKey: String
+        get() = prefs.getString("pagoMovilApiKey", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilApiKey", value).apply()
+
+    /** Telefono del comercio (el que recibe el pago movil). */
+    var pagoMovilTelefonoDestino: String
+        get() = prefs.getString("pagoMovilTelefonoDestino", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilTelefonoDestino", value).apply()
+
+    /** Codigo del banco de origen por defecto (0102 = Banco de Venezuela). */
+    var pagoMovilBanco: String
+        get() = prefs.getString("pagoMovilBanco", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilBanco", value).apply()
+
     /** Una escritura local de la configuracion quedo pendiente de subir a la cuenta. */
     var imprentaSettingsPendingPush: Boolean
         get() = prefs.getBoolean("imprentaSettingsPendingPush", false)
