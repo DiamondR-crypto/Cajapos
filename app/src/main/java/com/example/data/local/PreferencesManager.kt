@@ -3,9 +3,35 @@ package com.example.data.local
 import android.content.Context
 import android.content.SharedPreferences
 
-class PreferencesManager(context: Context) {
+class PreferencesManager(
+    context: Context,
+    cifradorSecretos: SecretosCifrados.Cifrador = SecretosCifrados.CifradorKeystore()
+) {
     val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
+
+    /** Clave de Gemini, API key del pago movil y clave de la imprenta: cifradas, nunca en texto plano. */
+    private val secretos = SecretosCifrados(context, cifradorSecretos)
+
+    /**
+     * Lee un secreto. Si viene de una version anterior en texto plano, lo cifra, borra el texto
+     * plano y devuelve el valor: la migracion pasa sola la primera vez que se usa.
+     */
+    private fun leerSecreto(nombre: String): String {
+        val cifrado = secretos.leer(nombre)
+        if (cifrado.isNotBlank()) return cifrado
+        val plano = prefs.getString(nombre, null)
+        if (plano.isNullOrBlank()) return ""
+        secretos.guardar(nombre, plano)
+        prefs.edit().remove(nombre).apply()
+        return plano
+    }
+
+    private fun guardarSecreto(nombre: String, valor: String) {
+        secretos.guardar(nombre, valor)
+        // Aunque el valor venga de una version anterior, no queda copia en texto plano.
+        if (prefs.contains(nombre)) prefs.edit().remove(nombre).apply()
+    }
 
     // --- Actualizaciones ---
     /** Ultima version minima que fijo el panel de licencias (texto tal cual vino). */
@@ -479,12 +505,12 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString("imprentaDigitalUser", value).apply()
 
     var imprentaDigitalPassword: String
-        get() = prefs.getString("imprentaDigitalPassword", "") ?: ""
-        set(value) = prefs.edit().putString("imprentaDigitalPassword", value).apply()
+        get() = leerSecreto("imprentaDigitalPassword")
+        set(value) = guardarSecreto("imprentaDigitalPassword", value)
 
     var imprentaDigitalToken: String
-        get() = prefs.getString("imprentaDigitalToken", "") ?: ""
-        set(value) = prefs.edit().putString("imprentaDigitalToken", value).apply()
+        get() = leerSecreto("imprentaDigitalToken")
+        set(value) = guardarSecreto("imprentaDigitalToken", value)
 
     /** Hay configuracion de imprenta escrita en este dispositivo que vale la pena respaldar en la cuenta. */
     fun hasLocalImprentaSettings(): Boolean =
@@ -514,8 +540,8 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString("pagoMovilEndpoint", value).apply()
 
     var pagoMovilApiKey: String
-        get() = prefs.getString("pagoMovilApiKey", "") ?: ""
-        set(value) = prefs.edit().putString("pagoMovilApiKey", value).apply()
+        get() = leerSecreto("pagoMovilApiKey")
+        set(value) = guardarSecreto("pagoMovilApiKey", value)
 
     /** Telefono del comercio (el que recibe el pago movil). */
     var pagoMovilTelefonoDestino: String
@@ -579,8 +605,8 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString("aiLearningMemoryJson", value).apply()
 
     var geminiCustomApiKey: String
-        get() = prefs.getString("geminiCustomApiKey", "") ?: ""
-        set(value) = prefs.edit().putString("geminiCustomApiKey", value).apply()
+        get() = leerSecreto("geminiCustomApiKey")
+        set(value) = guardarSecreto("geminiCustomApiKey", value)
 
     var geminiSelectedModel: String
         get() {
