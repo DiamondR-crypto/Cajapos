@@ -88,6 +88,28 @@ data class ExtractedInvoiceItem(
     }
 }
 
+/** Cuanto se puede confiar en un campo leido de la factura. */
+enum class NivelConfianza { ALTA, MEDIA, BAJA }
+
+data class ConfianzaCampo(
+    val nivel: NivelConfianza,
+    val motivo: String = ""
+) {
+    /** True si la persona tiene que mirar el campo antes de cargar. */
+    val revisar: Boolean get() = nivel != NivelConfianza.ALTA
+}
+
+/** Nombres de los campos de la factura que se marcan en la pantalla de revision. */
+object CamposFactura {
+    const val PROVEEDOR = "proveedor"
+    const val RIF = "rif"
+    const val NUMERO = "numero"
+    const val TOTAL = "total"
+    const val SUBTOTAL = "subtotal"
+    const val TASA = "tasa"
+    const val RENGLONES = "renglones"
+}
+
 data class ParsedInvoiceOcrResult(
     val supplierName: String,
     val invoiceNumber: String,
@@ -105,6 +127,8 @@ data class ParsedInvoiceOcrResult(
     val supplierRif: String = "",
     /** Tasa BCV impresa en la factura. 0 si la factura no la trae. */
     val detectedExchangeRate: Double = 0.0,
+    /** Confianza por campo (ver CamposFactura). Vacio si no se calculo. */
+    val confianza: Map<String, ConfianzaCampo> = emptyMap(),
     val readStatus: InvoiceReadStatus = InvoiceReadStatus.AI_OK,
     val readMessage: String = "",
     val doubts: List<String> = emptyList()
@@ -383,6 +407,68 @@ object PurchaseInvoiceOcrParser {
                 ?.takeIf { it > 0.0 && it < 1_000_000.0 }
                 ?: 0.0
 
+            // Confianza por campo: lo que no se pudo leer con seguridad queda marcado para que la
+            // persona lo confirme antes de cargar. Un dato dudoso es peor que uno vacio.
+            val confianza = mutableMapOf<String, ConfianzaCampo>()
+            confianza[CamposFactura.PROVEEDOR] = when {
+                resolvedSupplier.isBlank() -> ConfianzaCampo(NivelConfianza.BAJA, "No se pudo leer el nombre del proveedor.")
+                supplierRaw.isBlank() -> ConfianzaCampo(NivelConfianza.MEDIA, "Se dedujo del texto: confirma el nombre.")
+                else -> ConfianzaCampo(NivelConfianza.ALTA)
+            }
+            confianza[CamposFactura.RIF] = when {
+                supplierRif.isBlank() -> ConfianzaCampo(NivelConfianza.BAJA, "No se encontro el RIF del emisor. Escribelo a mano.")
+                rifEmisorIa.isNotBlank() && rifEmisorIa != rifClienteIa -> ConfianzaCampo(NivelConfianza.ALTA)
+                else -> ConfianzaCampo(NivelConfianza.MEDIA, "Se tomo del texto: confirma que sea el del emisor.")
+            }
+            val numeroPlausible = Regex("""^[A-Z]{0,3}-?\d{3,}""")
+                .containsMatchIn(invoiceNumber.uppercase(Locale.US))
+            confianza[CamposFactura.NUMERO] = when {
+                invoiceNumber.isBlank() -> ConfianzaCampo(NivelConfianza.BAJA, "No se pudo leer el numero de factura.")
+                numeroPlausible -> ConfianzaCampo(NivelConfianza.ALTA)
+                else -> ConfianzaCampo(NivelConfianza.MEDIA, "Numero poco claro: confirma que sea el de la factura.")
+            }
+            val totalImpresoLeido = parseImporte(totalImpreso, formatoNumerico)
+            val tolerancia = maxOf(1.0, sumaRenglones * 0.01)
+            // El total cuadra con los renglones solos o con los renglones mas el IVA.
+            val totalCuadra = sumaRenglones > 0.0 && (
+                abs(parsedTotal - sumaRenglones) <= tolerancia ||
+                    abs(parsedTotal - (sumaRenglones + ivaAmount)) <= tolerancia
+                )
+            confianza[CamposFactura.TOTAL] = when {
+                parsedTotal <= 0.0 -> ConfianzaCampo(NivelConfianza.BAJA, "No se pudo leer el total. Escribelo a mano.")
+                parsedTotal != totalBase -> ConfianzaCampo(NivelConfianza.BAJA, "Se corrigio la escala del total: confirma el monto.")
+                totalImpresoLeido == null && sumaRenglones <= 0.0 -> ConfianzaCampo(NivelConfianza.BAJA, "No se pudo leer el total.")
+                totalImpresoLeido == null && !totalCuadra -> ConfianzaCampo(NivelConfianza.BAJA, "El total no cuadra con la suma de los renglones.")
+                totalImpresoLeido == null -> ConfianzaCampo(NivelConfianza.MEDIA, "Se tomo de la suma de los renglones, no de la linea TOTAL.")
+                sumaRenglones > 0.0 && !totalCuadra -> ConfianzaCampo(NivelConfianza.MEDIA, "El total no cuadra con la suma de los renglones.")
+                else -> ConfianzaCampo(NivelConfianza.ALTA)
+            }
+            confianza[CamposFactura.SUBTOTAL] = if (subtotalAmount > 0.0) {
+                ConfianzaCampo(NivelConfianza.ALTA)
+            } else {
+                ConfianzaCampo(NivelConfianza.MEDIA, "La factura no muestra subtotal.")
+            }
+            confianza[CamposFactura.TASA] = if (tasaFactura > 0.0) {
+                ConfianzaCampo(NivelConfianza.ALTA)
+            } else {
+                ConfianzaCampo(NivelConfianza.BAJA, "La factura no trae tasa impresa: se usa la del dia, confirmala.")
+            }
+            // Un descuento normal no es un error: solo se marca el renglon cuando el desvio
+            // entre cantidad por precio y el subtotal pasa del 25 por ciento.
+            val renglonDescuadrado = linkedItems.any { item ->
+                if (item.quantity <= 0.0 || item.invoiceUnitCost <= 0.0) {
+                    false
+                } else {
+                    val esperado = round2(item.quantity * item.invoiceUnitCost)
+                    abs(esperado - item.invoiceLineTotal) > maxOf(1.0, item.invoiceLineTotal * 0.25)
+                }
+            }
+            confianza[CamposFactura.RENGLONES] = when {
+                linkedItems.isEmpty() -> ConfianzaCampo(NivelConfianza.BAJA, "No se leyo ningun renglon.")
+                renglonDescuadrado -> ConfianzaCampo(NivelConfianza.MEDIA, "Algun renglon no cuadra con cantidad por precio.")
+                else -> ConfianzaCampo(NivelConfianza.ALTA)
+            }
+
             ParsedInvoiceOcrResult(
                 supplierName = resolvedSupplier,
                 invoiceNumber = invoiceNumber,
@@ -398,6 +484,7 @@ object PurchaseInvoiceOcrParser {
                 detectedSubtotalAmount = round2(subtotalAmount),
                 supplierRif = supplierRif,
                 detectedExchangeRate = tasaFactura,
+                confianza = confianza,
                 readStatus = InvoiceReadStatus.AI_OK,
                 doubts = doubts + dudasExtra
             )
@@ -434,7 +521,16 @@ object PurchaseInvoiceOcrParser {
             hasDetectedIva = ivaInfo.hasIva,
             detectedIvaPercent = ivaInfo.ivaPercent,
             detectedIvaAmount = round2(ivaInfo.ivaAmount),
-            detectedSubtotalAmount = round2(if (ivaInfo.subtotalAmount > 0.0) ivaInfo.subtotalAmount else itemsSum)
+            detectedSubtotalAmount = round2(if (ivaInfo.subtotalAmount > 0.0) ivaInfo.subtotalAmount else itemsSum),
+            confianza = listOf(
+                CamposFactura.PROVEEDOR,
+                CamposFactura.RIF,
+                CamposFactura.NUMERO,
+                CamposFactura.TOTAL,
+                CamposFactura.RENGLONES
+            ).associateWith {
+                ConfianzaCampo(NivelConfianza.MEDIA, "Lectura por texto, sin IA: revisa este dato.")
+            }
         )
     }
 
@@ -605,12 +701,20 @@ object PurchaseInvoiceOcrParser {
             val marcaCliente = norm.contains("cliente") || norm.contains("comprador") ||
                 norm.contains("razon social") || norm.contains("senor") || norm.contains("nombre o razon")
             if (marcaCliente) enBloqueCliente = true
+            // Las dos lineas siguientes pueden ser el arranque del bloque del comprador
+            // ("Razon Social", "Cliente"): ese RIF no es el del emisor.
+            val clienteDespues = (1..2).any { salto ->
+                val siguiente = lineas.getOrNull(indice + salto) ?: return@any false
+                val normSiguiente = normalizeText(siguiente)
+                normSiguiente.contains("razon social") || normSiguiente.contains("cliente") ||
+                    normSiguiente.contains("comprador") || normSiguiente.contains("nombre o razon")
+            }
+            if (enBloqueCliente || clienteDespues) return@forEachIndexed
             rifRegex.findAll(linea).forEach { m ->
                 val rif = normalizarRif(m.value) ?: return@forEach
                 var puntos = 0
                 if (indice < 8) puntos += 3
                 if (norm.contains("rif") || norm.contains(" r i f")) puntos += 2
-                if (enBloqueCliente) puntos -= 8
                 if (tokensEmisor.isNotEmpty() && tokensEmisor.any { norm.contains(it) }) puntos += 3
                 if (lineaNombre >= 0 && abs(indice - lineaNombre) <= 2) puntos += 4
                 if (puntos > mejorPuntos) {
