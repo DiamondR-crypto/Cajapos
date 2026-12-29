@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.data.local.PreferencesManager
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
+import com.example.utils.ReglasFiscales
 import com.example.data.remote.ImprentaAuthRequest
 import com.example.data.remote.ImprentaDigitalApiService
 import com.squareup.moshi.Moshi
@@ -210,6 +211,16 @@ class ImprentaDigitalRepository(
             .build()
             .create(ImprentaDigitalApiService::class.java)
     }
+
+    /** Que falta configurar para poder emitir, o null si esta todo. */
+    fun faltaConfiguracion(): String? = ReglasFiscales.faltaConfiguracion(
+        prefs.imprentaDigitalBaseUrl,
+        prefs.imprentaDigitalUser,
+        prefs.imprentaDigitalPassword
+    )
+
+    /** Direccion base ya normalizada (sin barra final), para mostrarla en Ajustes. */
+    fun direccionBase(): String = ReglasFiscales.normalizarUrl(prefs.imprentaDigitalBaseUrl)
 
     suspend fun authenticate(): Result<String> = withContext(Dispatchers.IO) {
         val user = prefs.imprentaDigitalUser.trim()

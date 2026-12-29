@@ -7,6 +7,7 @@ import android.content.Context
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.data.local.CasheaSettlement
+import com.example.utils.ReglasFiscales
 import com.example.utils.SecureEncryptedBackupManager
 import com.example.utils.ImportBackupResult
 import com.example.data.local.Customer
@@ -1674,10 +1675,20 @@ class PosViewModel(
         fallbackEmail: String = "",
         onResult: (Boolean, String) -> Unit
     ) {
-        val cleanUrl = baseUrl.trim()
+        val cleanUrl = com.example.utils.ReglasFiscales.normalizarUrl(baseUrl)
         val cleanUser = user.trim()
         val cleanPass = pass.trim()
-        prefs.imprentaDigitalBaseUrl = cleanUrl.ifBlank { "https://api.imprentadigital.com" }
+        // No se inventa una direccion: si falta, se avisa y no se guarda nada.
+        val falta = com.example.utils.ReglasFiscales.faltaConfiguracion(
+            cleanUrl,
+            cleanUser,
+            cleanPass.ifBlank { prefs.imprentaDigitalPassword }
+        )
+        if (falta != null) {
+            onResult(false, falta)
+            return
+        }
+        prefs.imprentaDigitalBaseUrl = cleanUrl
         prefs.imprentaDigitalUser = cleanUser
         if (cleanPass.isNotBlank()) {
             prefs.imprentaDigitalPassword = cleanPass
@@ -1699,13 +1710,27 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Prueba de conexion desde Ajustes: valida que este todo configurado, pide el
+     * token y devuelve un mensaje concreto de lo que fallo.
+     */
     fun testImprentaDigitalAuth(onResult: (Boolean, String) -> Unit) {
+        imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
+            onResult(false, falta)
+            return
+        }
+        val direccion = imprentaDigitalRepository.direccionBase()
+        val avisoUrl = com.example.utils.ReglasFiscales.avisoDeUrl(direccion)
         viewModelScope.launch {
             val res = imprentaDigitalRepository.authenticate()
             res.onSuccess {
-                onResult(true, "¡Autenticación con Imprenta Digital API exitosa!")
+                val extra = if (avisoUrl != null) " Ojo: $avisoUrl" else ""
+                onResult(true, "Conexion OK. La API respondio y entrego el token ($direccion).$extra")
             }.onFailure { err ->
-                onResult(false, err.localizedMessage ?: "Error al autenticar en Imprenta Digital API.")
+                val detalle = err.message?.takeIf { it.isNotBlank() }
+                    ?: err.localizedMessage
+                    ?: "sin detalle"
+                onResult(false, "No se pudo conectar con $direccion. Respuesta: $detalle")
             }
         }
     }
@@ -3899,6 +3924,113 @@ class PosViewModel(
     private fun estadoFiscalPara(error: Throwable): String = when (error) {
         is ImprentaRechazadaFiscal -> "FALLIDA"
         else -> "PENDIENTE"
+    }
+
+    /** Como quedo la factura despues de intentar asegurarla antes de compartir el ticket. */
+    data class ResultadoEmisionFiscal(
+        val sale: Sale?,
+        val emitida: Boolean,
+        val motivo: String = "",
+        val intentos: Int = 0
+    )
+
+    /**
+     * Asegura la factura fiscal de una venta antes de dejar compartir el ticket:
+     * primero consulta el estado del documento y, si no existe, emite. Si falla
+     * por algo que no es un rechazo definitivo, reintenta una vez.
+     *
+     * Nunca lanza: devuelve la venta como quedo y el motivo para que la pantalla
+     * decida si comparte igual (marcado sin numero fiscal) o no.
+     */
+    suspend fun asegurarEmisionFiscal(saleId: Int): ResultadoEmisionFiscal {
+        val original = repository.getSaleById(saleId)
+            ?: return ResultadoEmisionFiscal(
+                null,
+                false,
+                "No se encontro la venta en el equipo."
+            )
+
+        if (!prefs.isImprentaDigitalEnabled) {
+            return ResultadoEmisionFiscal(original, true, "La imprenta digital esta desactivada.")
+        }
+        if (ReglasFiscales.yaEmitida(original.fiscalStatus, original.fiscalControlNumber)) {
+            return ResultadoEmisionFiscal(original, true)
+        }
+        imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
+            return ResultadoEmisionFiscal(original, false, falta)
+        }
+
+        var sale = original
+        if (sale.fiscalDocNumber.isBlank()) {
+            val numero = repository.assignFiscalNumber(sale.id)
+            if (numero.isBlank()) {
+                return ResultadoEmisionFiscal(sale, false, "No se pudo asignar el numero fiscal de la venta.")
+            }
+            sale = repository.getSaleById(sale.id) ?: sale.copy(fiscalDocNumber = numero, fiscalStatus = "PENDIENTE")
+        }
+
+        val items = repository.getItemsForSaleDirect(sale.id)
+        val email = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
+        val cliente = allCustomers.value.find { it.documentId.equals(sale.customerDocument, ignoreCase = true) }
+
+        var ultimoMotivo = ""
+        var intentos = 0
+        repeat(2) { vuelta ->
+            intentos = vuelta + 1
+
+            // 1) Consulta: si la imprenta ya lo tiene, se recupera sin emitir de nuevo.
+            val estado = imprentaDigitalRepository.consultarEstadoDocumento(sale.fiscalDocNumber).getOrNull()
+            if (estado == "EXISTE") {
+                val emitida = sale.copy(fiscalStatus = "EMITIDA", fiscalErrorMessage = "")
+                repository.updateSale(emitida)
+                cloudSyncRepository.enqueueSaleUpdate(emitida)
+                return ResultadoEmisionFiscal(emitida, true, intentos = intentos)
+            }
+
+            // 2) Emision.
+            val res = imprentaDigitalRepository.emitirFacturaFiscal(
+                sale,
+                items,
+                email,
+                cliente?.phone.orEmpty(),
+                cliente?.address.orEmpty()
+            )
+            val resp = res.getOrNull()
+            if (resp != null) {
+                val numDoc = leerNumeroDeRespuesta(resp).ifBlank { sale.fiscalDocNumber }
+                val control = leerControlDeRespuesta(resp)
+                val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
+                    listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String)
+                        .joinToString(" ").trim()
+                }.orEmpty()
+                val emitida = sale.copy(
+                    fiscalStatus = "EMITIDA",
+                    fiscalDocNumber = numDoc,
+                    fiscalControlNumber = control,
+                    fiscalErrorMessage = "",
+                    fiscalAssignedAt = asignado,
+                    fiscalControlRange = leerRangoAsignado(resp),
+                    fiscalConsultUrl = leerUrlConsulta(resp)
+                )
+                repository.updateSale(emitida)
+                cloudSyncRepository.enqueueSaleUpdate(emitida)
+                return ResultadoEmisionFiscal(emitida, true, intentos = intentos)
+            }
+
+            val err = res.exceptionOrNull()
+            ultimoMotivo = err?.message.orEmpty().ifBlank { "La imprenta no respondio." }
+            val estadoFiscal = estadoFiscalPara(err ?: Exception(ultimoMotivo))
+            val conError = sale.copy(fiscalStatus = estadoFiscal, fiscalErrorMessage = ultimoMotivo.take(400))
+            repository.updateSale(conError)
+            cloudSyncRepository.enqueueSaleUpdate(conError)
+            sale = conError
+
+            // Un rechazo de la imprenta no mejora reintentando: se corta y se avisa.
+            if (estadoFiscal == "FALLIDA") return ResultadoEmisionFiscal(sale, false, ultimoMotivo, intentos)
+            if (vuelta == 0) delay(1500)
+        }
+
+        return ResultadoEmisionFiscal(sale, false, ultimoMotivo, intentos)
     }
 
     fun confirmarFiscal(saleId: Int, context: android.content.Context? = null) {

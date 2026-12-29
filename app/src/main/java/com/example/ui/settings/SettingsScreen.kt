@@ -2449,7 +2449,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 Icon(Icons.Filled.Verified, contentDescription = null, tint = Color(0xFF059669))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Probar Token API")
+                            Text("Probar conexión")
                         }
                     }
                 )

@@ -31,12 +31,14 @@ import com.example.data.local.Order
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.ui.PosViewModel
+import com.example.utils.ReglasFiscales
+import kotlinx.coroutines.launch
 import com.example.utils.PdfExportManager
 import java.util.Locale
 
 @Composable
 fun TicketDialog(
-    sale: Sale,
+    saleInicial: Sale,
     items: List<SaleItem>,
     viewModel: PosViewModel,
     onDismiss: () -> Unit
@@ -46,8 +48,8 @@ fun TicketDialog(
     // Only generate bitmap if items are loaded
     if (items.isEmpty()) return
 
-    val bitmap = remember(sale, items) {
-        TicketUtils.generateTicketBitmap(context, viewModel.prefs, sale, items)
+    val bitmap = remember(venta, items) {
+        TicketUtils.generateTicketBitmap(context, viewModel.prefs, venta, items)
     }
 
     val currentPrinterConnectionType by viewModel.printerConnectionType.collectAsStateWithLifecycle()
@@ -58,14 +60,100 @@ fun TicketDialog(
     val ordersEnabled by viewModel.ordersEnabled.collectAsStateWithLifecycle()
     val ordersLabel by viewModel.ordersLabel.collectAsStateWithLifecycle()
 
-    val matchedCustomer = remember(sale, allCustomers) {
+    val matchedCustomer = remember(venta, allCustomers) {
         allCustomers.find {
-            (it.documentId.isNotBlank() && it.documentId.equals(sale.customerDocument, ignoreCase = true)) ||
-            (it.name.isNotBlank() && it.name.equals(sale.customerName, ignoreCase = true))
+            (it.documentId.isNotBlank() && it.documentId.equals(venta.customerDocument, ignoreCase = true)) ||
+            (it.name.isNotBlank() && it.name.equals(venta.customerName, ignoreCase = true))
         }
     }
     val customerPhone = matchedCustomer?.phone
     val customerAddress = matchedCustomer?.address ?: ""
+
+    // La venta que se muestra puede cambiar: si la emision fiscal trae el numero,
+    // el ticket se rearma con el control ya puesto.
+    var venta by remember(saleInicial.id) { mutableStateOf(saleInicial) }
+    val scope = rememberCoroutineScope()
+    val imprentaActiva = viewModel.prefs.isImprentaDigitalEnabled
+    var emitiendoFiscal by remember { mutableStateOf(false) }
+    var avisoFiscal by remember { mutableStateOf<String?>(null) }
+    var motivoSinFiscal by remember { mutableStateOf<String?>(null) }
+    var accionPendiente by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    // Con la imprenta digital activa no se comparte el ticket sin intentar la
+    // emision: se consulta el estado y se emite si falta. Si no se puede, se
+    // ofrece compartir igual, marcado como sin numero fiscal.
+    fun asegurarYCompartir(accion: () -> Unit) {
+        if (!ReglasFiscales.hayQueAsegurarAntesDeCompartir(imprentaActiva, venta.fiscalStatus, venta.fiscalControlNumber)) {
+            accion()
+            return
+        }
+        scope.launch {
+            emitiendoFiscal = true
+            val resultado = viewModel.asegurarEmisionFiscal(venta.id)
+            emitiendoFiscal = false
+            venta = resultado.sale ?: venta
+            if (resultado.emitida) {
+                avisoFiscal = if (!resultado.sale?.fiscalControlNumber.isNullOrBlank())
+                    "Factura fiscal emitida: ${resultado.sale?.fiscalDocNumber} - control ${resultado.sale?.fiscalControlNumber}"
+                else "Factura fiscal emitida: ${resultado.sale?.fiscalDocNumber}"
+                accion()
+            } else {
+                motivoSinFiscal = resultado.motivo
+                accionPendiente = accion
+            }
+        }
+    }
+
+    fun compartirImagen() {
+        asegurarYCompartir {
+            val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                context, viewModel.prefs, venta, items,
+                customerPhone = customerPhone ?: "",
+                customerAddress = customerAddress
+            )
+            val file = TicketUtils.saveBitmapToFile(context, squareBitmap, venta.id)
+            if (file != null) {
+                TicketUtils.shareFile(context, file, "image/png")
+            }
+        }
+    }
+
+    fun compartirWhatsApp() {
+        asegurarYCompartir {
+            val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
+                context, viewModel.prefs, venta, items,
+                customerPhone = customerPhone ?: "",
+                customerAddress = customerAddress
+            )
+            val file = TicketUtils.saveBitmapToFile(context, squareBitmap, venta.id)
+            if (file != null) {
+                TicketUtils.shareWhatsAppFile(
+                    context = context,
+                    file = file,
+                    phone = customerPhone,
+                    captionText = "Ticket de Venta N° #${venta.id} - ${viewModel.prefs.storeName}"
+                )
+            }
+        }
+    }
+
+    // Al abrir el ticket se intenta asegurar la factura fiscal, asi el numero
+    // aparece sin tener que tocar nada.
+    LaunchedEffect(venta.id) {
+        if (imprentaActiva &&
+            venta.fiscalStatus != "NO_APLICA" &&
+            !ReglasFiscales.yaEmitida(venta.fiscalStatus, venta.fiscalControlNumber)
+        ) {
+            emitiendoFiscal = true
+            val resultado = viewModel.asegurarEmisionFiscal(venta.id)
+            emitiendoFiscal = false
+            venta = resultado.sale ?: venta
+            avisoFiscal = if (resultado.emitida)
+                "Factura fiscal emitida: ${resultado.sale?.fiscalDocNumber} - control ${resultado.sale?.fiscalControlNumber}"
+            else
+                ReglasFiscales.leyendaSinNumeroFiscal(resultado.motivo)
+        }
+    }
 
     val isPrinterConfigured = viewModel.isPrinterConfigured()
     var isPrinting by remember { mutableStateOf(false) }
@@ -120,7 +208,7 @@ fun TicketDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                             Text(
-                                "Factura #${sale.id}",
+                                "Factura #${venta.id}",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -182,6 +270,33 @@ fun TicketDialog(
 
                     HorizontalDivider()
 
+                    if (emitiendoFiscal || avisoFiscal != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = if (emitiendoFiscal) MaterialTheme.colorScheme.secondaryContainer else Color(0xFFFEF3C7)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (emitiendoFiscal) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Emitiendo factura fiscal...", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color(0xFFB45309))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = avisoFiscal ?: "",
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFF92400E),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Compact summary bar shown when preview is minimized
                     AnimatedVisibility(visible = isPreviewMinimized) {
                         Surface(
@@ -200,14 +315,14 @@ fun TicketDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(
-                                        text = sale.customerName.ifBlank { "Consumidor Final" },
+                                        text = venta.customerName.ifBlank { "Consumidor Final" },
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val formattedUsd = String.format(Locale.US, "%.2f", sale.totalUsd)
-                                    val formattedBs = String.format(Locale.US, "%.2f", sale.totalBs)
+                                    val formattedUsd = String.format(Locale.US, "%.2f", venta.totalUsd)
+                                    val formattedBs = String.format(Locale.US, "%.2f", venta.totalBs)
                                     Text(
                                         text = "${items.size} art. • Total: \$$formattedUsd USD (Bs. $formattedBs)",
                                         style = MaterialTheme.typography.labelMedium,
@@ -286,7 +401,7 @@ fun TicketDialog(
                                 printStatusText = "Conectando con $printerName..."
                                 viewModel.printSaleTicket(
                                     context = context,
-                                    sale = sale,
+                                    venta = venta,
                                     items = items,
                                     onStatus = { printStatusText = it },
                                     onResult = { success, msg ->
@@ -339,7 +454,7 @@ fun TicketDialog(
                                 if (!isGeneratingOrder) {
                                     isGeneratingOrder = true
                                     viewModel.generateOrderFromSale(
-                                        sale = sale,
+                                        venta = venta,
                                         items = items,
                                         onDone = { order ->
                                             isGeneratingOrder = false
@@ -391,17 +506,7 @@ fun TicketDialog(
                                 }
 
                                 OutlinedButton(
-                                    onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
-                                            context, viewModel.prefs, sale, items,
-                                            customerPhone = customerPhone ?: "",
-                                            customerAddress = customerAddress
-                                        )
-                                        val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
-                                        if (file != null) {
-                                            TicketUtils.shareFile(context, file, "image/png")
-                                        }
-                                    },
+                                    onClick = { compartirImagen() },
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
@@ -412,22 +517,7 @@ fun TicketDialog(
                                 }
 
                                 Button(
-                                    onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
-                                            context, viewModel.prefs, sale, items,
-                                            customerPhone = customerPhone ?: "",
-                                            customerAddress = customerAddress
-                                        )
-                                        val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
-                                        if (file != null) {
-                                            TicketUtils.shareWhatsAppFile(
-                                                context = context,
-                                                file = file,
-                                                phone = customerPhone,
-                                                captionText = "Ticket de Venta N° #${sale.id} - ${viewModel.prefs.storeName}"
-                                            )
-                                        }
-                                    },
+                                    onClick = { compartirWhatsApp() },
                                     modifier = Modifier.weight(1.2f).minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
@@ -456,17 +546,7 @@ fun TicketDialog(
                                 }
 
                                 OutlinedButton(
-                                    onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
-                                            context, viewModel.prefs, sale, items,
-                                            customerPhone = customerPhone ?: "",
-                                            customerAddress = customerAddress
-                                        )
-                                        val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
-                                        if (file != null) {
-                                            TicketUtils.shareFile(context, file, "image/png")
-                                        }
-                                    },
+                                    onClick = { compartirImagen() },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
@@ -476,22 +556,7 @@ fun TicketDialog(
                                 }
 
                                 Button(
-                                    onClick = {
-                                        val squareBitmap = TicketUtils.generateWhatsAppSquareTicketBitmap(
-                                            context, viewModel.prefs, sale, items,
-                                            customerPhone = customerPhone ?: "",
-                                            customerAddress = customerAddress
-                                        )
-                                        val file = TicketUtils.saveBitmapToFile(context, squareBitmap, sale.id)
-                                        if (file != null) {
-                                            TicketUtils.shareWhatsAppFile(
-                                                context = context,
-                                                file = file,
-                                                phone = customerPhone,
-                                                captionText = "Ticket de Venta N° #${sale.id} - ${viewModel.prefs.storeName}"
-                                            )
-                                        }
-                                    },
+                                    onClick = { compartirWhatsApp() },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
@@ -507,6 +572,42 @@ fun TicketDialog(
         }
     }
 
+    motivoSinFiscal?.let { motivo ->
+        AlertDialog(
+            onDismissRequest = { motivoSinFiscal = null; accionPendiente = null },
+            icon = { Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = Color(0xFFB91C1C)) },
+            title = { Text("No se pudo emitir la factura fiscal", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("La imprenta respondio: $motivo", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Podes reintentar, o compartir el ticket igual. Si lo compartis, el cliente lo va a ver marcado como SIN numero fiscal.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        val accion = accionPendiente
+                        motivoSinFiscal = null
+                        accionPendiente = null
+                        if (accion != null) asegurarYCompartir(accion)
+                    }) { Text("Reintentar") }
+                    TextButton(onClick = {
+                        val accion = accionPendiente
+                        motivoSinFiscal = null
+                        accionPendiente = null
+                        avisoFiscal = ReglasFiscales.leyendaSinNumeroFiscal(motivo)
+                        accion?.invoke()
+                    }) { Text("Compartir sin numero", fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = { motivoSinFiscal = null; accionPendiente = null }) { Text("Cancelar") }
+                }
+            }
+        )
+    }
+
     if (showScanDialog) {
         PrinterScanDialog(
             viewModel = viewModel,
@@ -516,14 +617,14 @@ fun TicketDialog(
 
     if (showPdfExportDialog) {
         PdfExportActionDialog(
-            title = "Factura #${sale.id} en PDF",
-            subtitle = "Comprobante de ${sale.customerName.ifBlank { "Consumidor Final" }} • Total: \$${String.format(java.util.Locale.US, "%.2f", sale.totalUsd)} USD",
-            suggestedFileName = "Factura_${sale.id}.pdf",
+            title = "Factura #${venta.id} en PDF",
+            subtitle = "Comprobante de ${venta.customerName.ifBlank { "Consumidor Final" }} • Total: \$${String.format(java.util.Locale.US, "%.2f", venta.totalUsd)} USD",
+            suggestedFileName = "Factura_${venta.id}.pdf",
             generatePdf = {
                 PdfExportManager.generateSaleInvoicePdf(
                     context = context,
                     prefs = viewModel.prefs,
-                    sale = sale,
+                    venta = venta,
                     items = items,
                     customerPhone = customerPhone ?: "",
                     customerAddress = customerAddress
