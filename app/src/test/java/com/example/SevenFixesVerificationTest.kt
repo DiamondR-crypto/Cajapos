@@ -53,7 +53,7 @@ class SevenFixesVerificationTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        prefs = PreferencesManager(context).apply {
+        prefs = PreferencesManager(context, CifradorDePrueba()).apply {
             isImprentaDigitalEnabled = true
             imprentaDigitalToken = "test-token"
             fiscalNextNumber = 0

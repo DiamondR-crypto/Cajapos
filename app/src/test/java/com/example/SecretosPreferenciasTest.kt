@@ -1,7 +1,6 @@
 package com.example
 
 import android.content.Context
-import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.PreferencesManager
 import com.example.data.local.SecretosCifrados
@@ -21,20 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SecretosPreferenciasTest {
-
-    /** Cifrador de prueba: reversible y con marca, para no depender del Keystore en el test. */
-    private class CifradorDePrueba : SecretosCifrados.Cifrador {
-        override fun cifrar(texto: String): String =
-            "cifrado:" + Base64.encodeToString(texto.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-
-        override fun descifrar(guardado: String): String? {
-            if (!guardado.startsWith("cifrado:")) return null
-            return String(
-                Base64.decode(guardado.removePrefix("cifrado:"), Base64.NO_WRAP),
-                Charsets.UTF_8
-            )
-        }
-    }
 
     private val contexto: Context = ApplicationProvider.getApplicationContext()
     private val prefsNormales by lazy { contexto.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE) }
