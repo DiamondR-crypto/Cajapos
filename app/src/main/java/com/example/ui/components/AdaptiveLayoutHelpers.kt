@@ -347,7 +347,7 @@ fun KeyboardAwareAlertDialog(
  * y los botones del formulario quedan detras del teclado.
  */
 @Composable
-private fun DialogImeResizeEffect() {
+internal fun DialogImeResizeEffect() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.parent as? DialogWindowProvider)?.window
