@@ -45,6 +45,10 @@ fun TicketDialog(
 ) {
     val context = LocalContext.current
 
+    // La venta que se muestra puede cambiar: si la emision fiscal trae el numero,
+    // el ticket se rearma con el control ya puesto.
+    var venta by remember(saleInicial.id) { mutableStateOf(saleInicial) }
+
     // Only generate bitmap if items are loaded
     if (items.isEmpty()) return
 
@@ -69,9 +73,6 @@ fun TicketDialog(
     val customerPhone = matchedCustomer?.phone
     val customerAddress = matchedCustomer?.address ?: ""
 
-    // La venta que se muestra puede cambiar: si la emision fiscal trae el numero,
-    // el ticket se rearma con el control ya puesto.
-    var venta by remember(saleInicial.id) { mutableStateOf(saleInicial) }
     val scope = rememberCoroutineScope()
     val imprentaActiva = viewModel.prefs.isImprentaDigitalEnabled
     var emitiendoFiscal by remember { mutableStateOf(false) }
