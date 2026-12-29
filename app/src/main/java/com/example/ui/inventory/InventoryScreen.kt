@@ -131,7 +131,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
 
             val matchesSearch = query.isBlank() ||
                 product.name.contains(query, ignoreCase = true) ||
-                product.code.contains(query, ignoreCase = true) ||
+                com.example.utils.ProductCodes.normalize(product.code).contains(com.example.utils.ProductCodes.normalize(query)) ||
                 (trimmedInvoice.isNotEmpty() && trimmedInvoice.contains(query, ignoreCase = true)) ||
                 (supplier?.name?.contains(query, ignoreCase = true) == true) ||
                 (supplier?.documentId?.contains(query, ignoreCase = true) == true)
@@ -513,6 +513,10 @@ fun InventoryScreen(viewModel: PosViewModel) {
             isMinProfitMarginEnabled = isMinProfitMarginEnabled,
             minProfitMarginPercent = minProfitMarginPercent,
             onDismiss = { showAddDialog = false },
+            onOpenExistingProduct = { existente ->
+                showAddDialog = false
+                editingProduct = existente
+            },
             onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 val added = viewModel.addProduct(
                     code = code,
@@ -683,6 +687,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
             isMinProfitMarginEnabled = isMinProfitMarginEnabled,
             minProfitMarginPercent = minProfitMarginPercent,
             onDismiss = { editingProduct = null },
+            onOpenExistingProduct = { existente -> editingProduct = existente },
             onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 viewModel.updateProduct(
                     prod.copy(
@@ -1167,6 +1172,8 @@ fun ProductFormDialog(
     isMinProfitMarginEnabled: Boolean = false,
     minProfitMarginPercent: Double = 0.0,
     onDismiss: () -> Unit,
+    /** Cuando el codigo escaneado ya es de un producto, se abre ese producto. */
+    onOpenExistingProduct: ((Product) -> Unit)? = null,
     onConfirm: (
         code: String,
         name: String,
@@ -1194,6 +1201,9 @@ fun ProductFormDialog(
     ) -> Unit
 ) {
     var code by remember { mutableStateOf(initialProduct?.code ?: "") }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
+    var scannedExistingProduct by remember { mutableStateOf<Product?>(null) }
+    val scanContext = androidx.compose.ui.platform.LocalContext.current
     var name by remember { mutableStateOf(initialProduct?.name ?: "") }
     var category by remember { mutableStateOf(initialProduct?.category ?: "") }
     var isRecipe by remember { mutableStateOf(initialProduct?.isRecipe ?: false) }
@@ -1414,6 +1424,18 @@ fun ProductFormDialog(
                             label = { Text("Código / SKU") },
                             placeholder = { Text("Opcional") },
                             leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showBarcodeScanner = true },
+                                    modifier = Modifier.testTag("boton_escanear_codigo")
+                                ) {
+                                    Icon(
+                                        Icons.Filled.PhotoCamera,
+                                        contentDescription = "Escanear código",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
                             shape = RoundedCornerShape(10.dp),
                             modifier = mod.bringIntoViewOnFocus()
                         )
@@ -1429,6 +1451,60 @@ fun ProductFormDialog(
                         )
                     }
                 )
+
+                if (showBarcodeScanner) {
+                    BarcodeScanDialog(
+                        onDismiss = { showBarcodeScanner = false },
+                        onCode = { leido ->
+                            showBarcodeScanner = false
+                            val limpio = com.example.utils.ProductCodes.clean(leido)
+                            val existente = allProducts.firstOrNull {
+                                com.example.utils.ProductCodes.sameCode(it.code, leido)
+                            }
+                            if (existente != null) {
+                                scannedExistingProduct = existente
+                            } else if (limpio.isNotBlank()) {
+                                code = limpio
+                                android.widget.Toast.makeText(
+                                    scanContext,
+                                    "Código cargado: " + limpio,
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                }
+
+                scannedExistingProduct?.let { existente ->
+                    AlertDialog(
+                        onDismissRequest = { scannedExistingProduct = null },
+                        icon = { Icon(Icons.Filled.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        title = { Text("Ese código ya es de un producto", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                existente.name + " · existencia " +
+                                    (if (existente.stock % 1.0 == 0.0) existente.stock.toInt().toString()
+                                    else String.format("%.2f", existente.stock))
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    val prod = existente
+                                    scannedExistingProduct = null
+                                    if (onOpenExistingProduct != null) onOpenExistingProduct.invoke(prod) else code = prod.code
+                                },
+                                modifier = Modifier.testTag("abrir_producto_escaneado")
+                            ) { Text("Abrir ese producto") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                code = existente.code
+                                scannedExistingProduct = null
+                            }) { Text("Usar el código") }
+                        }
+                    )
+                }
 
                 if (isCombo) {
                     // COMBO BUILDER SECTION

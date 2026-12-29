@@ -175,7 +175,7 @@ fun PosScreen(
             val matchesCategory = selectedCategory == "Todas" || productCategory.equals(selectedCategory, ignoreCase = true)
             val matchesSearch = query.isBlank() ||
                 product.name.contains(query, ignoreCase = true) ||
-                product.code.contains(query, ignoreCase = true)
+                com.example.utils.ProductCodes.normalize(product.code).contains(com.example.utils.ProductCodes.normalize(query))
             matchesCategory && matchesSearch
         }
     }

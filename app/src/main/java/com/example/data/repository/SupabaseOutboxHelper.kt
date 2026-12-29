@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.math.pow
 
@@ -66,6 +67,18 @@ class SupabaseOutboxHelper(private val pendingWriteDao: PendingWriteDao) {
         const val OP_RPC_STOCK_DELTA = "RPC_STOCK_DELTA"
         const val OP_DELETE = "DELETE"
 
+        /**
+         * El stock de un producto nunca viaja como valor absoluto: se mueve solo con el RPC de
+         * stock (sumas y restas). Se saca del payload aunque venga de una cola vieja, escrita
+         * antes de este cambio, para que no pueda pisar un stock mas nuevo.
+         */
+        internal fun sanitizeForTable(tableName: String, element: JsonElement): JsonElement {
+            if (tableName != "pos_products") return element
+            val obj = element as? JsonObject ?: return element
+            if (!obj.containsKey("stock")) return element
+            return JsonObject(obj - "stock")
+        }
+
         fun computeBackoffMs(attemptCount: Int): Long {
             val exp = 3.0.pow((attemptCount - 1).coerceIn(0, 4))
             return minOf(300_000L, (5_000L * exp).toLong())
@@ -81,6 +94,12 @@ class SupabaseOutboxHelper(private val pendingWriteDao: PendingWriteDao) {
     private val flushMutex = Mutex()
 
     suspend fun enqueueUpsert(tableName: String, recordId: String, payloadJson: String, ignoreDuplicates: Boolean = false) {
+        // Una sola escritura pendiente por registro: si habia una anterior sin salir, se descarta.
+        // Asi una fila vieja no puede quedar detras de una nueva y pisarla cuando llega tarde.
+        if (recordId.isNotBlank()) {
+            pendingWriteDao.deleteByTableOpAndRecord(tableName, OP_UPSERT, recordId)
+            pendingWriteDao.deleteByTableOpAndRecord(tableName, OP_UPSERT_IGNORE, recordId)
+        }
         pendingWriteDao.enqueue(
             PendingWrite(
                 tableName = tableName,
@@ -156,8 +175,25 @@ class SupabaseOutboxHelper(private val pendingWriteDao: PendingWriteDao) {
         }
         if (due.isEmpty()) return@withLock 0 to false
 
+        // Registros que todavia tienen una escritura anterior sin salir (en espera por reintento).
+        // No se deja pasar la nueva hasta que salga la vieja, para que el orden no se invierta.
+        val dueIds = due.map { it.id }.toHashSet()
+        val blockedRecords = if (ignoreBackoff) {
+            emptySet()
+        } else {
+            pendingWriteDao.getAllPendingWrites()
+                .asSequence()
+                .filter { it.id !in dueIds }
+                .map { it.tableName to it.recordId }
+                .toHashSet()
+        }
+
         var flushed = 0
         for (write in due) {
+            if (write.recordId.isNotBlank() && (write.tableName to write.recordId) in blockedRecords) {
+                Log.i(TAG, "Se espera la escritura anterior de ${write.tableName}/${write.recordId}")
+                continue
+            }
             try {
                 when (write.operation) {
                     OP_RPC_APPLY_SALE -> {
@@ -169,11 +205,11 @@ class SupabaseOutboxHelper(private val pendingWriteDao: PendingWriteDao) {
                         gateway.applyStockDeltaRpc(params)
                     }
                     OP_UPSERT -> {
-                        val el = json.parseToJsonElement(write.payloadJson)
+                        val el = sanitizeForTable(write.tableName, json.parseToJsonElement(write.payloadJson))
                         gateway.upsertJson(write.tableName, el, ignoreDuplicates = false)
                     }
                     OP_UPSERT_IGNORE -> {
-                        val el = json.parseToJsonElement(write.payloadJson)
+                        val el = sanitizeForTable(write.tableName, json.parseToJsonElement(write.payloadJson))
                         gateway.upsertJson(write.tableName, el, ignoreDuplicates = true)
                     }
                     OP_DELETE -> {

@@ -782,8 +782,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             val comboJson = if (product.isCombo && product.comboItemsJson.isNotBlank()) {
                 SupabasePosMappers.rewriteComboItemsToCloud(product.comboItemsJson, prodMap, localToCloud)
             } else product.comboItemsJson
-            val dto = product.toSupaProduct(ownerEmail, ownerUid, cid, comboJson)
+            // La fila va sin stock y el stock inicial va como movimiento: asi una escritura
+            // atrasada no puede pisar un stock mas nuevo.
+            val dto = product.toSupaProductUpsertNoStock(ownerEmail, ownerUid, cid, comboJson)
             outboxHelper.enqueueUpsert("pos_products", cid, json.encodeToString(dto), ignoreDuplicates = false)
+            if (!product.isRecipe && !product.isCombo && kotlin.math.abs(product.stock) > 1e-6) {
+                outboxHelper.enqueueStockDelta(cid, product.stock)
+            }
             flushPendingWrites(ignoreBackoff = true)
         }
     }
