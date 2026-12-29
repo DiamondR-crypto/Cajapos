@@ -301,9 +301,6 @@ object PurchaseInvoiceOcrParser {
                     .joinToString(" ")
             )
             val dudasExtra = mutableListOf<String>()
-            if (ivaDeclarado && ivaAmount <= 0.0) {
-                dudasExtra.add("La factura menciona IVA pero el monto impreso es 0: no se sumo IVA.")
-            }
 
             val supplierRaw = jsonString(obj["supplierName"])
             val resolvedSupplier = matchSupplierName(supplierRaw, existingSuppliers)
@@ -328,6 +325,9 @@ object PurchaseInvoiceOcrParser {
             // Una factura exenta imprime la linea de IVA en cero. Si no hay monto de IVA no se
             // suma nada: cobrar un 16 por ciento que la factura no cobro seria peor que no ponerlo.
             val hasIva = ivaDeclarado && ivaAmount > 0.0
+            if (ivaDeclarado && ivaAmount <= 0.0) {
+                dudasExtra.add("La factura menciona IVA pero el monto impreso es 0: no se sumo IVA.")
+            }
             val subtotalAmount = (
                 parseImporte(subtotalImpreso, formatoNumerico)
                     ?: jsonDouble(obj["subtotalAmount"])
