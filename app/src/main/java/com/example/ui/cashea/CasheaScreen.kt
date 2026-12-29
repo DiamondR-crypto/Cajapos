@@ -467,7 +467,7 @@ fun CasheaScreen(viewModel: PosViewModel) {
     selectedSale?.let { sale ->
         val items by viewModel.getItemsForSale(sale.id).collectAsStateWithLifecycle(initialValue = emptyList())
         TicketDialog(
-            sale = sale,
+            saleInicial = sale,
             items = items,
             viewModel = viewModel,
             onDismiss = { selectedSale = null }

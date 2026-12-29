@@ -402,7 +402,7 @@ fun TicketDialog(
                                 printStatusText = "Conectando con $printerName..."
                                 viewModel.printSaleTicket(
                                     context = context,
-                                    venta = venta,
+                                    sale = venta,
                                     items = items,
                                     onStatus = { printStatusText = it },
                                     onResult = { success, msg ->
@@ -455,7 +455,7 @@ fun TicketDialog(
                                 if (!isGeneratingOrder) {
                                     isGeneratingOrder = true
                                     viewModel.generateOrderFromSale(
-                                        venta = venta,
+                                        sale = venta,
                                         items = items,
                                         onDone = { order ->
                                             isGeneratingOrder = false
@@ -625,7 +625,7 @@ fun TicketDialog(
                 PdfExportManager.generateSaleInvoicePdf(
                     context = context,
                     prefs = viewModel.prefs,
-                    venta = venta,
+                    sale = venta,
                     items = items,
                     customerPhone = customerPhone ?: "",
                     customerAddress = customerAddress

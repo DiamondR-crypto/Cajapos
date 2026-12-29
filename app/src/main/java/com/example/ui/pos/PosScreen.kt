@@ -1203,7 +1203,7 @@ fun PosScreen(
 
     processedSale?.let { (sale, items) ->
         TicketDialog(
-            sale = sale,
+            saleInicial = sale,
             items = items,
             viewModel = viewModel,
             onDismiss = { processedSale = null }
