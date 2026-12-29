@@ -65,7 +65,7 @@ class StockSinPisadasTest {
         database.close()
     }
 
-    private class FakeGateway : SupabaseOutboxGateway {
+    private inner class FakeGateway : SupabaseOutboxGateway {
         val products = linkedMapOf<String, SupaProduct>()
         val upserts = mutableListOf<String>()
         var stockDeltas = 0
