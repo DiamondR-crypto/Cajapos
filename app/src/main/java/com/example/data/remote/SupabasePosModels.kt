@@ -174,6 +174,12 @@ data class SupaSale(
     val paymentCardBs: Double = 0.0,
     val paymentCreditUsd: Double = 0.0,
     val paymentCasheaUsd: Double = 0.0,
+    /** Biopago: debito con huella por el punto. Va aparte del punto comun. */
+    val paymentBiopagoBs: Double = 0.0,
+    /** Efectivo en bolivares, aparte del efectivo en divisas. */
+    val paymentCashBs: Double = 0.0,
+    /** Divisas electronicas: dolares por transferencia o billetera, no en efectivo. */
+    val paymentDivisasElectronicasUsd: Double = 0.0,
     val isCreditPaid: Boolean = false,
     val creditPaidAmountUsd: Double = 0.0,
     val creditDueDate: Long = 0L,
