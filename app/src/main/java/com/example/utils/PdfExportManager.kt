@@ -364,6 +364,11 @@ object PdfExportManager {
         return Date(sale.timestamp)
     }
 
+    /**
+     * Encabezado de todos los documentos: logo y datos del emisor a la izquierda, y el bloque del
+     * documento a la derecha. Es el mismo dibujo para factura, presupuesto, nota de entrega y
+     * reportes, para que todos se vean de la misma familia.
+     */
     private fun drawStoreHeaderBanner(
         canvas: Canvas,
         prefs: PreferencesManager,
@@ -372,69 +377,62 @@ object PdfExportManager {
         documentRightSecondary: String
     ): Float {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val bannerTop = 24f
-        val bannerHeight = 76f
-        paint.color = COLOR_NAVY
-        canvas.drawRoundRect(
-            RectF(LEFT_MARGIN, bannerTop, RIGHT_MARGIN, bannerTop + bannerHeight),
-            8f,
-            8f,
-            paint
-        )
-
+        val arriba = 30f
         val logoBitmap = loadStoreLogo(prefs)
-        var textStartX = LEFT_MARGIN + 14f
+        val logoAncho = if (logoBitmap != null) 64f else 0f
         if (logoBitmap != null) {
-            val logoSize = 54f
-            val logoRect = RectF(
-                LEFT_MARGIN + 12f,
-                bannerTop + 11f,
-                LEFT_MARGIN + 12f + logoSize,
-                bannerTop + 11f + logoSize
+            canvas.drawBitmap(
+                logoBitmap, null,
+                RectF(LEFT_MARGIN, arriba, LEFT_MARGIN + logoAncho, arriba + 42f), paint
             )
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            canvas.drawRoundRect(logoRect, 6f, 6f, bgPaint)
-            canvas.drawBitmap(logoBitmap, null, logoRect, null)
             logoBitmap.recycle()
-            textStartX = LEFT_MARGIN + 12f + logoSize + 12f
         }
+        val textoX = LEFT_MARGIN + if (logoBitmap != null) logoAncho + 14f else 0f
+        val anchoEmisor = RIGHT_MARGIN - 190f - textoX
 
-        val storeName = prefs.storeName.ifBlank { "MI COMERCIO POS" }.uppercase(Locale.getDefault())
-        paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
+        paint.color = Color.parseColor("#1F3864")
         paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(ellipsizeText(storeName, paint, 285f), textStartX, bannerTop + 23f, paint)
+        canvas.drawText(
+            ellipsizeText(prefs.storeName.ifBlank { "MI COMERCIO" }, paint, anchoEmisor),
+            textoX, arriba + 12f, paint
+        )
 
         paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.parseColor("#CBD5E1")
-        val rifStr = "RIF: ${prefs.storeRif.ifBlank { "J-00000000-0" }}"
-        val phoneStr = if (prefs.storePhone.isNotBlank()) " • Telf: ${prefs.storePhone}" else ""
-        canvas.drawText(ellipsizeText("$rifStr$phoneStr", paint, 285f), textStartX, bannerTop + 39f, paint)
-
-        if (prefs.storeAddress.isNotBlank()) {
-            canvas.drawText(ellipsizeText(prefs.storeAddress, paint, 285f), textStartX, bannerTop + 52f, paint)
-        }
+        paint.color = COLOR_TEXT_DARK
+        canvas.drawText("RIF: ${prefs.storeRif.ifBlank { "—" }}", textoX, arriba + 25f, paint)
 
         paint.textSize = TEXTO_CHICO
-        paint.color = Color.parseColor("#93C5FD")
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(documentTitle, textStartX, bannerTop + 66f, paint)
+        val domicilio = createStaticLayout(
+            "Domicilio Fiscal: ${prefs.storeAddress.ifBlank { "—" }}",
+            TextPaint(paint), anchoEmisor.toInt()
+        )
+        canvas.save()
+        canvas.translate(textoX, arriba + 29f)
+        domicilio.draw(canvas)
+        canvas.restore()
+        val emisorY = arriba + 29f + domicilio.height + 2f
+        canvas.drawText("Tel: ${prefs.storePhone.ifBlank { "—" }}", textoX, emisorY + 8f, paint)
 
-        // Right-aligned doc identifier
         paint.textAlign = Paint.Align.RIGHT
-        paint.color = Color.WHITE
-        paint.textSize = TITULO
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(documentRightPrimary, RIGHT_MARGIN - 14f, bannerTop + 32f, paint)
+        canvas.drawText(documentTitle, RIGHT_MARGIN, arriba + 12f, paint)
 
-        paint.textSize = TEXTO_BASE
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.parseColor("#E2E8F0")
-        canvas.drawText(documentRightSecondary, RIGHT_MARGIN - 14f, bannerTop + 48f, paint)
+        paint.color = COLOR_TEXT_DARK
+        canvas.drawText(documentRightPrimary, RIGHT_MARGIN, arriba + 26f, paint)
+        canvas.drawText(documentRightSecondary, RIGHT_MARGIN, arriba + 37f, paint)
 
-        return bannerTop + bannerHeight + 10f
+        val abajo = maxOf(emisorY + 14f, arriba + 44f)
+        paint.color = COLOR_BORDER
+        paint.strokeWidth = 0.8f
+        canvas.drawLine(LEFT_MARGIN, abajo, RIGHT_MARGIN, abajo, paint)
+        return abajo + 12f
     }
 
     private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
