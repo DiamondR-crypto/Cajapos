@@ -70,6 +70,8 @@ data class SupaProduct(
     val ownerEmail: String,
     val ownerUid: String,
     val code: String = "",
+    /** Codigo de barras tal como viene impreso. Aparte del SKU interno. */
+    val barcode: String = "",
     val name: String,
     val category: String = "General",
     val priceUsd: Double = 0.0,
@@ -104,6 +106,8 @@ data class SupaProductUpsertNoStock(
     val ownerEmail: String,
     val ownerUid: String,
     val code: String = "",
+    /** Codigo de barras tal como viene impreso. Aparte del SKU interno. */
+    val barcode: String = "",
     val name: String,
     val category: String = "General",
     val priceUsd: Double = 0.0,

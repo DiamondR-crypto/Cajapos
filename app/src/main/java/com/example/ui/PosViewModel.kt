@@ -3126,6 +3126,7 @@ class PosViewModel(
         refreshCompanyAndLicenseStateFromPrefs()
         checkDeviceLimit()
         checkAndForceDailyBcvRateUpdate()
+        completarCodigosFaltantes()
 
         viewModelScope.launch {
             kotlinx.coroutines.delay(6_000)
@@ -3712,6 +3713,7 @@ class PosViewModel(
 
     fun addProduct(
         code: String,
+        barcode: String = "",
         name: String,
         category: String,
         priceUsd: Double,
@@ -3748,8 +3750,15 @@ class PosViewModel(
             return false
         }
         viewModelScope.launch {
+            // Todo producto tiene que tener un codigo: si no lo escribieron, se le asigna el
+            // siguiente de la serie interna P-00001.
+            val catalogoActual = repository.allProducts.firstOrNull().orEmpty()
+            val codigoFinal = code.trim().ifBlank {
+                com.example.utils.ProductCodes.nextInternalCode(catalogoActual.map { it.code })
+            }
             val product = Product(
-                code = code,
+                code = codigoFinal,
+                barcode = barcode,
                 name = name,
                 category = category,
                 priceUsd = priceUsd,
@@ -3788,6 +3797,25 @@ class PosViewModel(
             }
         }
         return true
+    }
+
+    /**
+     * Los productos que quedaron sin codigo (cargados antes de que existiera el SKU) reciben uno
+     * de la serie interna, para que se puedan buscar y reconocer como cualquier otro.
+     */
+    fun completarCodigosFaltantes() {
+        viewModelScope.launch {
+            val catalogo = repository.allProducts.firstOrNull().orEmpty()
+            val sinCodigo = catalogo.filter { it.code.isBlank() }
+            if (sinCodigo.isEmpty()) return@launch
+            val usados = catalogo.map { it.code }.toMutableList()
+            sinCodigo.forEach { prod ->
+                val nuevo = com.example.utils.ProductCodes.nextInternalCode(usados)
+                usados.add(nuevo)
+                repository.updateProduct(prod.copy(code = nuevo))
+            }
+            assistantEngine.invalidateCatalogCache()
+        }
     }
 
     fun updateProduct(product: Product) {

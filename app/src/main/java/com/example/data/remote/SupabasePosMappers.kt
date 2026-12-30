@@ -187,6 +187,7 @@ object SupabasePosMappers {
         ownerEmail = ownerEmail.trim().lowercase(),
         ownerUid = ownerUid,
         code = code,
+        barcode = barcode,
         name = name,
         category = category.ifBlank { "General" },
         priceUsd = priceUsd,
@@ -221,6 +222,7 @@ object SupabasePosMappers {
         ownerEmail = ownerEmail.trim().lowercase(),
         ownerUid = ownerUid,
         code = code,
+        barcode = barcode,
         name = name,
         category = category.ifBlank { "General" },
         priceUsd = priceUsd,
@@ -250,6 +252,7 @@ object SupabasePosMappers {
     ): Product = Product(
         id = existingLocal?.id ?: 0,
         code = code,
+        barcode = barcode,
         name = name,
         category = category.ifBlank { "General" },
         priceUsd = priceUsd,

@@ -543,9 +543,10 @@ colors = FilterChipDefaults.filterChipColors(
                 showAddDialog = false
                 editingProduct = existente
             },
-            onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
+            onConfirm = { code, barcode, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 val added = viewModel.addProduct(
                     code = code,
+                    barcode = barcode,
                     name = name,
                     category = cat,
                     priceUsd = price,
@@ -714,10 +715,11 @@ colors = FilterChipDefaults.filterChipColors(
             minProfitMarginPercent = minProfitMarginPercent,
             onDismiss = { editingProduct = null },
             onOpenExistingProduct = { existente -> editingProduct = existente },
-            onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
+            onConfirm = { code, barcode, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 viewModel.updateProduct(
                     prod.copy(
                         code = code,
+                        barcode = barcode,
                         name = name,
                         category = cat,
                         priceUsd = price,
@@ -1202,6 +1204,7 @@ fun ProductFormDialog(
     onOpenExistingProduct: ((Product) -> Unit)? = null,
     onConfirm: (
         code: String,
+        barcode: String,
         name: String,
         category: String,
         price: Double,
@@ -1227,6 +1230,7 @@ fun ProductFormDialog(
     ) -> Unit
 ) {
     var code by remember { mutableStateOf(initialProduct?.code ?: "") }
+    var barcode by remember { mutableStateOf(initialProduct?.barcode ?: "") }
     var showBarcodeScanner by remember { mutableStateOf(false) }
     var scannedExistingProduct by remember { mutableStateOf<Product?>(null) }
     val scanContext = androidx.compose.ui.platform.LocalContext.current
@@ -1479,18 +1483,6 @@ colors = FilterChipDefaults.filterChipColors(
                             label = { Text("Código / SKU") },
                             placeholder = { Text("Opcional") },
                             leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showBarcodeScanner = true },
-                                    modifier = Modifier.testTag("boton_escanear_codigo")
-                                ) {
-                                    Icon(
-                                        Icons.Filled.PhotoCamera,
-                                        contentDescription = "Escanear código",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            },
                             shape = RoundedCornerShape(10.dp),
                             modifier = mod.bringIntoViewOnFocus()
                         )
@@ -1511,6 +1503,35 @@ colors = FilterChipDefaults.filterChipColors(
                     }
                 )
 
+                // El codigo de barras es aparte del SKU: el lector escribe aca y el SKU queda como
+                // referencia interna del comercio.
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                    value = barcode,
+                    onValueChange = { barcode = it },
+                    label = { Text("Código de barras") },
+                    placeholder = { Text("Se lee con la cámara o se escribe") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showBarcodeScanner = true },
+                            modifier = Modifier.testTag("boton_escanear_codigo")
+                        ) {
+                            Icon(
+                                Icons.Filled.PhotoCamera,
+                                contentDescription = "Escanear código de barras",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+
                 if (showBarcodeScanner) {
                     BarcodeScanDialog(
                         onDismiss = { showBarcodeScanner = false },
@@ -1518,12 +1539,13 @@ colors = FilterChipDefaults.filterChipColors(
                             showBarcodeScanner = false
                             val limpio = com.example.utils.ProductCodes.clean(leido)
                             val existente = allProducts.firstOrNull {
-                                com.example.utils.ProductCodes.sameCode(it.code, leido)
+                                com.example.utils.ProductCodes.sameCode(it.barcode, leido) ||
+                                    com.example.utils.ProductCodes.sameCode(it.code, leido)
                             }
                             if (existente != null) {
                                 scannedExistingProduct = existente
                             } else if (limpio.isNotBlank()) {
-                                code = limpio
+                                barcode = limpio
                                 android.widget.Toast.makeText(
                                     scanContext,
                                     "Código cargado: " + limpio,
@@ -2689,6 +2711,7 @@ colors = FilterChipDefaults.filterChipColors(
 
                                 onConfirm(
                                     code.trim(),
+                                    barcode.trim(),
                                     name.trim(),
                                     category.trim(),
                                     salePrice,
