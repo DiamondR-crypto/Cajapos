@@ -277,12 +277,21 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
     // Secciones plegables: solo una abierta a la vez. Se recuerda la ultima usada
     // y la primera (Busqueda) queda abierta por defecto para no ver la pantalla vacia.
-    var openSection by remember {
-        mutableStateOf(viewModel.prefs.settingsOpenSection.ifBlank { "SEARCH" })
+    // Cada seccion se abre y se cierra por su cuenta: abrir una no cierra las demas.
+    var openSections by remember {
+        mutableStateOf(
+            viewModel.prefs.settingsOpenSection
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toSet()
+                .ifEmpty { setOf("SEARCH") }
+        )
     }
+    fun abierta(key: String): Boolean = key in openSections
     val toggleSection: (String) -> Unit = { key ->
-        openSection = if (openSection == key) "" else key
-        viewModel.prefs.settingsOpenSection = openSection
+        openSections = if (key in openSections) openSections - key else openSections + key
+        viewModel.prefs.settingsOpenSection = openSections.joinToString(",")
     }
 
     pendingEncryptedReplaceUri?.let { uri ->
@@ -623,10 +632,10 @@ colors = ButtonDefaults.outlinedButtonColors(
             // --- BÚSQUEDA DE PRODUCTOS ---
         SettingsSectionHeader(
             title = "Búsqueda de productos",
-            expanded = openSection == "SEARCH",
+            expanded = abierta("SEARCH"),
             onToggle = { toggleSection("SEARCH") }
         )
-        if (openSection == "SEARCH") {
+        if (abierta("SEARCH")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -688,10 +697,10 @@ colors = ButtonDefaults.outlinedButtonColors(
             // --- VISUAL THEME SECTION ---
         SettingsSectionHeader(
             title = "Apariencia y Tema Visual",
-            expanded = openSection == "THEME",
+            expanded = abierta("THEME"),
             onToggle = { toggleSection("THEME") }
         )
-        if (openSection == "THEME") {
+        if (abierta("THEME")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -776,10 +785,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         // --- LICENSE SECTION ---
         SettingsSectionHeader(
             title = "Licencia del Sistema y Capacidades",
-            expanded = openSection == "LICENSE",
+            expanded = abierta("LICENSE"),
             onToggle = { toggleSection("LICENSE") }
         )
-        if (openSection == "LICENSE") {
+        if (abierta("LICENSE")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -921,10 +930,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         }
         SettingsSectionHeader(
             title = "Registro Único de la Empresa (Datos Fiscales)",
-            expanded = openSection == "COMPANY",
+            expanded = abierta("COMPANY"),
             onToggle = { toggleSection("COMPANY") }
         )
-        if (openSection == "COMPANY") {
+        if (abierta("COMPANY")) {
 
         if (!isCompanyRegistered) {
             // Company Registration Form - Immutable Once Created (No Google Sign-In required)
@@ -1316,10 +1325,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         if (isAdmin || currentUser?.role == "SUPERVISOR") {
             SettingsSectionHeader(
                 title = "Ganancia Mínima Automática (Opcional)",
-                expanded = openSection == "PROFIT",
+                expanded = abierta("PROFIT"),
                 onToggle = { toggleSection("PROFIT") }
             )
-            if (openSection == "PROFIT") {
+            if (abierta("PROFIT")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1524,10 +1533,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         if (currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR") {
             SettingsSectionHeader(
                 title = "Configuración de Comisiones de Venta",
-                expanded = openSection == "COMMISSIONS",
+                expanded = abierta("COMMISSIONS"),
                 onToggle = { toggleSection("COMMISSIONS") }
             )
-            if (openSection == "COMMISSIONS") {
+            if (abierta("COMMISSIONS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1607,10 +1616,10 @@ colors = ButtonDefaults.outlinedButtonColors(
 
             SettingsSectionHeader(
                 title = "Impresoras Térmicas y Facturación (Bluetooth / USB)",
-                expanded = openSection == "PRINTERS",
+                expanded = abierta("PRINTERS"),
                 onToggle = { toggleSection("PRINTERS") }
             )
-            if (openSection == "PRINTERS") {
+            if (abierta("PRINTERS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1856,10 +1865,10 @@ colors = ButtonDefaults.outlinedButtonColors(
 
             SettingsSectionHeader(
                 title = "Descuento por pago en divisas",
-                expanded = openSection == "DIVISAS",
+                expanded = abierta("DIVISAS"),
                 onToggle = { toggleSection("DIVISAS") }
             )
-            if (openSection == "DIVISAS") {
+            if (abierta("DIVISAS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1903,10 +1912,10 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
             SettingsSectionHeader(
                 title = "Métodos de pago del cobro",
-                expanded = openSection == "PAGOS",
+                expanded = abierta("PAGOS"),
                 onToggle = { toggleSection("PAGOS") }
             )
-            if (openSection == "PAGOS") {
+            if (abierta("PAGOS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1973,10 +1982,10 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
             SettingsSectionHeader(
                 title = "Garantía de productos",
-                expanded = openSection == "GARANTIA",
+                expanded = abierta("GARANTIA"),
                 onToggle = { toggleSection("GARANTIA") }
             )
-            if (openSection == "GARANTIA") {
+            if (abierta("GARANTIA")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -2039,10 +2048,10 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
             SettingsSectionHeader(
                 title = "Asistente Conversacional (Oli)",
-                expanded = openSection == "ASSISTANT",
+                expanded = abierta("ASSISTANT"),
                 onToggle = { toggleSection("ASSISTANT") }
             )
-            if (openSection == "ASSISTANT") {
+            if (abierta("ASSISTANT")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -2525,10 +2534,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         // --- IMPRENTA DIGITAL API (FACTURACIÓN FISCAL PRINCIPAL) ---
         SettingsSectionHeader(
             title = "Imprenta Digital API (Facturación Fiscal Principal)",
-            expanded = openSection == "IMPRENTA",
+            expanded = abierta("IMPRENTA"),
             onToggle = { toggleSection("IMPRENTA") }
         )
-        if (openSection == "IMPRENTA") {
+        if (abierta("IMPRENTA")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -2915,13 +2924,17 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
         }
 
+
+        // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---
+        }
+
         // --- VERIFICACION DE PAGO MOVIL (API CONCILIACION BDV) ---
         SettingsSectionHeader(
             title = "Verificación de pago móvil (BDV)",
-            expanded = openSection == "PAGOMOVIL",
+            expanded = abierta("PAGOMOVIL"),
             onToggle = { toggleSection("PAGOMOVIL") }
         )
-        if (openSection == "PAGOMOVIL") {
+        if (abierta("PAGOMOVIL")) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -3083,15 +3096,12 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
         }
         }
-
-        // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---
-        }
         SettingsSectionHeader(
             title = "Sincronización Supabase y Respaldos",
-            expanded = openSection == "SUPABASE",
+            expanded = abierta("SUPABASE"),
             onToggle = { toggleSection("SUPABASE") }
         )
-        if (openSection == "SUPABASE") {
+        if (abierta("SUPABASE")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -3360,10 +3370,10 @@ colors = ButtonDefaults.outlinedButtonColors(
         if (isAdmin) {
             SettingsSectionHeader(
                 title = "Exportación Segura de Datos Encriptados (Perfil Administrador)",
-                expanded = openSection == "EXPORT",
+                expanded = abierta("EXPORT"),
                 onToggle = { toggleSection("EXPORT") }
             )
-            if (openSection == "EXPORT") {
+            if (abierta("EXPORT")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
