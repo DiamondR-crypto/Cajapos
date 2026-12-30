@@ -206,7 +206,14 @@ fun InventoryImportExportDialog(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FilterChip(
-                                selected = exportFormat == "CSV",
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = exportFormat == "CSV",
                                 onClick = { exportFormat = "CSV" },
                                 label = { Text("📊 CSV (Excel / Hojas)", fontWeight = FontWeight.SemiBold) },
                                 leadingIcon = {
@@ -215,7 +222,14 @@ fun InventoryImportExportDialog(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             )
                             FilterChip(
-                                selected = exportFormat == "JSON",
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = exportFormat == "JSON",
                                 onClick = { exportFormat = "JSON" },
                                 label = { Text("⚙️ JSON (Migración / Apps)", fontWeight = FontWeight.SemiBold) },
                                 leadingIcon = {
@@ -224,7 +238,14 @@ fun InventoryImportExportDialog(
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             )
                             FilterChip(
-                                selected = exportFormat == "PDF",
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = exportFormat == "PDF",
                                 onClick = { exportFormat = "PDF" },
                                 label = { Text("📄 PDF (Reporte)", fontWeight = FontWeight.SemiBold) },
                                 leadingIcon = {

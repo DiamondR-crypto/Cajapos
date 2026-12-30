@@ -330,7 +330,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 ) {
                     item {
                         FilterChip(
-                            selected = selectedCategory == null,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == null,
                             onClick = { selectedCategory = null },
                             label = { Text("Todas las cat.") }
                         )
@@ -338,7 +345,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     if (lowStockAlertProducts.isNotEmpty() || showOnlyLowStockAlerts) {
                         item {
                             FilterChip(
-                                selected = showOnlyLowStockAlerts,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = showOnlyLowStockAlerts,
                                 onClick = { showOnlyLowStockAlerts = !showOnlyLowStockAlerts },
                                 label = { Text("Stock Mínimo (${lowStockAlertProducts.size})") },
                                 leadingIcon = {
@@ -354,7 +368,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     }
                     items(categories) { cat ->
                         FilterChip(
-                            selected = selectedCategory == cat,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat) }
                         )
@@ -378,42 +399,84 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "NAME_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "NAME_ASC",
                         onClick = { sortOption = "NAME_ASC" },
                         label = { Text("Nombre (A-Z)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "NAME_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "NAME_DESC",
                         onClick = { sortOption = "NAME_DESC" },
                         label = { Text("Nombre (Z-A)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "PRICE_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "PRICE_DESC",
                         onClick = { sortOption = "PRICE_DESC" },
                         label = { Text("Precio ($ Mayor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "PRICE_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "PRICE_ASC",
                         onClick = { sortOption = "PRICE_ASC" },
                         label = { Text("Precio ($ Menor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "STOCK_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "STOCK_DESC",
                         onClick = { sortOption = "STOCK_DESC" },
                         label = { Text("Stock (Mayor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "STOCK_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "STOCK_ASC",
                         onClick = { sortOption = "STOCK_ASC" },
                         label = { Text("Stock (Menor)") }
                     )
@@ -1339,7 +1402,14 @@ fun ProductFormDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = !isRecipe && !isCombo,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = !isRecipe && !isCombo,
                         onClick = {
                             isRecipe = false
                             isCombo = false
@@ -1348,7 +1418,14 @@ fun ProductFormDialog(
                         leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     FilterChip(
-                        selected = isRecipe,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = isRecipe,
                         onClick = {
                             isRecipe = true
                             isCombo = false
@@ -1357,7 +1434,14 @@ fun ProductFormDialog(
                         leadingIcon = { Icon(Icons.Filled.RestaurantMenu, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     FilterChip(
-                        selected = isCombo,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = isCombo,
                         onClick = {
                             isRecipe = false
                             isCombo = true
@@ -2416,13 +2500,27 @@ fun ProductFormDialog(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     FilterChip(
-                                        selected = commissionMode == "PERCENT",
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = commissionMode == "PERCENT",
                                         onClick = { commissionMode = "PERCENT" },
                                         label = { Text("% Porcentaje") },
                                         leadingIcon = { Icon(Icons.Filled.Percent, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     )
                                     FilterChip(
-                                        selected = commissionMode == "FIXED",
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = commissionMode == "FIXED",
                                         onClick = { commissionMode = "FIXED" },
                                         label = { Text("\$ Monto Fijo") },
                                         leadingIcon = { Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp)) }

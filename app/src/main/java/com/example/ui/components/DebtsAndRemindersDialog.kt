@@ -194,7 +194,14 @@ fun DebtsAndRemindersDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
-                    selected = filterStatus == "PENDING",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "PENDING",
                     onClick = { filterStatus = "PENDING" },
                     label = { Text("Pendientes", fontSize = 11.5.sp) },
                     leadingIcon = {
@@ -202,7 +209,14 @@ fun DebtsAndRemindersDialog(
                     }
                 )
                 FilterChip(
-                    selected = filterStatus == "PAID",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "PAID",
                     onClick = { filterStatus = "PAID" },
                     label = { Text("Pagadas / Saldadas", fontSize = 11.5.sp) },
                     leadingIcon = {
@@ -210,7 +224,14 @@ fun DebtsAndRemindersDialog(
                     }
                 )
                 FilterChip(
-                    selected = filterStatus == "ALL",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "ALL",
                     onClick = { filterStatus = "ALL" },
                     label = { Text("Ver Todas", fontSize = 11.5.sp) }
                 )
@@ -744,7 +765,14 @@ fun DebtsAndRemindersDialog(
                     ) {
                         listOf("Efectivo USD", "Pago Móvil", "Transferencia / Punto").forEach { m ->
                             FilterChip(
-                                selected = paymentMethod == m,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = paymentMethod == m,
                                 onClick = { paymentMethod = m },
                                 label = { Text(m, fontSize = 11.5.sp) }
                             )

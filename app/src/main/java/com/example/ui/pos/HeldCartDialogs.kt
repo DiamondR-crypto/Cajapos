@@ -467,7 +467,14 @@ fun CreateDeliveryNoteDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
-                            selected = !useBs,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = !useBs,
                             onClick = { selectedCurrency = "USD" },
                             leadingIcon = if (!useBs) {
                                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -476,7 +483,14 @@ fun CreateDeliveryNoteDialog(
                             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                         )
                         FilterChip(
-                            selected = useBs,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = useBs,
                             onClick = { selectedCurrency = "BS" },
                             leadingIcon = if (useBs) {
                                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }

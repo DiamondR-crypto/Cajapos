@@ -609,17 +609,38 @@ fun AddCustomerDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
-                        selected = clientType == "PERSONA_NATURAL",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "PERSONA_NATURAL",
                         onClick = { clientType = "PERSONA_NATURAL" },
                         label = { Text("Natural (V/E)", fontSize = 11.sp) }
                     )
                     FilterChip(
-                        selected = clientType == "PERSONA_JURIDICA",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "PERSONA_JURIDICA",
                         onClick = { clientType = "PERSONA_JURIDICA" },
                         label = { Text("Jurídica (J)", fontSize = 11.sp) }
                     )
                     FilterChip(
-                        selected = clientType == "GOBIERNO",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "GOBIERNO",
                         onClick = { clientType = "GOBIERNO" },
                         label = { Text("Gobierno (G)", fontSize = 11.sp) }
                     )
@@ -790,12 +811,26 @@ fun AddCustomerDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FilterChip(
-                                    selected = ivaRetentionPercentage == "75",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = ivaRetentionPercentage == "75",
                                     onClick = { ivaRetentionPercentage = "75" },
                                     label = { Text("75% IVA (Estándar)") }
                                 )
                                 FilterChip(
-                                    selected = ivaRetentionPercentage == "100",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = ivaRetentionPercentage == "100",
                                     onClick = { ivaRetentionPercentage = "100" },
                                     label = { Text("100% IVA (Especial/Gob)") }
                                 )
@@ -809,7 +844,14 @@ fun AddCustomerDialog(
                             ) {
                                 listOf("0.0", "1.0", "2.0", "3.0", "5.0").forEach { perc ->
                                     FilterChip(
-                                        selected = islrRetentionPercentage == perc,
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = islrRetentionPercentage == perc,
                                         onClick = { islrRetentionPercentage = perc },
                                         label = { Text("${perc.replace(".0", "")}% ISLR", fontSize = 11.sp) }
                                     )

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.ui.PosViewModel
@@ -1621,7 +1622,14 @@ private fun EditPendingProductDialog(
                 ) {
                     if (configuredMinProfitPercent != null && configuredMinProfitPercent > 0.0) {
                         FilterChip(
-                            selected = kotlin.math.abs(profitPctVal - configuredMinProfitPercent) < 0.1,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = kotlin.math.abs(profitPctVal - configuredMinProfitPercent) < 0.1,
                             onClick = { applyProfitPercent(configuredMinProfitPercent) },
                             enabled = costVal > 0.0,
                             label = { Text("+${configuredMinProfitPercent.toInt()}% (Mín.)", fontSize = 11.sp) }
@@ -1629,7 +1637,14 @@ private fun EditPendingProductDialog(
                     }
                     listOf(20, 30, 40, 50, 100).forEach { pct ->
                         FilterChip(
-                            selected = kotlin.math.abs(profitPctVal - pct) < 0.1,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = kotlin.math.abs(profitPctVal - pct) < 0.1,
                             onClick = { applyProfitPercent(pct.toDouble()) },
                             enabled = costVal > 0.0,
                             label = { Text("+$pct%", fontSize = 11.sp) }

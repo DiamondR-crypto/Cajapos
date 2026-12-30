@@ -2239,7 +2239,14 @@ fun CheckoutDialog(
                                     ) {
                                         listOf(7, 15, 30, 45).forEach { days ->
                                             FilterChip(
-                                                selected = creditDueDateDays == days,
+colors = FilterChipDefaults.filterChipColors(
+                                                    containerColor = MaterialTheme.campoFondo,
+                                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                                ),
+                                                                                                selected = creditDueDateDays == days,
                                                 onClick = { creditDueDateDays = days },
                                                 label = { Text("$days Días", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                                             )
@@ -2618,7 +2625,14 @@ fun EditCartItemDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilterChip(
-                                selected = !selectedWholesale,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = !selectedWholesale,
                                 onClick = {
                                     selectedWholesale = false
                                     priceStr = String.format("%.2f", item.product.priceUsd).replace(",", ".")
@@ -2632,7 +2646,14 @@ fun EditCartItemDialog(
                                 modifier = Modifier.testTag("pos_normal_price_chip")
                             )
                             FilterChip(
-                                selected = selectedWholesale,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = selectedWholesale,
                                 onClick = {
                                     selectedWholesale = true
                                     priceStr = String.format("%.2f", item.product.wholesalePriceUsd).replace(",", ".")
@@ -2722,7 +2743,14 @@ fun CategoryFilterChipsRow(
             val isSelected = selectedCategory == category
             val tagSlug = category.lowercase(java.util.Locale.ROOT).replace(" ", "_")
             FilterChip(
-                selected = isSelected,
+colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.campoFondo,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                                selected = isSelected,
                 onClick = { onCategorySelected(category) },
                 label = {
                     Text(
@@ -3579,14 +3607,28 @@ internal fun GarantiaRenglonContenido(item: CartItem, onCambiar: (Int, String) -
                 items(Garantia.ATAJOS) { atajo ->
                     val (valor, unidad) = atajo
                     FilterChip(
-                        selected = item.garantiaValor == valor && item.garantiaUnidad == unidad,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = item.garantiaValor == valor && item.garantiaUnidad == unidad,
                         onClick = { onCambiar(valor, unidad) },
                         label = { Text(Garantia.textoDuracion(valor, unidad), style = MaterialTheme.typography.labelSmall) }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = false,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = false,
                         onClick = {
                             valorManual = item.garantiaValor.toString()
                             unidadManual = item.garantiaUnidad.ifBlank { Garantia.UNIDAD_DIAS }
@@ -3625,12 +3667,26 @@ internal fun GarantiaRenglonContenido(item: CartItem, onCambiar: (Int, String) -
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = unidadManual == Garantia.UNIDAD_DIAS,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = unidadManual == Garantia.UNIDAD_DIAS,
                             onClick = { unidadManual = Garantia.UNIDAD_DIAS },
                             label = { Text("Días") }
                         )
                         FilterChip(
-                            selected = unidadManual == Garantia.UNIDAD_MESES,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = unidadManual == Garantia.UNIDAD_MESES,
                             onClick = { unidadManual = Garantia.UNIDAD_MESES },
                             label = { Text("Meses") }
                         )

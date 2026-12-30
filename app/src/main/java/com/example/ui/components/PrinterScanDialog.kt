@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 import com.example.utils.DiscoveredPrinterDevice
 import com.example.utils.PaperWidthOption
@@ -295,7 +296,14 @@ fun PrinterScanDialog(
                     val is80 = currentPrinterPaperWidth == "80mm"
 
                     FilterChip(
-                        selected = is58,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = is58,
                         onClick = {
                             viewModel.setPrinterPaperWidth("58mm")
                             Toast.makeText(context, "Formato ajustado a 58 mm (384 px)", Toast.LENGTH_SHORT).show()
@@ -311,7 +319,14 @@ fun PrinterScanDialog(
                     )
 
                     FilterChip(
-                        selected = is80,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = is80,
                         onClick = {
                             viewModel.setPrinterPaperWidth("80mm")
                             Toast.makeText(context, "Formato ajustado a 80 mm (576 px)", Toast.LENGTH_SHORT).show()
@@ -387,7 +402,14 @@ fun PrinterScanDialog(
                                 brands.forEach { brand ->
                                     val isSelected = fiscalPrinterBrand == brand
                                     FilterChip(
-                                        selected = isSelected,
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = isSelected,
                                         onClick = { viewModel.setFiscalPrinterBrand(brand) },
                                         label = { Text(brand, fontSize = 11.sp) }
                                     )
@@ -406,24 +428,52 @@ fun PrinterScanDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = selectedFilterType == null,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilterType == null,
                         onClick = { selectedFilterType = null },
                         label = { Text("Todos", fontSize = 11.sp) }
                     )
                     FilterChip(
-                        selected = selectedFilterType == PrinterConnectionType.USB,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilterType == PrinterConnectionType.USB,
                         onClick = { selectedFilterType = PrinterConnectionType.USB },
                         label = { Text("USB OTG", fontSize = 11.sp) },
                         leadingIcon = { Icon(Icons.Filled.Usb, contentDescription = null, modifier = Modifier.size(14.dp)) }
                     )
                     FilterChip(
-                        selected = selectedFilterType == PrinterConnectionType.BLUETOOTH_CLASSIC,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilterType == PrinterConnectionType.BLUETOOTH_CLASSIC,
                         onClick = { selectedFilterType = PrinterConnectionType.BLUETOOTH_CLASSIC },
                         label = { Text("BT Clásico", fontSize = 11.sp) },
                         leadingIcon = { Icon(Icons.Filled.Bluetooth, contentDescription = null, modifier = Modifier.size(14.dp)) }
                     )
                     FilterChip(
-                        selected = selectedFilterType == PrinterConnectionType.BLE_FUNPRINT,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilterType == PrinterConnectionType.BLE_FUNPRINT,
                         onClick = { selectedFilterType = PrinterConnectionType.BLE_FUNPRINT },
                         label = { Text("BLE FunPrint", fontSize = 11.sp) },
                         leadingIcon = { Icon(Icons.Filled.BluetoothSearching, contentDescription = null, modifier = Modifier.size(14.dp)) }

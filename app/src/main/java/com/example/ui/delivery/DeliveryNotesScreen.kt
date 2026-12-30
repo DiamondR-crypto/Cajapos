@@ -156,7 +156,14 @@ fun DeliveryNotesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = selectedTab == 0,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         leadingIcon = { Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -172,7 +179,14 @@ fun DeliveryNotesScreen(
                             .testTag("delivery_notes_tab_create")
                     )
                     FilterChip(
-                        selected = selectedTab == 1,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -880,7 +894,14 @@ private fun DeliveryRateAndCurrencyBar(
                 }
 
                 FilterChip(
-                    selected = !useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = !useBs,
                     onClick = { onCurrencyChange("USD") },
                     label = { Text("$ USD", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                     modifier = Modifier
@@ -888,7 +909,14 @@ private fun DeliveryRateAndCurrencyBar(
                         .testTag("delivery_currency_usd_chip")
                 )
                 FilterChip(
-                    selected = useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = useBs,
                     onClick = { onCurrencyChange("BS") },
                     label = { Text("Bs.", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                     modifier = Modifier
@@ -1521,7 +1549,14 @@ private fun ConfirmEmitDeliveryNoteDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = !useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = !useBs,
                     onClick = { selectedCurrency = "USD" },
                     leadingIcon = if (!useBs) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -1530,7 +1565,14 @@ private fun ConfirmEmitDeliveryNoteDialog(
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                 )
                 FilterChip(
-                    selected = useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = useBs,
                     onClick = { selectedCurrency = "BS" },
                     leadingIcon = if (useBs) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -1713,7 +1755,14 @@ private fun DeliveryNotesHistorySection(
             ) {
                 items(listOf("TODOS", "ENTREGADO", "FACTURADO", "ANULADO")) { status ->
                     FilterChip(
-                        selected = statusFilter == status,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = statusFilter == status,
                         onClick = { statusFilter = status },
                         label = { Text(status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                     )

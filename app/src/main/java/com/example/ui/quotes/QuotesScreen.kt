@@ -125,7 +125,14 @@ fun QuotesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = selectedTab == 0,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         leadingIcon = { Icon(Icons.Filled.RequestQuote, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -140,7 +147,14 @@ fun QuotesScreen(
                             .testTag("quotes_tab_create")
                     )
                     FilterChip(
-                        selected = selectedTab == 1,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -1340,7 +1354,14 @@ private fun SavedQuotesHistorySection(
         ) {
             items(listOf("TODOS", "VIGENTE", "ACEPTADO", "FACTURADO", "ANULADO")) { status ->
                 FilterChip(
-                    selected = statusFilter == status,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = statusFilter == status,
                     onClick = { statusFilter = status },
                     label = { Text(status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                 )

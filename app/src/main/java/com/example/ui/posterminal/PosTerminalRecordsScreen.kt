@@ -191,7 +191,14 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
                 val filterChips = listOf("TODOS", "APROBADA", "RECHAZADA", "ANULADA", "PENDIENTE")
                 items(filterChips) { st ->
                     FilterChip(
-                        selected = selectedStatusFilter == st,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedStatusFilter == st,
                         onClick = { selectedStatusFilter = st },
                         label = {
                             val labelTxt = when (st) {

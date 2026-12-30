@@ -202,7 +202,14 @@ fun ExpensesScreen(viewModel: PosViewModel) {
                 val categories = listOf("TODOS", "RENTA", "LUZ", "INTERNET", "SUELDOS", "MANTENIMIENTO", "OTROS")
                 categories.forEach { cat ->
                     FilterChip(
-                        selected = selectedCategoryFilter == cat,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedCategoryFilter == cat,
                         onClick = { selectedCategoryFilter = cat },
                         label = { Text(cat, fontSize = 11.5.sp, fontWeight = if (selectedCategoryFilter == cat) FontWeight.Bold else FontWeight.Normal) }
                     )
@@ -480,7 +487,14 @@ fun AddExpenseDialog(
                 ) {
                     categories.forEach { cat ->
                         FilterChip(
-                            selected = selectedCategory == cat,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, fontSize = 11.sp) }
                         )
@@ -540,7 +554,14 @@ fun AddExpenseDialog(
                 ) {
                     listOf("Efectivo USD", "Pago Móvil", "Transferencia", "Punto").forEach { m ->
                         FilterChip(
-                            selected = paymentMethod == m,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = paymentMethod == m,
                             onClick = { paymentMethod = m },
                             label = { Text(m, fontSize = 11.sp) }
                         )

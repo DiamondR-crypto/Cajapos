@@ -1735,13 +1735,27 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         action = {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
-                                    selected = currentPrinterPaperWidth == "58mm",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currentPrinterPaperWidth == "58mm",
                                     onClick = { viewModel.setPrinterPaperWidth("58mm") },
                                     label = { Text("58 mm", fontSize = 11.sp) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 )
                                 FilterChip(
-                                    selected = currentPrinterPaperWidth == "80mm",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currentPrinterPaperWidth == "80mm",
                                     onClick = { viewModel.setPrinterPaperWidth("80mm") },
                                     label = { Text("80 mm", fontSize = 11.sp) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -3518,12 +3532,26 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
-                            selected = importAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = importAppendMode,
                             onClick = { importAppendMode = true },
                             label = { Text("Anexar / Sumar") }
                         )
                         FilterChip(
-                            selected = !importAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = !importAppendMode,
                             onClick = { importAppendMode = false },
                             label = { Text("Sobrescribir Todo") }
                         )
@@ -3713,12 +3741,26 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
-                            selected = !googleRestoreAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = !googleRestoreAppendMode,
                             onClick = { googleRestoreAppendMode = false },
                             label = { Text("Sincronizar Exacto") }
                         )
                         FilterChip(
-                            selected = googleRestoreAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = googleRestoreAppendMode,
                             onClick = { googleRestoreAppendMode = true },
                             label = { Text("Fusionar Nuevos") }
                         )

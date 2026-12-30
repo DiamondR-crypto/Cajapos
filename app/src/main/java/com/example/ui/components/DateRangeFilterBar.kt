@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -329,7 +330,14 @@ private fun CompactDatePresetChip(
     testTag: String
 ) {
     FilterChip(
-        selected = selected,
+colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.campoFondo,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+                selected = selected,
         onClick = onClick,
         leadingIcon = if (icon != null) {
             {

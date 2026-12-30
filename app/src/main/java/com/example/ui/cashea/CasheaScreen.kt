@@ -734,7 +734,14 @@ private fun RegisterCasheaSettlementDialog(
                     ) {
                         listOf("4", "5", "8", "10").forEach { pctPreset ->
                             FilterChip(
-                                selected = commissionPctStr == pctPreset,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = commissionPctStr == pctPreset,
                                 onClick = { commissionPctStr = pctPreset },
                                 label = { Text("$pctPreset%", fontSize = 11.sp) }
                             )

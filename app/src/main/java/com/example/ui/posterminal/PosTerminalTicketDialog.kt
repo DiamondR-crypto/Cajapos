@@ -414,13 +414,27 @@ fun PosTerminalTicketDialog(
                             Text("Moneda", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 FilterChip(
-                                    selected = currency == "VES",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currency == "VES",
                                     onClick = { currency = "VES" },
                                     label = { Text("Bs. (VES)", fontWeight = FontWeight.Bold) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                                 )
                                 FilterChip(
-                                    selected = currency == "USD",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currency == "USD",
                                     onClick = { currency = "USD" },
                                     label = { Text("USD ($)", fontWeight = FontWeight.Bold) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
@@ -552,7 +566,14 @@ fun PosTerminalTicketDialog(
                 ) {
                     listOf("COMPRA", "COMPRA DÉBITO", "COMPRA CRÉDITO", "ANULACIÓN", "DEVOLUCIÓN").forEach { op ->
                         FilterChip(
-                            selected = operationType.equals(op, ignoreCase = true),
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = operationType.equals(op, ignoreCase = true),
                             onClick = { operationType = op },
                             label = { Text(op, fontSize = 11.sp) }
                         )

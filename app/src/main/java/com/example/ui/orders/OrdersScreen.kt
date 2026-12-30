@@ -233,7 +233,14 @@ fun OrdersScreen(
                         OrderFilter.CANCELADO -> orders.count { it.status == OrderStatus.CANCELADO }
                     }
                     FilterChip(
-                        selected = selectedFilter == filter,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
                         label = { Text("${filter.label} ($count)", fontSize = 12.sp) },
                         modifier = Modifier

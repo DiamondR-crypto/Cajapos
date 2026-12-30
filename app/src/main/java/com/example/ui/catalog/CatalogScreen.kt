@@ -443,7 +443,14 @@ fun CatalogScreen(
                         ) {
                             categories.forEach { cat ->
                                 FilterChip(
-                                    selected = selectedCategory == cat,
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = selectedCategory == cat,
                                     onClick = { selectedCategory = cat },
                                     label = { Text(cat) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
