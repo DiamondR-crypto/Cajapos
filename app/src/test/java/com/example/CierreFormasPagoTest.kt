@@ -77,7 +77,7 @@ class CierreFormasPagoTest {
         )
 
         val (formas, _) = construirFormasPagoFiscal(venta, "01/01/2026", totalFiscal).getOrThrow()
-        val efectivo = formas.first { it["Descripcion"] == "Efectivo Divisa" }
+        val efectivo = formas.first { it["Descripcion"] == "Efectivo Divisas" }
         val montoEfectivo = (efectivo["Monto"] as String).toDouble()
         assertEquals("el efectivo en divisas lleva su IGTF sumado", 10.0 * tasa + igtf, montoEfectivo, 0.004)
         assertEquals(totalFiscal + igtf, sumaDe(formas), 0.004)

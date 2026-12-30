@@ -255,6 +255,7 @@ class FormasPagoTotalTest {
         assertEquals("05", porDescripcion["Biopago"])
         assertEquals("03", porDescripcion["Divisas Electronicas"])
         assertEquals("99", porDescripcion["Cashea"])
+        assertEquals("99", porDescripcion["Credito"])
     }
 
     @Test

@@ -385,6 +385,11 @@ internal fun construirFormasPagoFiscal(
     if (sale.paymentCasheaUsd > 0.001) {
         lineas.add(LineaFormaPago("Cashea", "99", sale.paymentCasheaUsd * sale.rateBcv, tasa, true))
     }
+    // La venta a credito tambien tiene que quedar cubierta en FormasPago: va como "Otros medios
+    // de pago" con su descriptor, igual que Cashea, si no la suma queda corta y la imprenta rechaza.
+    if (sale.paymentCreditUsd > 0.001) {
+        lineas.add(LineaFormaPago("Credito", "99", sale.paymentCreditUsd * sale.rateBcv, tasa, false))
+    }
     if (lineas.isEmpty()) {
         lineas.add(LineaFormaPago("Inmediato", "01", totalAPagarBs, tasa, false))
     }
