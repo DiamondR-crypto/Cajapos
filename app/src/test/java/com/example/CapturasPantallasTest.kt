@@ -19,6 +19,7 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
 import com.example.data.repository.GeminiRepository
+import com.example.ui.FondoDeApp
 import com.example.ui.PosViewModel
 import com.example.ui.customers.CustomersScreen
 import com.example.ui.dashboard.DashboardScreen
@@ -106,7 +107,12 @@ class CapturasPantallasTest {
         val actividad = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val vista = ComposeView(actividad).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { MyApplicationTheme(darkTheme = oscuro) { contenido() } }
+            setContent {
+                MyApplicationTheme(darkTheme = oscuro) {
+                    // Mismo fondo que usa la app de verdad: las pantallas son transparentes.
+                    FondoDeApp(isDark = oscuro) { contenido() }
+                }
+            }
         }
         actividad.setContentView(vista)
         shadowOf(Looper.getMainLooper()).idle()
