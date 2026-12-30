@@ -2698,40 +2698,31 @@ colors = ButtonDefaults.outlinedButtonColors(
                     }
                 )
 
-                // Consulta del proximo numero de control libre: solo pregunta, no emite ni reserva.
-                val consultandoNumero by viewModel.consultandoNumeroControl.collectAsStateWithLifecycle()
-                val numeroDisponible by viewModel.numeroControlDisponible.collectAsStateWithLifecycle()
-                var resultadoConsultaNumero by remember { mutableStateOf<String?>(null) }
-                OutlinedButton(
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.campoFondo),
-                    onClick = {
-                        viewModel.consultarNumeroControlDisponible { ok, msg ->
-                            resultadoConsultaNumero = msg
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    enabled = !consultandoNumero,
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (consultandoNumero) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF0284C7))
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Consultar número de control")
+                val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
+
+                // El ultimo numero de control que entrego la imprenta, tal cual quedo guardado en
+                // la venta. La consulta previa se saco: devolvia numeros de documento y confundia.
+                val ultimaEmitida = remember(salesForImprenta) {
+                    salesForImprenta
+                        .filter { it.fiscalControlNumber.isNotBlank() }
+                        .maxByOrNull { it.fiscalAssignedAt.ifBlank { it.timestamp.toString() } }
                 }
-                if (resultadoConsultaNumero != null || numeroDisponible.isNotBlank()) {
+                if (ultimaEmitida != null) {
                     Text(
-                        resultadoConsultaNumero
-                            ?: "Último número libre consultado: $numeroDisponible (la emisión lo usa como referencia y avanza sola si se ocupa).",
+                        "Último número de control emitido: ${ultimaEmitida.fiscalControlNumber} " +
+                            "(documento ${ultimaEmitida.fiscalDocNumber}).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
+                // Motivo visible de las pendientes: sin esto, una factura trabada no decia nada.
+                val motivoPendiente = remember(salesForImprenta) {
+                    salesForImprenta
+                        .filter { (it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA") && it.fiscalErrorMessage.isNotBlank() }
+                        .maxByOrNull { it.timestamp }
+                        ?.fiscalErrorMessage
+                }
                 val pendingFiscalInvoicesCount = remember(salesForImprenta) {
                     salesForImprenta.count { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" }
                 }
@@ -2779,6 +2770,13 @@ colors = ButtonDefaults.outlinedButtonColors(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (pendingFiscalInvoicesCount > 0 && !motivoPendiente.isNullOrBlank()) {
+                                        Text(
+                                            "Último motivo: ${motivoPendiente.take(160)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                             }
 
