@@ -715,7 +715,7 @@ object PdfExportManager {
                 "Subtotal - Descuento:" to (if (enBolivares) subtotalBs - descuentoBs else subtotalUsd - descuentoUsd),
                 "Exento:" to (if (enBolivares) exentoBs else exentoUsd),
                 "Base Imponible (G):" to (if (enBolivares) baseBs else baseUsd),
-                "Alícuota I.V.A. (16,00%):" to (if (enBolivares) ivaBs else ivaUsd),
+                "Alícuota I.V.A.:" to (if (enBolivares) ivaBs else ivaUsd),
                 "Total:" to (if (enBolivares) totalBs else totalUsdDoc)
             )
             paint.textSize = TEXTO_MINI
@@ -725,10 +725,10 @@ object PdfExportManager {
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(etiqueta, x + 4f, y + 9f, paint)
                 paint.textAlign = Paint.Align.RIGHT
-                paged.canvas.drawText(String.format(Locale.US, "%.2f", valor), x + ancho - 24f, y + 9f, paint)
+                paged.canvas.drawText(String.format(Locale.US, "%.2f", valor), x + ancho - 30f, y + 9f, paint)
                 paint.color = COLOR_TEXT_MUTED
                 paint.textAlign = Paint.Align.RIGHT
-                paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 4f, y + 9f, paint)
+                paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 3f, y + 9f, paint)
                 y += 12f
             }
             val barra = RectF(x, y + 3f, x + ancho, y + 21f)
@@ -740,9 +740,9 @@ object PdfExportManager {
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("Total a Pagar:", x + 4f, barra.centerY() + 3f, paint)
             paint.textAlign = Paint.Align.RIGHT
-            paged.canvas.drawText(String.format(Locale.US, "%.2f", totalAPagar), x + ancho - 24f, barra.centerY() + 3f, paint)
+            paged.canvas.drawText(String.format(Locale.US, "%.2f", totalAPagar), x + ancho - 30f, barra.centerY() + 3f, paint)
             paint.textSize = TEXTO_MINI
-            paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 4f, barra.centerY() + 3f, paint)
+            paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 3f, barra.centerY() + 3f, paint)
         }
 
         dibujarColumnaTotales(xTotUsd, 152f, false, totalUsdDoc)
@@ -786,7 +786,11 @@ object PdfExportManager {
         paint.color = Color.parseColor("#1F3864")
         paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paged.canvas.drawText("DOCUMENTO EMITIDO SEGÚN INFORMACIÓN FISCAL REGISTRADA", PAGE_WIDTH / 2f, paged.y, paint)
+        paged.canvas.drawText(
+            if (hayFiscal) "DOCUMENTO EMITIDO SEGÚN INFORMACIÓN FISCAL REGISTRADA"
+            else "DOCUMENTO DE CONTROL INTERNO • NO VÁLIDO COMO FACTURA FISCAL",
+            PAGE_WIDTH / 2f, paged.y, paint
+        )
         paged.y += 10f
         paint.color = Color.parseColor("#334155")
         paint.textSize = TEXTO_MINI
