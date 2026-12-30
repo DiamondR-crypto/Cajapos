@@ -957,7 +957,10 @@ fun PosScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { showHoldCartDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = { showHoldCartDialog = true },
                                 enabled = cart.isNotEmpty(),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
@@ -1341,7 +1344,10 @@ fun QuickAddCustomerDialog(
                     var expandedPrefix by remember { mutableStateOf(false) }
                     Box(modifier = Modifier.width(90.dp)) {
                         OutlinedButton(
-                            onClick = { expandedPrefix = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { expandedPrefix = true },
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth().height(56.dp)
                         ) {
@@ -1410,7 +1416,10 @@ fun QuickAddCustomerDialog(
                     )
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             val accEmail = defaultAppEmail.ifBlank { "facturacion@cajapos.com" }
                             email = accEmail
                             Toast.makeText(context, "Asignado correo de la cuenta: $accEmail", Toast.LENGTH_SHORT).show()
@@ -3824,7 +3833,10 @@ fun TotalsAndCheckoutSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedButton(
-                onClick = onHoldCartClick,
+colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.campoFondo
+                ),
+                                onClick = onHoldCartClick,
                 enabled = cart.isNotEmpty(),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f).height(38.dp),

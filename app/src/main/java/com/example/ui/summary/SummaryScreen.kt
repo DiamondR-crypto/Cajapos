@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.CasheaSettlement
 import com.example.data.local.Expense
 import com.example.data.local.PurchaseInvoice
@@ -509,7 +510,10 @@ fun GeneralSummaryTab(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onOpenClosure,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onOpenClosure,
                         modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
@@ -546,7 +550,10 @@ fun GeneralSummaryTab(
             } else {
                 ResponsiveFlowGroup(horizontalSpacing = 6.dp, verticalSpacing = 6.dp) {
                     OutlinedButton(
-                        onClick = onOpenClosure,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onOpenClosure,
                         modifier = Modifier.minimumInteractiveComponentSize(),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)

@@ -125,7 +125,10 @@ fun CatalogRateTab(
                         Text("Actualizar tasa")
                     }
                     OutlinedButton(
-                        onClick = onOpenSyncPlan,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onOpenSyncPlan,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -391,7 +394,10 @@ fun CatalogConnectionTab(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             clipboard.setText(AnnotatedString(url))
                             Toast.makeText(context, "Enlace copiado", Toast.LENGTH_SHORT).show()
                         },
@@ -451,7 +457,10 @@ fun CatalogConnectionTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
-                    onClick = onRebuildIndex,
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = onRebuildIndex,
                     enabled = !isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -463,7 +472,10 @@ fun CatalogConnectionTab(
                     Text("Reconstruir índice")
                 }
                 OutlinedButton(
-                    onClick = onTestConnection,
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = onTestConnection,
                     enabled = !isBusy,
                     modifier = Modifier
                         .fillMaxWidth()

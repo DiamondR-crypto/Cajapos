@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import com.example.BuildConfig
 import com.example.data.update.Actualizaciones
 import com.example.ui.PosViewModel
@@ -126,7 +127,10 @@ fun ActualizacionesCard(viewModel: PosViewModel) {
                 }
                 if (hayNueva || bloqueo.desactualizada) {
                     OutlinedButton(
-                        onClick = { abrirDescarga(context) },
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = { abrirDescarga(context) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("boton_descargar_actualizacion")
                     ) {

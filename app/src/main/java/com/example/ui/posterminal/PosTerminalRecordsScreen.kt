@@ -123,7 +123,10 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { showExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { showExportDialog = true },
                             enabled = filteredRecords.isNotEmpty(),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

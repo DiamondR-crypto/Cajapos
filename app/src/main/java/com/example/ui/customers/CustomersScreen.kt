@@ -154,7 +154,10 @@ fun CustomersScreen(viewModel: PosViewModel) {
                 var menuTipo by remember { mutableStateOf(false) }
                 Box {
                     OutlinedButton(
-                        onClick = { menuTipo = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = { menuTipo = true },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.defaultMinSize(minHeight = 52.dp)
@@ -672,7 +675,10 @@ colors = FilterChipDefaults.filterChipColors(
 
                     Box(modifier = Modifier.width(84.dp)) {
                         OutlinedButton(
-                            onClick = { expandedPrefix = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { expandedPrefix = true },
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
@@ -733,7 +739,10 @@ colors = FilterChipDefaults.filterChipColors(
                     )
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             // El boton N/A usa el correo de respaldo del negocio (Ajustes), no el de la cuenta.
                             val defaultEmail = imprentaFallbackEmail.ifBlank { viewModel.getEffectiveAccountEmail() }
                             email = defaultEmail

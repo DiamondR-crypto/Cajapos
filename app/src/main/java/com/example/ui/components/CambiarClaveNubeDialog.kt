@@ -326,7 +326,10 @@ fun CambiarClaveNubeDialog(
                 secondWeight = 1.4f,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismissRequest,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismissRequest,
                         enabled = !isLoading,
                         modifier = mod.defaultMinSize(minHeight = 48.dp),
                         shape = RoundedCornerShape(12.dp)

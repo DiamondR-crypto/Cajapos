@@ -1751,7 +1751,10 @@ colors = FilterChipDefaults.filterChipColors(
                 breakpoint = 320.dp,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismiss,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismiss,
                         modifier = mod.defaultMinSize(minHeight = 48.dp),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -2109,7 +2112,10 @@ private fun EditPendingQuoteDialog(
                 breakpoint = 320.dp,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismiss,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismiss,
                         modifier = mod.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text("Cancelar", color = Color(0xFF94A3B8))

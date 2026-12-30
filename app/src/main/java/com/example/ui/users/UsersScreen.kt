@@ -1011,21 +1011,30 @@ private fun UserModulesSelector(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = { onSelectionChange(Screen.allSubModuleRoutes) },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { onSelectionChange(Screen.allSubModuleRoutes) },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.weight(1f).testTag("modules_select_all_button")
                 ) {
                     Text("Todos", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 OutlinedButton(
-                    onClick = { onSelectionChange(ModulePermissions.defaultRoutesForRole(roleForPreset)) },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { onSelectionChange(ModulePermissions.defaultRoutesForRole(roleForPreset)) },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.weight(1f).testTag("modules_preset_role_button")
                 ) {
                     Text("Por Rol", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
                 OutlinedButton(
-                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = {
                         onSelectionChange(
                             if (lockUsersForSelf) setOf(Screen.Users.route) else emptySet()
                         )

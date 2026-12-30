@@ -575,7 +575,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             if (!isFirebaseGoogleActive) {
                                 Toast.makeText(context, "Primero conecta tu cuenta de Google.", Toast.LENGTH_SHORT).show()
                             } else if (supabaseOnly) {
@@ -869,7 +872,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 OutlinedButton(
-                    onClick = { showTermsDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { showTermsDialog = true },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     shape = RoundedCornerShape(10.dp)
                 ) {
@@ -1800,7 +1806,10 @@ colors = FilterChipDefaults.filterChipColors(
                             }
 
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     viewModel.printFiscalTestTicket(
                                         context = context,
                                         onStatus = { },
@@ -1882,7 +1891,10 @@ colors = FilterChipDefaults.filterChipColors(
                             Text("Guardar")
                         }
                         OutlinedButton(onClick = {
-                            divisasDraft = "0"
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        divisasDraft = "0"
                             viewModel.setDivisasDiscountPct(0.0)
                         }) {
                             Text("Sin descuento")
@@ -2144,7 +2156,10 @@ colors = FilterChipDefaults.filterChipColors(
                                     Text("Guardar clave")
                                 }
                                 OutlinedButton(onClick = {
-                                    apiKeyDraft = ""
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        apiKeyDraft = ""
                                     viewModel.setGeminiCustomApiKey("")
                                     apiKeySaved = true
                                 }) {
@@ -2250,7 +2265,10 @@ colors = FilterChipDefaults.filterChipColors(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { isLearningRulesExpanded = !isLearningRulesExpanded },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { isLearningRulesExpanded = !isLearningRulesExpanded },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("ai_learning_rules_dropdown"),
@@ -2661,7 +2679,10 @@ colors = FilterChipDefaults.filterChipColors(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 isTestingImprenta = true
                                 viewModel.testImprentaDigitalAuth { success, msg ->
                                     isTestingImprenta = false
@@ -2885,7 +2906,10 @@ colors = FilterChipDefaults.filterChipColors(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 probandoPagoMovil = true
                                 pagoMovilPrueba = null
                                 viewModel.probarPagoMovil { ok, msg ->
@@ -3126,7 +3150,10 @@ colors = FilterChipDefaults.filterChipColors(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = { showChangePasswordDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { showChangePasswordDialog = true },
                             modifier = mod.defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
@@ -3142,7 +3169,10 @@ colors = FilterChipDefaults.filterChipColors(
                 // No aparece en cuentas que entran con Google: esas no tienen contraseña en Supabase.
                 if (puedeCambiarClaveNube) {
                     OutlinedButton(
-                        onClick = { showCambiarClaveNubeDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = { showCambiarClaveNubeDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -3174,7 +3204,10 @@ colors = FilterChipDefaults.filterChipColors(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json")) },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { importLauncher.launch(arrayOf("application/json")) },
                             modifier = mod.defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {

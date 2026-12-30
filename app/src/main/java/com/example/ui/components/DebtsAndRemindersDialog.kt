@@ -675,7 +675,10 @@ colors = FilterChipDefaults.filterChipColors(
                                             horizontalArrangement = Arrangement.End
                                         ) {
                                             OutlinedButton(
-                                                onClick = { selectedInvoiceForPayment = invoice },
+colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = MaterialTheme.campoFondo
+                                                ),
+                                                                                                onClick = { selectedInvoiceForPayment = invoice },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                                 shape = RoundedCornerShape(8.dp)

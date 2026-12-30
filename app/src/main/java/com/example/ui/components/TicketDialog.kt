@@ -27,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Order
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
@@ -493,7 +494,10 @@ fun TicketDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedButton(
-                                    onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { showPdfExportDialog = true },
                                     modifier = Modifier
                                         .weight(1f)
                                         .minimumInteractiveComponentSize()
@@ -507,7 +511,10 @@ fun TicketDialog(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { compartirImagen() },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { compartirImagen() },
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
@@ -535,7 +542,10 @@ fun TicketDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 OutlinedButton(
-                                    onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { showPdfExportDialog = true },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("sale_pdf_button"),
@@ -547,7 +557,10 @@ fun TicketDialog(
                                 }
 
                                 OutlinedButton(
-                                    onClick = { compartirImagen() },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { compartirImagen() },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {

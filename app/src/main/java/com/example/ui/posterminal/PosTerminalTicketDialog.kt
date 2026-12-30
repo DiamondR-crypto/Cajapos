@@ -273,7 +273,10 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             enabled = !isScanning,
@@ -634,7 +637,10 @@ colors = FilterChipDefaults.filterChipColors(
                                 modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                             )
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     scope.launch {
                                         isScanning = true
                                         val reparsed = viewModel.reparsePosTicketText(rawOcrText)

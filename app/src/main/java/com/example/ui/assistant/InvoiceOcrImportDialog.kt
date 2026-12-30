@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Product
 import com.example.ui.PosViewModel
 import com.example.ui.components.AvisoFotoNoTomadaDialog
@@ -660,7 +661,10 @@ fun InvoiceOcrImportDialog(
                                                     colors = darkFieldColors()
                                                 )
                                                 OutlinedButton(
-                                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = MaterialTheme.campoFondo
+                                                    ),
+                                                                                                        onClick = {
                                                         if (rawOcrText.isBlank() || isReparsing) return@OutlinedButton
                                                         isReparsing = true
                                                         scanError = null
@@ -693,7 +697,10 @@ fun InvoiceOcrImportDialog(
                                                     }
                                                 }
                                                 OutlinedButton(
-                                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = MaterialTheme.campoFondo
+                                                    ),
+                                                                                                        onClick = {
                                                         if (rawOcrText.isBlank() || isReparsing || isScanning) return@OutlinedButton
                                                         isReparsing = true
                                                         scanError = null
@@ -1349,7 +1356,10 @@ fun InvoiceOcrImportDialog(
                             secondWeight = 0.64f,
                             first = { mod ->
                                 OutlinedButton(
-                                    onClick = { if (!isSaving) onDismiss() },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { if (!isSaving) onDismiss() },
                                     enabled = !isSaving,
                                     modifier = mod.defaultMinSize(minHeight = 48.dp),
                                     shape = RoundedCornerShape(12.dp)

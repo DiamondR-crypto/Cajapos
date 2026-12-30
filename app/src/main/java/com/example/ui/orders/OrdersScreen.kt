@@ -696,7 +696,10 @@ private fun OrderCard(
                     }
                     if (canCharge && order.paymentStatus == OrderPaymentStatus.POR_COBRAR && order.status != OrderStatus.CANCELADO) {
                         OutlinedButton(
-                            onClick = onCharge,
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = onCharge,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) { Text("Cobrar", fontSize = 12.sp) }
                     }

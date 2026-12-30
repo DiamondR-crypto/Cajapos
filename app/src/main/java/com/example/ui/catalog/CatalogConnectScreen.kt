@@ -168,7 +168,10 @@ fun CatalogConnectScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     clipboard.setText(AnnotatedString(url))
                                     Toast.makeText(context, "Enlace copiado", Toast.LENGTH_SHORT).show()
                                 },
@@ -236,7 +239,10 @@ fun CatalogConnectScreen(
                             }
                         }
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 scope.launch {
                                     repository.desconectar()
                                     connectedNegocio = null
@@ -272,7 +278,10 @@ fun CatalogConnectScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = {
                                         scope.launch {
                                             repository.desconectar()
                                             askHasExistingCatalog = false
@@ -304,7 +313,10 @@ fun CatalogConnectScreen(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { toldToUseOwnerAccount = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { toldToUseOwnerAccount = true },
                                     enabled = !isLoading,
                                     modifier = Modifier
                                         .weight(1f)

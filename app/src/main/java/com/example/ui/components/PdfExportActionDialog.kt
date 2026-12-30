@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.campoFondo
 import com.example.utils.ExportGate
 import com.example.utils.PdfExportManager
 import kotlinx.coroutines.Dispatchers
@@ -167,7 +168,10 @@ fun PdfExportActionDialog(
                     }
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             val cleanName = if (suggestedFileName.endsWith(".pdf", ignoreCase = true)) {
                                 suggestedFileName
                             } else {

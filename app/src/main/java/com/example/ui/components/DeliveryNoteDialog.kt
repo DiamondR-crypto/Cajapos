@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.DeliveryNote
 import com.example.data.local.DeliveryNoteItem
 import com.example.ui.PosViewModel
@@ -232,7 +233,10 @@ fun DeliveryNoteDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = { showPdfExportDialog = true },
                                         modifier = Modifier
                                             .weight(1f)
                                             .minimumInteractiveComponentSize()
@@ -246,7 +250,10 @@ fun DeliveryNoteDialog(
                                     }
 
                                     OutlinedButton(
-                                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = {
                                             val file = TicketUtils.saveDeliveryNoteBitmapToFile(context, whatsappBitmap, note.id)
                                             if (file != null) {
                                                 TicketUtils.shareFile(context, file, "image/png")
@@ -294,7 +301,10 @@ fun DeliveryNoteDialog(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     OutlinedButton(
-                                        onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = { showPdfExportDialog = true },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("delivery_note_pdf_button"),
@@ -306,7 +316,10 @@ fun DeliveryNoteDialog(
                                     }
 
                                     OutlinedButton(
-                                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = {
                                             val file = TicketUtils.saveDeliveryNoteBitmapToFile(context, whatsappBitmap, note.id)
                                             if (file != null) {
                                                 TicketUtils.shareFile(context, file, "image/png")

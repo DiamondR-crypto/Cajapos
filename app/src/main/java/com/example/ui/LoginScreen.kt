@@ -259,7 +259,10 @@ private fun UserSelectionStep(
             },
             action = {
                 OutlinedButton(
-                    onClick = onAboutClick,
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = onAboutClick,
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
@@ -580,7 +583,10 @@ private fun UserSelectionStep(
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedButton(
-            onClick = onManualLoginClick,
+colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.campoFondo
+            ),
+                        onClick = onManualLoginClick,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {

@@ -327,7 +327,10 @@ colors = FilterChipDefaults.filterChipColors(
                 )
 
                 OutlinedButton(
-                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("TicketsPOS_$exportFormat", exportText))
                         Toast.makeText(context, "¡Datos $exportFormat copiados al portapapeles!", Toast.LENGTH_SHORT).show()

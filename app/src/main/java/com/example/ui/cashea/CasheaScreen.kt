@@ -663,7 +663,10 @@ private fun RegisterCasheaSettlementDialog(
             ) {
                 // Fecha de liquidación
                 OutlinedButton(
-                    onClick = { showDatePicker = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { showDatePicker = true },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()

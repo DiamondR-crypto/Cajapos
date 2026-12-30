@@ -1261,7 +1261,10 @@ private fun DeliveryNoteTotalsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
-                onClick = { onCurrencyToggle(!useBs) },
+colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.campoFondo
+                ),
+                                onClick = { onCurrencyToggle(!useBs) },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

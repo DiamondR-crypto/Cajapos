@@ -430,7 +430,10 @@ colors = FilterChipDefaults.filterChipColors(
                             )
 
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("Inventario_${exportFormat}", exportData)
                                     clipboard.setPrimaryClip(clip)

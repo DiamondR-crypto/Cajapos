@@ -278,7 +278,10 @@ fun LicenseDialog(
                                     )
                                 }
                                 OutlinedButton(
-                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = {
                                         isVerifyingCloudLicense = true
                                         viewModel.checkLicenseStatusWithServer { _, msg ->
                                             isVerifyingCloudLicense = false
@@ -445,7 +448,10 @@ fun LicenseDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 val cleanKey = keyInput.trim()
                                 if (cleanKey.isBlank()) {
                                     errorMessage = "Por favor ingresa un código de activación"

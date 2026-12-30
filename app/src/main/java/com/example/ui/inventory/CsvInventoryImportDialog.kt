@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.ResponsivePair
@@ -577,7 +578,10 @@ fun CsvInventoryImportDialog(
                     secondWeight = 1.6f,
                     first = { mod ->
                         OutlinedButton(
-                            onClick = onDismiss,
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = onDismiss,
                             enabled = !isImporting,
                             shape = RoundedCornerShape(12.dp),
                             modifier = mod.defaultMinSize(minHeight = 48.dp)
