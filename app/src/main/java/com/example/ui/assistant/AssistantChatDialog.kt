@@ -271,7 +271,9 @@ fun AssistantChatDialog(
         }
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            // El panel no se achicaba con el teclado y el renglon de escritura quedaba tapado.
+            // Con el inset del teclado, la conversacion y el campo suben y quedan a la vista.
+            modifier = Modifier.fillMaxSize().imePadding()
         ) {
             // Header
             Box(
@@ -289,8 +291,9 @@ fun AssistantChatDialog(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 ResponsiveActionRow(
-                    breakpoint = 460.dp,
-                    verticalSpacing = 6.dp,
+                    // Un solo renglon: el encabezado le robaba alto a la conversacion.
+                    breakpoint = 200.dp,
+                    verticalSpacing = 2.dp,
                     stackedActionAlignment = Alignment.End,
                     content = {
                         Row(
@@ -321,38 +324,13 @@ fun AssistantChatDialog(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Oli - Asistente Comercial IA",
+                                    "Oli",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(5.dp),
-                                        color = Color(0xFF3B82F6).copy(alpha = 0.25f)
-                                    ) {
-                                        Text(
-                                            text = currentUser?.role ?: "ADMIN",
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF93C5FD)
-                                        )
-                                    }
-                                    Text(
-                                        text = headerModeText,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = if (isLiveUiVisible) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF94A3B8),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     },
@@ -378,8 +356,8 @@ fun AssistantChatDialog(
                                             RoundedCornerShape(20.dp)
                                         )
                                         .clickable { handleToggleGeminiLive() }
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .padding(start = 10.dp, end = 4.dp)
+                                        .defaultMinSize(minWidth = 36.dp, minHeight = 32.dp)
+                                        .padding(start = 8.dp, end = 2.dp)
                                         .testTag("assistant_gemini_live_toggle")
                                 ) {
                                     if (isLiveUiVisible) {
@@ -401,8 +379,8 @@ fun AssistantChatDialog(
                                         checked = isLiveUiVisible,
                                         onCheckedChange = null,
                                         modifier = Modifier.graphicsLayer {
-                                            scaleX = 0.72f
-                                            scaleY = 0.72f
+                                            scaleX = 0.58f
+                                            scaleY = 0.58f
                                         },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
@@ -418,29 +396,38 @@ fun AssistantChatDialog(
                             IconButton(
                                 onClick = { showAssistantCapabilitiesDialog = true },
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .size(32.dp)
                                     .testTag("assistant_help_button"),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF93C5FD))
                             ) {
                                 Icon(
                                     Icons.Filled.Info,
-                                    contentDescription = "Funciones del asistente"
+                                    contentDescription = "Funciones del asistente",
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
 
                             IconButton(
                                 onClick = { viewModel.clearAssistantChat() },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                modifier = Modifier.size(32.dp),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF94A3B8))
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar Chat")
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = "Reiniciar Chat",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                modifier = Modifier.size(32.dp),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF94A3B8))
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Cerrar",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
