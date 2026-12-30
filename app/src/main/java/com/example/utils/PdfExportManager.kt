@@ -46,6 +46,12 @@ object PdfExportManager {
     private const val CONTENT_WIDTH = RIGHT_MARGIN - LEFT_MARGIN
     private const val BOTTOM_LIMIT = PAGE_HEIGHT - 38f
 
+    /** Hoja de medicion: mas alta que cualquier documento real de una sola hoja. */
+    private const val ALTO_MEDICION = 12000
+
+    /** Alto minimo de una hoja ajustada, para que un ticket corto no quede como una tirilla. */
+    private const val ALTO_MINIMO = 240
+
     private val COLOR_NAVY = Color.parseColor("#0F172A")
     private val COLOR_INDIGO = Color.parseColor("#1E3A8A")
     private val COLOR_TEXT_DARK = Color.parseColor("#0F172A")
@@ -120,13 +126,18 @@ object PdfExportManager {
     private class PagedPdfCanvas(
         private val storeName: String,
         private val runningHeaderTitle: String,
-        private val footerLeftLabel: String
+        private val footerLeftLabel: String,
+        /** Alto de la hoja. Se puede achicar para que el documento termine donde termina el contenido. */
+        private val alturaPagina: Int = PAGE_HEIGHT
     ) {
+        /** Limite inferior del contenido en esta hoja. */
+        private val limiteInferior: Float = alturaPagina - 38f
+
         val pdfDocument = PdfDocument()
         var pageNumber = 1
             private set
         var currentPage: PdfDocument.Page = pdfDocument.startPage(
-            PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+            PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create()
         )
             private set
         var canvas: Canvas = currentPage.canvas
@@ -143,12 +154,12 @@ object PdfExportManager {
         }
 
         fun ensureSpace(neededHeight: Float, onNewPage: ((Canvas) -> Unit)? = null): Boolean {
-            if (y + neededHeight <= BOTTOM_LIMIT) return false
+            if (y + neededHeight <= limiteInferior) return false
             drawFooter()
             pdfDocument.finishPage(currentPage)
             pageNumber++
             currentPage = pdfDocument.startPage(
-                PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+                PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create()
             )
             canvas = currentPage.canvas
 
@@ -176,11 +187,22 @@ object PdfExportManager {
          */
         fun drawFooter(esUltima: Boolean = false) {
             footerPaint.textAlign = Paint.Align.LEFT
-            canvas.drawText(footerLeftLabel, LEFT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
+            canvas.drawText(footerLeftLabel, LEFT_MARGIN, alturaPagina - 18f, footerPaint)
             if (esUltima && pageNumber == 1) return
             footerPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText("Página $pageNumber", RIGHT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
+            canvas.drawText("Página $pageNumber", RIGHT_MARGIN, alturaPagina - 18f, footerPaint)
         }
+
+        /** Cierra la hoja de medicion sin escribir nada. */
+        fun descartar() {
+            try {
+                pdfDocument.close()
+            } catch (_: Exception) {
+            }
+        }
+
+        /** Donde termino el contenido: sirve para saber cuanto ocupa el documento. */
+        val altoContenido: Float get() = y
 
         fun finishAndSave(outputFile: File): File? {
             return try {
@@ -201,6 +223,30 @@ object PdfExportManager {
                 null
             }
         }
+    }
+
+    /**
+     * Dibuja el documento dos veces: la primera en una hoja alta para medir cuanto ocupa, la
+     * segunda en una hoja del alto justo. Asi una factura corta no sale con media hoja en blanco.
+     * Si el contenido no entra en una hoja normal, se usa la hoja normal y pagina como siempre.
+     */
+    private fun renderAjustado(
+        outFile: File,
+        construir: (Int) -> PagedPdfCanvas,
+        dibujar: (PagedPdfCanvas) -> Unit
+    ): File? {
+        val medidor = construir(ALTO_MEDICION)
+        dibujar(medidor)
+        val altoContenido = medidor.altoContenido
+        medidor.descartar()
+        val alto = if (altoContenido + 34f <= PAGE_HEIGHT) {
+            (altoContenido + 34f).toInt().coerceAtLeast(ALTO_MINIMO)
+        } else {
+            PAGE_HEIGHT
+        }
+        val paged = construir(alto)
+        dibujar(paged)
+        return paged.finishAndSave(outFile)
     }
 
     private fun loadStoreLogo(prefs: PreferencesManager): Bitmap? {
@@ -331,15 +377,17 @@ object PdfExportManager {
         val rate = if (sale.rateBcv > 0.001) sale.rateBcv else 1.0
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Factura #${sale.id}",
             footerLeftLabel = if (prefs.isFiscalPrinter) {
                 "Comprobante Fiscal N° ${String.format(Locale.getDefault(), "%08d", sale.id)} • $storeLabel"
             } else {
                 "Documento de Control Interno • No válido como factura fiscal"
-            }
+            },
+            alturaPagina = alturaPagina
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val docBadge = if (prefs.isFiscalPrinter) {
@@ -691,8 +739,9 @@ object PdfExportManager {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paged.canvas.drawText("¡Gracias por su preferencia!", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
+        }
         val outFile = File(context.cacheDir, "Factura_${sale.id}.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
 
     // ==================== 2. PRESUPUESTO / COTIZACIÓN PDF ====================
@@ -709,11 +758,13 @@ object PdfExportManager {
         val quoteCode = quote.quoteNumber.ifBlank { "PRE-${quote.id}" }
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Presupuesto $quoteCode",
-            footerLeftLabel = "Presupuesto / Cotización $quoteCode • No válido como factura fiscal"
+            footerLeftLabel = "Presupuesto / Cotización $quoteCode • No válido como factura fiscal",
+            alturaPagina = alturaPagina
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -921,8 +972,9 @@ object PdfExportManager {
         paged.canvas.drawText("Precios referenciales sujetos a disponibilidad y variación de tasa BCV al momento de compra.", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
         val safeCode = quoteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        }
         val outFile = File(context.cacheDir, "Presupuesto_$safeCode.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
 
     // ==================== 3. NOTA DE ENTREGA PDF ====================
@@ -939,11 +991,13 @@ object PdfExportManager {
         val noteCode = note.noteNumber.ifBlank { "NE-${note.id}" }
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Nota de Entrega $noteCode",
-            footerLeftLabel = "Nota de Entrega $noteCode • No válido para crédito fiscal"
+            footerLeftLabel = "Nota de Entrega $noteCode • No válido para crédito fiscal",
+            alturaPagina = alturaPagina
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -1137,8 +1191,9 @@ object PdfExportManager {
         paged.canvas.drawText("Recibido Conforme (Firma / C.I.)", sig2X, sigLineY + 12f, paint)
 
         val safeCode = noteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        }
         val outFile = File(context.cacheDir, "Nota_Entrega_$safeCode.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
 
     // ==================== 4. REPORTE DE VENTAS Y CONTABILIDAD PDF ====================
@@ -1164,11 +1219,13 @@ object PdfExportManager {
         val sdfFile = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Reporte de Ventas ($periodLabel)",
-            footerLeftLabel = "Control Contable y de Ventas • $storeLabel • No válido como factura fiscal"
+            footerLeftLabel = "Control Contable y de Ventas • $storeLabel • No válido como factura fiscal",
+            alturaPagina = alturaPagina
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -1720,8 +1777,9 @@ object PdfExportManager {
         paged.canvas.drawText("Revisado / Contabilidad", sig2X, sigLineY + 12f, paint)
 
         val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
+        }
         val outFile = File(context.cacheDir, "Reporte_Ventas_${safePeriod}_${sdfFile.format(Date())}.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
 
     // ==================== 5. REPORTE DE INVENTARIO (PDF) ====================
