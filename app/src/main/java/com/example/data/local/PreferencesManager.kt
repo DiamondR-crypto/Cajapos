@@ -450,6 +450,10 @@ class PreferencesManager(
         get() = prefs.getBoolean("kioskEnabled", false)
         set(value) = prefs.edit().putBoolean("kioskEnabled", value).apply()
 
+    var kioskPinOnStart: Boolean
+        get() = prefs.getBoolean("kioskPinOnStart", false)
+        set(value) = prefs.edit().putBoolean("kioskPinOnStart", value).apply()
+
     // --- PANTALLA DE ACCESOS (LICENCIA) ---
 
     var accessPanelEnabled: Boolean
