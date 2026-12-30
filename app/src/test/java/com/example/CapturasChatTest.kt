@@ -98,15 +98,11 @@ class CapturasChatTest {
         capturarChat("chat-tablet-con-teclado.png")
     }
 
-    private fun ultimaFilaConColor(mapa: Bitmap, ancho: Int, alto: Int): Int {
+    private fun ultimaFilaConColor(mapa: Bitmap, ancho: Int, alto: Int, buscado: Int): Int {
         var ultima = -1
         for (y in 0 until alto) {
             for (x in 0 until ancho step 2) {
-                val color = mapa.getPixel(x, y)
-                if (android.graphics.Color.red(color) > 24 ||
-                    android.graphics.Color.green(color) > 24 ||
-                    android.graphics.Color.blue(color) > 24
-                ) {
+                if (mapa.getPixel(x, y) == buscado) {
                     ultima = y
                     break
                 }
@@ -176,13 +172,17 @@ class CapturasChatTest {
         canvas.drawColor(android.graphics.Color.BLACK)
         decor.draw(canvas)
 
-        // La captura queda como evidencia para mirar, pero no se usa para aprobar: en Robolectric
-        // el inset del teclado despachado a la ventana de la actividad no llega al contenido, asi
-        // que el alto del panel en la captura no dice nada sobre el telefono. Lo que si se
-        // comprueba aca es lo que causaba el problema: que el chat no viva en una ventana aparte.
+        // El campo de escritura se pinta con #1E293B liso (el fondo de la ventana no lo usa), asi
+        // que su ultima fila marca donde termina el renglon para escribir. Si esa fila queda arriba
+        // de la banda del teclado, el campo quedo a la vista. Con la version anterior (ventana de
+        // dialogo) el inset de la actividad no llegaba al contenido y esta comprobacion fallaba.
         val inicioTeclado = altoPantalla - teclado
-        val finPanel = ultimaFilaConColor(mapa, ancho, altoPantalla)
-        assertTrue("no se encontro el panel del chat en la captura", finPanel > 0)
+        val finCampo = ultimaFilaConColor(mapa, ancho, altoPantalla, android.graphics.Color.rgb(0x1E, 0x29, 0x3B))
+        assertTrue("no se encontro el campo de escritura del chat en la captura", finCampo > 0)
+        assertTrue(
+            "el campo de escritura termina en la fila $finCampo y el teclado empieza en $inicioTeclado",
+            finCampo < inicioTeclado
+        )
 
         val pincel = android.graphics.Paint()
         pincel.color = android.graphics.Color.parseColor("#334155")
