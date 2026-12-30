@@ -627,7 +627,7 @@ object PdfExportManager {
             paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
         }
 
-        paged.y += 14f
+        paged.y += 20f
         paged.ensureSpace(175f)
 
         // Bottom Split: Payments (Left) & Fiscal Totals (Right)
