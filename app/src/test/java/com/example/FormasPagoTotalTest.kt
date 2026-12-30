@@ -215,6 +215,49 @@ class FormasPagoTotalTest {
     }
 
     @Test
+    fun `cada metodo de pago viaja con el codigo del catalogo del proveedor`() = runBlocking {
+        val cuerpo = AtomicReference("")
+        capturarPayload(cuerpo)
+        val repo = ImprentaDigitalRepository(prefs)
+        val tasa = 100.0
+        // Una venta con los siete metodos, 1.000 Bs cada uno: 8.000 Bs en total.
+        val venta = Sale(
+            id = 23,
+            customerName = "Diana Ramirez",
+            customerDocument = "V-30275628",
+            timestamp = 1700000007000L,
+            rateBcv = tasa,
+            baseTaxableUsd = 80.0 / 1.16,
+            ivaUsd = 80.0 - 80.0 / 1.16,
+            totalUsd = 80.0,
+            totalBs = 8000.0,
+            paymentCashUsd = 10.0,
+            paymentMobileBs = 1000.0,
+            paymentCardBs = 1000.0,
+            paymentBiopagoBs = 1000.0,
+            paymentCashBs = 1000.0,
+            paymentDivisasElectronicasUsd = 10.0,
+            paymentCreditUsd = 10.0,
+            paymentCasheaUsd = 10.0,
+            fiscalDocNumber = "00000023",
+            fiscalStatus = "PENDIENTE"
+        )
+
+        val resultado = repo.emitirFacturaFiscal(venta, items(80.0))
+        assertTrue("deberia emitir: ${resultado.exceptionOrNull()?.message}", resultado.isSuccess)
+
+        val json = JSONObject(cuerpo.get())
+        val porDescripcion = formasPago(json).associate { it.getString("Descripcion") to it.getString("Forma") }
+        assertEquals("09", porDescripcion["Efectivo Divisas"])
+        assertEquals("02", porDescripcion["Pago Movil"])
+        assertEquals("05", porDescripcion["Tarjeta de Debito"])
+        assertEquals("08", porDescripcion["Efectivo Bolivares"])
+        assertEquals("05", porDescripcion["Biopago"])
+        assertEquals("03", porDescripcion["Divisas Electronicas"])
+        assertEquals("99", porDescripcion["Cashea"])
+    }
+
+    @Test
     fun `un rechazo de la imprenta devuelve el numero reservado`() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/Emision") { exchange ->

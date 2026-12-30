@@ -357,25 +357,29 @@ internal fun construirFormasPagoFiscal(
     val totalAPagarBs = totalFiscalBs + igtfBs
     val tasa = String.format(Locale.US, "%.4f", sale.rateBcv)
 
+    // Codigos del catalogo del proveedor (IT-21-01-01 V02, "Formas de Pago"): 02 Pago Movil,
+    // 03 Transferencia de fondos, 05 Tarjeta de Debito, 08 Efectivo Moneda Curso Legal,
+    // 09 Efectivo Divisas y 99 Otros medios de pago para Cashea. Biopago no tiene codigo propio:
+    // es un debito con huella por el punto, va como 05 con su descriptor.
     val lineas = mutableListOf<LineaFormaPago>()
     if (sale.paymentCashUsd > 0.001) {
-        lineas.add(LineaFormaPago("Efectivo Divisa", "01", sale.paymentCashUsd * sale.rateBcv, tasa, true))
+        lineas.add(LineaFormaPago("Efectivo Divisas", "09", sale.paymentCashUsd * sale.rateBcv, tasa, true))
     }
     if (sale.paymentMobileBs > 0.001) {
         lineas.add(LineaFormaPago("Pago Movil", "02", sale.paymentMobileBs, "0.0000", false))
     }
     if (sale.paymentCardBs > 0.001) {
-        lineas.add(LineaFormaPago("Tarjeta de Credito / Debito", "03", sale.paymentCardBs, "0.0000", false))
+        lineas.add(LineaFormaPago("Tarjeta de Debito", "05", sale.paymentCardBs, "0.0000", false))
     }
     if (sale.paymentCashBs > 0.001) {
-        lineas.add(LineaFormaPago("Efectivo Bolivares", "01", sale.paymentCashBs, "0.0000", false))
+        lineas.add(LineaFormaPago("Efectivo Bolivares", "08", sale.paymentCashBs, "0.0000", false))
     }
     if (sale.paymentBiopagoBs > 0.001) {
-        lineas.add(LineaFormaPago("Biopago", "03", sale.paymentBiopagoBs, "0.0000", false))
+        lineas.add(LineaFormaPago("Biopago", "05", sale.paymentBiopagoBs, "0.0000", false))
     }
     if (sale.paymentDivisasElectronicasUsd > 0.001) {
         lineas.add(
-            LineaFormaPago("Divisas Electronicas", "02", sale.paymentDivisasElectronicasUsd * sale.rateBcv, tasa, true)
+            LineaFormaPago("Divisas Electronicas", "03", sale.paymentDivisasElectronicasUsd * sale.rateBcv, tasa, true)
         )
     }
     if (sale.paymentCasheaUsd > 0.001) {
