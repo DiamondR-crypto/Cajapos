@@ -544,6 +544,14 @@ class PreferencesManager(
         get() = prefs.getString("imprentaNumeroDesde", "") ?: ""
         set(value) = prefs.edit().putString("imprentaNumeroDesde", value.trim().take(20)).apply()
 
+    /**
+     * Si el numero de arranque lo cargo el usuario a mano. Mientras sea false, el campo sigue
+     * solo al ultimo documento que informa la imprenta.
+     */
+    var imprentaNumeroDesdeManual: Boolean
+        get() = prefs.getBoolean("imprentaNumeroDesdeManual", false)
+        set(value) = prefs.edit().putBoolean("imprentaNumeroDesdeManual", value).apply()
+
     /** Codigo de sucursal con el que se emite. Va en el payload de Emision, campo sucursal. */
     var imprentaSucursal: String
         get() = prefs.getString("imprentaSucursal", "0001") ?: "0001"

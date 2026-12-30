@@ -2650,6 +2650,11 @@ colors = ButtonDefaults.outlinedButtonColors(
 
                 // Numeracion y sucursal: se guardan en la configuracion de la cuenta.
                 var numeroDesdeDraft by remember { mutableStateOf(viewModel.prefs.imprentaNumeroDesde) }
+                // Si el usuario no lo cargo a mano, el campo sigue solo al ultimo documento que
+                // informa la imprenta y se refresca al abrir la pantalla y despues de cada emision.
+                val numeroDesdeState by viewModel.numeroDesde.collectAsStateWithLifecycle()
+                val numeroDesdeManual by viewModel.numeroDesdeManual.collectAsStateWithLifecycle()
+                LaunchedEffect(numeroDesdeState) { numeroDesdeDraft = numeroDesdeState }
                 var sucursalDraft by remember { mutableStateOf(viewModel.prefs.imprentaSucursal) }
                 ResponsivePair(
                     breakpoint = 380.dp,
@@ -2667,7 +2672,14 @@ colors = ButtonDefaults.outlinedButtonColors(
                                 viewModel.setImprentaNumeroDesde(numeroDesdeDraft)
                             },
                             label = { Text("Número desde el que intentar") },
-                            placeholder = { Text("Vacío: desde el último emitido") },
+                            placeholder = { Text("Vacío: sigue a la imprenta") },
+                            supportingText = {
+                                Text(
+                                    if (numeroDesdeManual) "Origen: lo cargaste vos. Después de emitir vuelve a seguir a la imprenta."
+                                    else "Origen: lo informó la imprenta.",
+                                    fontSize = 10.sp
+                                )
+                            },
                             singleLine = true,
                             modifier = mod.bringIntoViewOnFocus(),
                             shape = RoundedCornerShape(12.dp)

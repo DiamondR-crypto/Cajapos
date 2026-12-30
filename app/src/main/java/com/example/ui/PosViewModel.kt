@@ -1814,10 +1814,27 @@ class PosViewModel(
     private val _ultimoNumeroImprenta = MutableStateFlow("")
     val ultimoNumeroImprenta = _ultimoNumeroImprenta.asStateFlow()
 
+    /** Numero de arranque vigente y de donde salio, para mostrarlo en Ajustes. */
+    private val _numeroDesde = MutableStateFlow(prefs.imprentaNumeroDesde)
+    val numeroDesde = _numeroDesde.asStateFlow()
+    private val _numeroDesdeManual = MutableStateFlow(prefs.imprentaNumeroDesdeManual)
+    val numeroDesdeManual = _numeroDesdeManual.asStateFlow()
+
     fun refrescarUltimoNumeroImprenta() {
         viewModelScope.launch {
             val ultimo = imprentaDigitalRepository.ultimoNumeroEmitido().getOrNull()
-            if (!ultimo.isNullOrBlank()) _ultimoNumeroImprenta.value = ultimo.trim()
+            if (ultimo.isNullOrBlank()) return@launch
+            _ultimoNumeroImprenta.value = ultimo.trim()
+            // Si el usuario no cargo el numero a mano, el campo sigue a la imprenta: se pone el
+            // siguiente al ultimo emitido, que es el primero que va a probar la proxima venta.
+            if (!prefs.imprentaNumeroDesdeManual) {
+                val cifras = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
+                val siguiente = cifras?.toLongOrNull()?.plus(1)
+                if (siguiente != null) {
+                    prefs.imprentaNumeroDesde = siguiente.toString().padStart(cifras.length, '0')
+                    _numeroDesde.value = prefs.imprentaNumeroDesde
+                }
+            }
         }
     }
 
@@ -1890,7 +1907,12 @@ class PosViewModel(
      */
     /** Numero de documento desde el que intentar emitir. Vacio = desde UltimoDocumento. */
     fun setImprentaNumeroDesde(valor: String) {
-        prefs.imprentaNumeroDesde = valor.filter { it.isDigit() }
+        val limpio = valor.filter { it.isDigit() }
+        prefs.imprentaNumeroDesde = limpio
+        // Si escribe algo, el numero pasa a ser suyo hasta que emita de nuevo.
+        prefs.imprentaNumeroDesdeManual = limpio.isNotBlank()
+        _numeroDesde.value = limpio
+        _numeroDesdeManual.value = prefs.imprentaNumeroDesdeManual
     }
 
     /** Codigo de sucursal con el que se emite. */
@@ -4082,6 +4104,8 @@ class PosViewModel(
                             }.orEmpty()
                             val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                             repository.updateSale(updatedFiscal)
+                            prefs.imprentaNumeroDesdeManual = false
+                            _numeroDesdeManual.value = false
                             refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
@@ -4090,6 +4114,8 @@ class PosViewModel(
                             android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
                             val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                             repository.updateSale(updatedFiscal)
+                            prefs.imprentaNumeroDesdeManual = false
+                            _numeroDesdeManual.value = false
                             refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         }
