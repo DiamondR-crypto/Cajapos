@@ -36,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +51,7 @@ import com.example.data.local.Product
 import com.example.ui.assistant.AssistantChatDialog
 import com.example.ui.cashea.CasheaScreen
 import com.example.ui.customers.CustomersScreen
+import com.example.ui.theme.campoFondo
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.delivery.DeliveryNotesScreen
 import com.example.ui.expenses.ExpensesScreen
@@ -866,38 +869,30 @@ fun MainApp(viewModel: PosViewModel) {
                                     }
                                 }
 
-                                // Backup Mode status pill
+                                // Estado de la nube: solo el icono, sin texto, para no gastar ancho.
+                                // El color y el icono dicen el estado: verde conectado, rojo sin
+                                // conexion, y el nombre queda en la descripcion para lectores de pantalla.
                                 val isCloudSyncActive = backupMode == "SUPABASE" || backupMode == "GOOGLE_CLOUD"
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (isCloudSyncActive)
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    else
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(end = 16.dp)
+                                val nombreNube = when (backupMode) {
+                                    "SUPABASE" -> "Nube Supabase"
+                                    "GOOGLE_CLOUD" -> "Nube Google"
+                                    else -> "Offline"
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.campoFondo)
+                                        .semantics { contentDescription = "Estado de la nube: $nombreNube" },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            if (isCloudSyncActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                            contentDescription = null,
-                                            tint = if (isCloudSyncActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = when (backupMode) {
-                                                "SUPABASE" -> "Nube Supabase"
-                                                "GOOGLE_CLOUD" -> "Nube Google"
-                                                else -> "Offline"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                                    Icon(
+                                        if (isCloudSyncActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (isCloudSyncActive) Color(0xFF059669) else Color(0xFFDC2626),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         )
