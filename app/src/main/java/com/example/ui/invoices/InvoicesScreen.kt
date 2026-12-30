@@ -72,6 +72,8 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Facturas, 1: Notas de Entrega, 2: En Espera, 3: Presupuestos
     var selectedSale by remember { mutableStateOf<Sale?>(null) }
     var saleForQuickPdf by remember { mutableStateOf<Sale?>(null) }
+    // Nota de credito (02) o de debito (03) sobre una factura ya emitida.
+    var notaParaEmitir by remember { mutableStateOf<Pair<Sale, String>?>(null) }
     var saleToVoid by remember { mutableStateOf<Sale?>(null) }
     var showPeriodReportPdfDialog by remember { mutableStateOf(false) }
     var selectedDeliveryNote by remember { mutableStateOf<DeliveryNote?>(null) }
@@ -686,6 +688,42 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                             ) {
                                                 Text("Ver Ticket", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             }
+                                            if (!sale.anulada && sale.fiscalControlNumber.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        notaParaEmitir = sale to com.example.data.repository.TIPO_NOTA_CREDITO
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_nota_credito_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.notaCreditoNumero.isBlank()) "N. Crédito" else "NC ${sale.notaCreditoNumero}",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF166534)
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        notaParaEmitir = sale to com.example.data.repository.TIPO_NOTA_DEBITO
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_nota_debito_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.notaDebitoNumero.isBlank()) "N. Débito" else "ND ${sale.notaDebitoNumero}",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF92400E)
+                                                    )
+                                                }
+                                            }
                                             if (!sale.anulada) {
                                                 TextButton(
                                                     onClick = { saleToVoid = sale },
@@ -1070,6 +1108,57 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             viewModel = viewModel,
             initialTab = debtsInitialTab,
             onDismiss = { showDebtsDialog = false }
+        )
+    }
+
+    notaParaEmitir?.let { (sale, tipo) ->
+        val esCredito = tipo == com.example.data.repository.TIPO_NOTA_CREDITO
+        var motivo by remember(sale.id, tipo) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { notaParaEmitir = null },
+            title = {
+                Text(
+                    if (esCredito) "Nota de crédito de la factura #${sale.id}"
+                    else "Nota de débito de la factura #${sale.id}",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Se emite contra el documento ${sale.fiscalDocNumber} " +
+                            "(control ${sale.fiscalControlNumber}). El motivo es obligatorio.",
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = motivo,
+                        onValueChange = { motivo = it.take(255) },
+                        label = { Text("Motivo") },
+                        placeholder = { Text(if (esCredito) "Devolución de mercancía" else "Intereses por mora") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val m = motivo.trim()
+                        if (m.isBlank()) {
+                            Toast.makeText(context, "Escribí el motivo de la nota.", Toast.LENGTH_LONG).show()
+                        } else {
+                            viewModel.emitirNotaFiscal(sale.id, tipo, m) { ok, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                            notaParaEmitir = null
+                        }
+                    }
+                ) { Text(if (esCredito) "Emitir nota de crédito" else "Emitir nota de débito") }
+            },
+            dismissButton = {
+                TextButton(onClick = { notaParaEmitir = null }) { Text("Cancelar") }
+            }
         )
     }
 

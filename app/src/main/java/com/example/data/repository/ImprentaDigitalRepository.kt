@@ -46,8 +46,28 @@ fun numeroControlConAncho(control: String, numeroDocumento: String): String {
     return prefijo + cifras.padStart(doc.length, '0')
 }
 
+/**
+ * Factura que afecta una nota de credito o de debito, con los campos que pide la imprenta en
+ * IdentificacionDocumento (regla 0108 del swagger: obligatorios en las notas 02 y 03).
+ */
+data class FacturaAfectada(
+    /** Numero de CONTROL de la factura original (asi lo define el swagger), no el de documento. */
+    val numeroControl: String,
+    /** Fecha de emision de la factura original, dd/MM/yyyy. */
+    val fechaEmision: String,
+    /** Monto total de la factura original, en bolivares. */
+    val montoBs: Double,
+    /** Motivo de la nota. Obligatorio. */
+    val motivo: String
+)
+
 /** Cuantos numeros se prueban como maximo antes de dejar la factura pendiente. */
 const val MAX_INTENTOS_NUMERO_FISCAL = 10
+
+/** Codigos de tipo de documento de la API (no los del CUFE): 02 credito, 03 debito. */
+const val TIPO_FACTURA = "01"
+const val TIPO_NOTA_CREDITO = "02"
+const val TIPO_NOTA_DEBITO = "03"
 
 /**
  * Como tratar la respuesta de la imprenta. Sale de la tabla de codigos del instructivo
@@ -360,7 +380,11 @@ class ImprentaDigitalRepository(
         items: List<SaleItem>,
         customerEmail: String = "",
         customerPhone: String = "",
-        customerAddress: String = ""
+        customerAddress: String = "",
+        /** 01 factura, 02 nota de credito, 03 nota de debito (codigos de la API). */
+        tipoDocumento: String = "01",
+        /** Solo para notas 02 y 03: la factura que se acredita o debita. */
+        afectada: FacturaAfectada? = null
     ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
@@ -557,19 +581,27 @@ class ImprentaDigitalRepository(
             val payload = mapOf(
                 "DocumentoElectronico" to mapOf(
                     "Encabezado" to mapOf(
-                        "IdentificacionDocumento" to mapOf(
-                            "TipoDocumento" to "01", // Factura
-                            "TipoTransaccion" to "01",
-                            "NumeroDocumento" to numeroDoc,
-                            "FechaEmision" to fechaStr,
-                            "FechaVencimiento" to fechaStr,
-                            "HoraEmision" to horaStr,
-                            "TipoDePago" to "Inmediato",
-                            "Serie" to "",
-                            "Sucursal" to prefs.imprentaSucursal.ifBlank { "0001" },
-                            "TipoDeVenta" to "Interna",
-                            "Moneda" to "VES"
-                        ),
+                        "IdentificacionDocumento" to buildMap {
+                            put("TipoDocumento", tipoDocumento)
+                            put("TipoTransaccion", "01")
+                            put("NumeroDocumento", numeroDoc)
+                            put("FechaEmision", fechaStr)
+                            put("FechaVencimiento", fechaStr)
+                            put("HoraEmision", horaStr)
+                            put("TipoDePago", "Inmediato")
+                            put("Serie", "")
+                            put("Sucursal", prefs.imprentaSucursal.ifBlank { "0001" })
+                            put("TipoDeVenta", "Interna")
+                            put("Moneda", "VES")
+                            // Campos del documento afectado: obligatorios en las notas 02 y 03.
+                            if (afectada != null) {
+                                put("SerieFacturaAfectada", "")
+                                put("NumeroFacturaAfectada", afectada.numeroControl)
+                                put("FechaFacturaAfectada", afectada.fechaEmision)
+                                put("MontoFacturaAfectada", String.format(Locale.US, "%.2f", afectada.montoBs))
+                                put("ComentarioFacturaAfectada", afectada.motivo.take(255))
+                            }
+                        },
                         "Vendedor" to mapOf(
                             "Codigo" to "001",
                             "Nombre" to sale.cashierName.ifBlank { "Cajero" },
@@ -680,6 +712,11 @@ class ImprentaDigitalRepository(
             // numero: el numero usado es el que queda guardado en la venta.
             val numerosProbados = mutableListOf<String>()
             var numeroActual = numeroDoc
+            if (tipoDocumento != "01") {
+                // Las notas llevan su propia numeracion: arrancan en su primer numero, no en el
+                // de la factura que afectan. UltimoDocumento y la reserva corrigen el arranque.
+                numeroActual = "00000001"
+            }
 
             // Primer numero a probar: el mayor entre el de la venta, el que se configuro en
             // Ajustes y el siguiente al ultimo que emitio la imprenta. Se calcula antes de
@@ -694,7 +731,7 @@ class ImprentaDigitalRepository(
                     Log.i(TAG, "Numero de arranque configurado: $numeroActual")
                 }
             }
-            ultimoNumeroEmitido().getOrNull()?.let { ultimo ->
+            ultimoNumeroEmitido(tipoDocumento).getOrNull()?.let { ultimo ->
                 val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
                 val ultimoNum = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)?.toLongOrNull()
                 val actualNum = cifras.toLongOrNull()
@@ -713,7 +750,7 @@ class ImprentaDigitalRepository(
             // compartido se lleva por cuenta + sucursal + tipo de documento.
             val serieFiscal = ""
             val sucursalFiscal = prefs.imprentaSucursal.trim()
-            val tipoFiscal = "01"
+            val tipoFiscal = tipoDocumento
             var numeroDeLaNube: Long? = null
             reservaNumero?.let { reserva ->
                 val primero = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1)?.toLongOrNull() ?: 1L
@@ -829,6 +866,60 @@ class ImprentaDigitalRepository(
     }
 
     /**
+     * Emite una nota de credito (02) o de debito (03) sobre una factura ya emitida.
+     *
+     * Va por el mismo endpoint de emision y con los cinco campos del documento afectado que
+     * define el swagger. El numero de la nota sale de su propia numeracion, no del de la factura.
+     */
+    suspend fun emitirNotaFiscal(
+        sale: Sale,
+        items: List<SaleItem>,
+        tipo: String,
+        motivo: String,
+        customerEmail: String = "",
+        customerPhone: String = "",
+        customerAddress: String = ""
+    ): Result<Map<String, Any>> {
+        if (tipo != TIPO_NOTA_CREDITO && tipo != TIPO_NOTA_DEBITO) {
+            return Result.failure(ImprentaRechazada("Tipo de nota inválido: $tipo"))
+        }
+        if (sale.fiscalControlNumber.isBlank()) {
+            return Result.failure(
+                ImprentaRechazada(
+                    "La factura #${sale.id} no tiene número de control. Primero hay que emitirla: " +
+                        "una nota necesita la factura que afecta."
+                )
+            )
+        }
+        if (motivo.isBlank()) {
+            return Result.failure(ImprentaRechazada("La nota necesita un motivo."))
+        }
+        val afectada = FacturaAfectada(
+            numeroControl = sale.fiscalControlNumber.trim(),
+            fechaEmision = fechaDeLaFactura(sale),
+            montoBs = if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * sale.rateBcv,
+            motivo = motivo.trim()
+        )
+        return emitirFacturaFiscal(
+            sale = sale,
+            items = items,
+            customerEmail = customerEmail,
+            customerPhone = customerPhone,
+            customerAddress = customerAddress,
+            tipoDocumento = tipo,
+            afectada = afectada
+        )
+    }
+
+    /** Fecha de la factura en dd/MM/yyyy: la que informo la imprenta o, si falta, la de la venta. */
+    private fun fechaDeLaFactura(sale: Sale): String {
+        val asignada = sale.fiscalAssignedAt.trim()
+        val partes = Regex("^(\\d{2}/\\d{2}/\\d{4})").find(asignada)?.groupValues?.get(1)
+        if (partes != null) return partes
+        return SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date(sale.timestamp))
+    }
+
+    /**
      * Ultimo documento que la imprenta emitio para la serie y el tipo. Sirve para arrancar la
      * numeracion donde va la imprenta y no desde el numero viejo que tenga guardado la venta.
      */
@@ -842,7 +933,7 @@ class ImprentaDigitalRepository(
         reserva.reiniciar(numero, "", prefs.imprentaSucursal.trim(), "01")
     }
 
-    suspend fun ultimoNumeroEmitido(): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun ultimoNumeroEmitido(tipoDocumento: String = "01"): Result<String> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
         }
@@ -862,7 +953,7 @@ class ImprentaDigitalRepository(
             val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
             val response = service.ultimoDocumento(
                 authHeader,
-                mapOf("serie" to "", "tipoDocumento" to "01")
+                mapOf("serie" to "", "tipoDocumento" to tipoDocumento)
             )
             Log.i(TAG, "UltimoDocumento http=${response.code()} cuerpo=${response.body() ?: response.errorBody()?.string()}")
             if (!response.isSuccessful) {
@@ -940,7 +1031,10 @@ class ImprentaDigitalRepository(
         }
     }
 
-    suspend fun consultarEstadoDocumento(numeroDocumento: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun consultarEstadoDocumento(
+        numeroDocumento: String,
+        tipoDocumentoEstado: String = "01"
+    ): Result<String> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
         }
@@ -968,7 +1062,7 @@ class ImprentaDigitalRepository(
             val numeroSinCeros = cleanNumber.trimStart('0').ifBlank { "0" }
             val body = mapOf<String, Any>(
                 "serie" to "",
-                "tipoDocumento" to "01",
+                "tipoDocumento" to tipoDocumentoEstado,
                 "numeroDocumento" to numeroSinCeros
             )
             val response = service.consultarEstado(authHeader, body)

@@ -1714,6 +1714,59 @@ class PosViewModel(
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
 
     /**
+     * Emite una nota de credito (02) o de debito (03) contra una factura ya emitida.
+     * Guarda en la venta el numero y el control de la nota para poder mostrarla despues.
+     */
+    fun emitirNotaFiscal(
+        saleId: Int,
+        tipo: String,
+        motivo: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO && sale.notaCreditoNumero.isNotBlank()) {
+                onResult(false, "Esta factura ya tiene nota de crédito: ${sale.notaCreditoNumero}.")
+                return@launch
+            }
+            if (tipo == com.example.data.repository.TIPO_NOTA_DEBITO && sale.notaDebitoNumero.isNotBlank()) {
+                onResult(false, "Esta factura ya tiene nota de débito: ${sale.notaDebitoNumero}.")
+                return@launch
+            }
+            val items = repository.getItemsForSaleDirect(saleId)
+            val cliente = repository.getCustomerByDocument(sale.customerDocument)
+            val res = imprentaDigitalRepository.emitirNotaFiscal(
+                sale = sale,
+                items = items,
+                tipo = tipo,
+                motivo = motivo,
+                customerEmail = cliente?.email.orEmpty().ifBlank { sale.customerEmail },
+                customerPhone = cliente?.phone.orEmpty(),
+                customerAddress = cliente?.address.orEmpty()
+            )
+            res.onSuccess { resp ->
+                val numeroNota = leerNumeroDeRespuesta(resp)
+                val controlNota = numeroControlConAncho(leerControlDeRespuesta(resp), numeroNota)
+                val actualizada = if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO) {
+                    sale.copy(notaCreditoNumero = numeroNota, notaCreditoControl = controlNota)
+                } else {
+                    sale.copy(notaDebitoNumero = numeroNota, notaDebitoControl = controlNota)
+                }
+                repository.updateSale(actualizada)
+                cloudSyncRepository.enqueueSaleUpdate(actualizada)
+                val etiqueta = if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO) "Nota de crédito" else "Nota de débito"
+                onResult(true, "$etiqueta emitida: documento $numeroNota, control $controlNota.")
+            }.onFailure { err ->
+                onResult(false, "No se pudo emitir la nota: ${err.message}")
+            }
+        }
+    }
+
+    /**
      * Reinicia el contador compartido de numeros de control.
      *
      * El numero sale del campo "Numero desde el que intentar" y, si el campo esta vacio, del

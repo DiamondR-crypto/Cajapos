@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 40,
+    version = 41,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -349,6 +349,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Notas de credito y de debito emitidas contra una factura. Se guardan el numero y el
+         * numero de control que devuelve la imprenta, para poder mostrarlas y no emitirlas dos veces.
+         */
+        val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaCreditoNumero` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaCreditoControl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaDebitoNumero` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaDebitoControl` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_39_40 = object : Migration(39, 40) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
@@ -402,6 +415,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_35_36,
                     MIGRATION_36_37,
                     MIGRATION_38_39,
+                    MIGRATION_40_41,
                     MIGRATION_39_40,
                     MIGRATION_37_38
                 )

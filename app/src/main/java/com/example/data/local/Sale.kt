@@ -63,6 +63,13 @@ data class Sale(
     val fiscalControlRange: String = "",
     @ColumnInfo(defaultValue = "''")
     val fiscalConsultUrl: String = "",
+
+    /** Nota de credito emitida contra esta factura: numero de documento y numero de control. */
+    val notaCreditoNumero: String = "",
+    val notaCreditoControl: String = "",
+    /** Nota de debito emitida contra esta factura. */
+    val notaDebitoNumero: String = "",
+    val notaDebitoControl: String = "",
     /** Anulada: la venta queda registrada (no se borra) pero no cuenta en totales ni en caja. */
     @ColumnInfo(defaultValue = "0")
     val anulada: Boolean = false,
