@@ -1903,6 +1903,12 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.DIVISAS, it) }
                     )
                     FilaMetodoPago(
+                        titulo = "Efectivo Bs",
+                        detalle = "Billetes en bolívares. Va aparte del efectivo en divisas.",
+                        activo = metodosPago.efectivoBs,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.EFECTIVO_BS, it) }
+                    )
+                    FilaMetodoPago(
                         titulo = "Punto de venta / tarjeta",
                         detalle = "Cobro con el punto de venta en bolívares.",
                         activo = metodosPago.punto,
@@ -1913,6 +1919,12 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         detalle = "Débito con huella por el punto de venta, en bolívares. Va aparte del punto común.",
                         activo = metodosPago.biopago,
                         onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.BIOPAGO, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Divisas electrónicas",
+                        detalle = "Dólares que entran por transferencia o zinli, no en efectivo.",
+                        activo = metodosPago.divisasElectronicas,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.DIVISAS_ELECTRONICAS, it) }
                     )
                     FilaMetodoPago(
                         titulo = "Pago móvil",

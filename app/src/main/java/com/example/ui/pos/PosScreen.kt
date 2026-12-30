@@ -1502,6 +1502,8 @@ fun CheckoutDialog(
     var mobileBsInput by remember { mutableStateOf("") }
     var cardBsInput by remember { mutableStateOf("") }
     var biopagoBsInput by remember { mutableStateOf("") }
+    var efectivoBsInput by remember { mutableStateOf("") }
+    var divisasElectronicasInput by remember { mutableStateOf("") }
     var casheaUsdInput by remember { mutableStateOf("") }
     var creditUsdInput by remember { mutableStateOf("") }
     var creditDueDateDays by remember { mutableStateOf(15) }
@@ -1559,6 +1561,9 @@ fun CheckoutDialog(
     val paidMobileBs = if (metodosPago.pagoMovil) parseUserAmount(mobileBsInput) else 0.0
     val paidCardBs = if (metodosPago.punto) parseUserAmount(cardBsInput) else 0.0
     val paidBiopagoBs = if (metodosPago.biopago) parseUserAmount(biopagoBsInput) else 0.0
+    val paidEfectivoBs = if (metodosPago.efectivoBs) parseUserAmount(efectivoBsInput) else 0.0
+    val paidDivisasElectronicasUsd =
+        if (metodosPago.divisasElectronicas) parseUserAmount(divisasElectronicasInput) else 0.0
     val paidCasheaUsd = if (metodosPago.cashea) parseUserAmount(casheaUsdInput) else 0.0
     val paidCreditUsd = if (metodosPago.credito) parseUserAmount(creditUsdInput) else 0.0
 
@@ -1566,6 +1571,7 @@ fun CheckoutDialog(
     val paidMobileUsd = paidMobileBs / effectiveRate
     val paidCardUsd = paidCardBs / effectiveRate
     val paidBiopagoUsd = paidBiopagoBs / effectiveRate
+    val paidEfectivoBsUsd = paidEfectivoBs / effectiveRate
 
     // 3% IGTF applies exclusively on payments made in foreign currency (divisas en efectivo)
     val igtfUsd = if (paidCashUsd > 0.001) paidCashUsd * 0.03 else 0.0
@@ -1574,7 +1580,8 @@ fun CheckoutDialog(
     val totalDueUsd = productsTotalUsd + igtfUsd
     val totalDueBs = (productsTotalUsd * effectiveRate) + igtfBs
 
-    val totalPaidUsd = paidCashUsd + paidMobileUsd + paidCardUsd + paidBiopagoUsd + paidCasheaUsd + paidCreditUsd
+    val totalPaidUsd = paidCashUsd + paidMobileUsd + paidCardUsd + paidBiopagoUsd +
+        paidEfectivoBsUsd + paidDivisasElectronicasUsd + paidCasheaUsd + paidCreditUsd
 
     // Difference
     val remainingUsd = totalDueUsd - totalPaidUsd
@@ -1884,6 +1891,55 @@ fun CheckoutDialog(
                     }
                 }
 
+                // 2.5. Efectivo Bs: billetes en bolivares, distinto del efectivo en divisas
+                if (metodosPago.efectivoBs) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Efectivo Bs", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
+                                        efectivoBsInput = String.format("%.2f", neededBs).replace(",", ".")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = efectivoBsInput,
+                            onValueChange = { efectivoBsInput = it },
+                            label = { Text("Monto en Bolívares") },
+                            placeholder = { Text("0.00") },
+                            trailingIcon = {
+                                if (paidEfectivoBsUsd > 0.001) {
+                                    Text(
+                                        "\$${String.format("%.2f", paidEfectivoBsUsd)}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
+                }
+
                 // 3. Punto de Venta / Tarjeta (Bs) with live subtraction
                 if (metodosPago.punto) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1970,6 +2026,54 @@ fun CheckoutDialog(
                                 if (paidBiopagoUsd > 0.001) {
                                     Text(
                                         "\$${String.format("%.2f", paidBiopagoUsd)}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
+                }
+
+                // 3.45. Divisas electronicas ($ USD): transferencia o zinli, no efectivo
+                if (metodosPago.divisasElectronicas) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Divisas Electrónicas (\$ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        divisasElectronicasInput = String.format(java.util.Locale.US, "%.2f", remainingUsd)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = divisasElectronicasInput,
+                            onValueChange = { divisasElectronicasInput = it },
+                            label = { Text("Monto en Dólares") },
+                            placeholder = { Text("0.00") },
+                            trailingIcon = {
+                                if (paidDivisasElectronicasUsd > 0.001) {
+                                    Text(
+                                        "Bs. ${String.format("%.2f", paidDivisasElectronicasUsd * effectiveRate)}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -2369,6 +2473,8 @@ fun CheckoutDialog(
                                     paymentMobileBs = paidMobileBs,
                                     paymentCardBs = paidCardBs,
                                     paymentBiopagoBs = paidBiopagoBs,
+                                    paymentCashBs = paidEfectivoBs,
+                                    paymentDivisasElectronicasUsd = paidDivisasElectronicasUsd,
                                     paymentCreditUsd = paidCreditUsd,
                                     paymentCasheaUsd = paidCasheaUsd,
                                     creditDueDate = creditDueTimestamp,

@@ -540,6 +540,14 @@ object PdfExportManager {
         if (sale.paymentBiopagoBs > 0.001) {
             payEntries.add("Biopago" to fmtBs(sale.paymentBiopagoBs))
         }
+        if (sale.paymentCashBs > 0.001) {
+            payEntries.add("Efectivo Bs" to fmtBs(sale.paymentCashBs))
+        }
+        if (sale.paymentDivisasElectronicasUsd > 0.001) {
+            payEntries.add(
+                "Divisas Electrónicas" to "${fmtUsd(sale.paymentDivisasElectronicasUsd)} (${fmtBs(sale.paymentDivisasElectronicasUsd * rate)})"
+            )
+        }
         if (sale.paymentCardBs > 0.001) {
             payEntries.add("Punto / Tarjeta" to fmtBs(sale.paymentCardBs))
         }

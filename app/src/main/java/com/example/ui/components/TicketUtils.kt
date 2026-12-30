@@ -227,6 +227,10 @@ object TicketUtils {
             canvas.drawText("Efectivo Recibido: Bs. ${String.format("%.2f", cashBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
+        if (sale.paymentCashBs > 0) {
+            canvas.drawText("Efectivo Bs: Bs. ${String.format("%.2f", sale.paymentCashBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
         if (sale.paymentMobileBs > 0) {
             canvas.drawText("Pago Móvil: Bs. ${String.format("%.2f", sale.paymentMobileBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
@@ -237,6 +241,11 @@ object TicketUtils {
         }
         if (sale.paymentBiopagoBs > 0) {
             canvas.drawText("Biopago: Bs. ${String.format("%.2f", sale.paymentBiopagoBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
+        if (sale.paymentDivisasElectronicasUsd > 0.001) {
+            val divisasElecBs = sale.paymentDivisasElectronicasUsd * rate
+            canvas.drawText("Divisas Electrónicas: Bs. ${String.format("%.2f", divisasElecBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
         if (sale.paymentCasheaUsd > 0.001) {

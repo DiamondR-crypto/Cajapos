@@ -22,6 +22,10 @@ data class Sale(
     val paymentCardBs: Double,
     /** Cobrado por Biopago (debito con huella por el punto). Va aparte del punto comun. */
     val paymentBiopagoBs: Double = 0.0,
+    /** Efectivo en bolivares. Va aparte del efectivo en divisas, que se registra en dolares. */
+    val paymentCashBs: Double = 0.0,
+    /** Divisas electronicas: dolares que entran por transferencia o zinli, no en efectivo. */
+    val paymentDivisasElectronicasUsd: Double = 0.0,
     val paymentCreditUsd: Double = 0.0,
     val paymentCasheaUsd: Double = 0.0,
     val isCreditPaid: Boolean = false,

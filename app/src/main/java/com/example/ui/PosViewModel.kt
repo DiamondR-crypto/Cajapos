@@ -1100,6 +1100,8 @@ class PosViewModel(
         divisas = prefs.pagoDivisasHabilitado,
         punto = prefs.pagoPuntoHabilitado,
         biopago = prefs.pagoBiopagoHabilitado,
+        efectivoBs = prefs.pagoEfectivoBsHabilitado,
+        divisasElectronicas = prefs.pagoDivisasElectronicasHabilitado,
         pagoMovil = prefs.pagoPagoMovilHabilitado,
         cashea = prefs.pagoCasheaHabilitado,
         credito = prefs.pagoCreditoHabilitado
@@ -1112,6 +1114,8 @@ class PosViewModel(
             MetodosPagoHabilitados.PUNTO -> prefs.pagoPuntoHabilitado = habilitado
             MetodosPagoHabilitados.PAGO_MOVIL -> prefs.pagoPagoMovilHabilitado = habilitado
             MetodosPagoHabilitados.BIOPAGO -> prefs.pagoBiopagoHabilitado = habilitado
+            MetodosPagoHabilitados.EFECTIVO_BS -> prefs.pagoEfectivoBsHabilitado = habilitado
+            MetodosPagoHabilitados.DIVISAS_ELECTRONICAS -> prefs.pagoDivisasElectronicasHabilitado = habilitado
             MetodosPagoHabilitados.CASHEA -> prefs.pagoCasheaHabilitado = habilitado
             MetodosPagoHabilitados.CREDITO -> prefs.pagoCreditoHabilitado = habilitado
         }
@@ -3725,6 +3729,8 @@ class PosViewModel(
         paymentMobileBs: Double,
         paymentCardBs: Double,
         paymentBiopagoBs: Double = 0.0,
+        paymentCashBs: Double = 0.0,
+        paymentDivisasElectronicasUsd: Double = 0.0,
         paymentCreditUsd: Double = 0.0,
         paymentCasheaUsd: Double = 0.0,
         creditDueDate: Long = 0L,
@@ -3871,6 +3877,8 @@ class PosViewModel(
             paymentMobileBs = paymentMobileBs,
             paymentCardBs = paymentCardBs,
             paymentBiopagoBs = paymentBiopagoBs,
+            paymentCashBs = paymentCashBs,
+            paymentDivisasElectronicasUsd = paymentDivisasElectronicasUsd,
             paymentCreditUsd = paymentCreditUsd,
             paymentCasheaUsd = paymentCasheaUsd,
             isCreditPaid = paymentCreditUsd <= 0.001,
@@ -7224,6 +7232,8 @@ data class MetodosPagoHabilitados(
     val divisas: Boolean = true,
     val punto: Boolean = true,
     val biopago: Boolean = true,
+    val efectivoBs: Boolean = true,
+    val divisasElectronicas: Boolean = true,
     val pagoMovil: Boolean = true,
     val cashea: Boolean = true,
     val credito: Boolean = true
@@ -7232,6 +7242,8 @@ data class MetodosPagoHabilitados(
         const val DIVISAS = "DIVISAS"
         const val PUNTO = "PUNTO"
         const val BIOPAGO = "BIOPAGO"
+        const val EFECTIVO_BS = "EFECTIVO_BS"
+        const val DIVISAS_ELECTRONICAS = "DIVISAS_ELECTRONICAS"
         const val PAGO_MOVIL = "PAGO_MOVIL"
         const val CASHEA = "CASHEA"
         const val CREDITO = "CREDITO"
