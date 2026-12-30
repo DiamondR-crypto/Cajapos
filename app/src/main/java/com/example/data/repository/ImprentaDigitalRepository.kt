@@ -436,7 +436,9 @@ class ImprentaDigitalRepository(
                 )
             }
 
-            val totalFiscalBs = totalLineasBs
+            // El total a pagar es lo que el cliente paga: los renglones mas el IGTF cuando hay
+            // pagos en divisa. La venta ya lo calcula asi (finalTotalBs = productos + igtf).
+            val totalFiscalBs = totalLineasBs + sale.igtfBs
 
             val formasPago = mutableListOf<Map<String, Any>>()
             if (sale.paymentCashUsd > 0.001) {
@@ -444,7 +446,7 @@ class ImprentaDigitalRepository(
                     "Descripcion" to "Efectivo Divisa",
                     "Fecha" to fechaStr,
                     "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv - sale.igtfBs)),
+                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv)),
                     "Moneda" to "VES",
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
@@ -501,6 +503,19 @@ class ImprentaDigitalRepository(
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
             }
+            // Cashea es credito del cliente: se cobra completo, asi que va como forma de pago.
+            // Sin esto la suma de FormasPago quedaba corta por todo el monto de Cashea y la
+            // imprenta rechazaba con "la sumatoria de Formas de Pago debe coincidir".
+            if (sale.paymentCasheaUsd > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Cashea",
+                    "Fecha" to fechaStr,
+                    "Forma" to "99",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCasheaUsd * sale.rateBcv),
+                    "Moneda" to "VES",
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                ))
+            }
             if (formasPago.isEmpty()) {
                 formasPago.add(mapOf(
                     "Descripcion" to "Inmediato",
@@ -510,6 +525,13 @@ class ImprentaDigitalRepository(
                     "Moneda" to "VES",
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
+            }
+
+            // El total a pagar se toma de la suma de las formas de pago ya redondeadas a dos
+            // decimales: es la unica manera de que la imprenta nunca vea un centavo de
+            // diferencia entre FormasPago y TotalAPagar (rechazo 1016).
+            val totalFormasPagoBs = formasPago.sumOf { forma ->
+                (forma["Monto"] as? String)?.toDoubleOrNull() ?: 0.0
             }
 
             val rawDoc = sale.customerDocument.trim()
@@ -557,9 +579,9 @@ class ImprentaDigitalRepository(
                             "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
                             "Subtotal" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
                             "TotalIVA" to String.format(Locale.US, "%.2f", ivaTotalBs),
-                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
-                            "TotalAPagar" to String.format(Locale.US, "%.2f", totalFiscalBs),
-                            "MontoEnLetras" to montoEnLetras(totalFiscalBs, "bolivares"),
+                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFormasPagoBs),
+                            "TotalAPagar" to String.format(Locale.US, "%.2f", totalFormasPagoBs),
+                            "MontoEnLetras" to montoEnLetras(totalFormasPagoBs, "bolivares"),
                             "ImpuestosSubtotal" to buildList {
                                 add(mapOf(
                                     "CodigoTotalImp" to "G",
