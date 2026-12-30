@@ -210,7 +210,7 @@ fun PosScreen(
                         .weight(1.15f)
                         .fillMaxHeight(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                 ) {
                     Column(
@@ -345,7 +345,7 @@ fun PosScreen(
                         .weight(0.85f)
                         .fillMaxHeight(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
                     Column(
@@ -861,7 +861,7 @@ fun PosScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     shape = RoundedCornerShape(16.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 ) {
                     Column(modifier = Modifier.padding(if (imeVisible) 8.dp else 14.dp)) {
@@ -1250,7 +1250,11 @@ fun EditRateDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Introduce la tasa de cambio en Bolívares por Dólar:", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
-                    value = rateStr,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = rateStr,
                     onValueChange = { rateStr = it },
                     label = { Text("Tasa (Bs / USD)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1357,7 +1361,11 @@ fun QuickAddCustomerDialog(
                     }
 
                     OutlinedTextField(
-                        value = docNumber,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = docNumber,
                         onValueChange = { docNumber = it },
                         label = { Text("Cédula / RIF *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1367,7 +1375,11 @@ fun QuickAddCustomerDialog(
                 }
 
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre o Razón Social *") },
                     leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
@@ -1382,7 +1394,11 @@ fun QuickAddCustomerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = email,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = email,
                         onValueChange = { email = it },
                         label = { Text("Correo (Factura Digital)") },
                         placeholder = { Text("cliente@ejemplo.com") },
@@ -1411,7 +1427,11 @@ fun QuickAddCustomerDialog(
                 }
 
                 OutlinedTextField(
-                    value = phone,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = phone,
                     onValueChange = { phone = it },
                     label = { Text("Teléfono de Contacto") },
                     leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
@@ -1421,7 +1441,11 @@ fun QuickAddCustomerDialog(
                 )
 
                 OutlinedTextField(
-                    value = address,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = address,
                     onValueChange = { address = it },
                     label = { Text("Dirección (Opcional)") },
                     leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null) },
@@ -1722,7 +1746,11 @@ fun CheckoutDialog(
                             }
                         }
                         OutlinedTextField(
-                            value = discountUsdInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = discountUsdInput,
                             onValueChange = { discountUsdInput = it },
                             placeholder = { Text("0.00 (Monto en USD)") },
                             prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = Color(0xFFE11D48)) },
@@ -1773,7 +1801,11 @@ fun CheckoutDialog(
                         }
 
                         OutlinedTextField(
-                            value = mobileBsInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = mobileBsInput,
                             onValueChange = { mobileBsInput = it },
                             placeholder = { Text("0.00") },
                             prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
@@ -1834,7 +1866,11 @@ fun CheckoutDialog(
                         }
 
                         OutlinedTextField(
-                            value = cashUsdInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = cashUsdInput,
                             onValueChange = { cashUsdInput = it },
                             placeholder = { Text("0.00") },
                             prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
@@ -1869,7 +1905,11 @@ fun CheckoutDialog(
                         }
 
                         OutlinedTextField(
-                            value = cardBsInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = cardBsInput,
                             onValueChange = { cardBsInput = it },
                             placeholder = { Text("0.00") },
                             prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
@@ -1931,7 +1971,11 @@ fun CheckoutDialog(
                         }
 
                         OutlinedTextField(
-                            value = casheaUsdInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = casheaUsdInput,
                             onValueChange = { casheaUsdInput = it },
                             placeholder = { Text("0.00") },
                             prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = Color(0xFFCA8A04)) },
@@ -1982,7 +2026,11 @@ fun CheckoutDialog(
                         }
 
                         OutlinedTextField(
-                            value = creditUsdInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = creditUsdInput,
                             onValueChange = { creditUsdInput = it },
                             placeholder = { Text("0.00") },
                             prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) },
@@ -2031,7 +2079,11 @@ fun CheckoutDialog(
                                         }
                                     }
                                     OutlinedTextField(
-                                        value = creditNotesInput,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = creditNotesInput,
                                         onValueChange = { creditNotesInput = it },
                                         label = { Text("Notas o condiciones del crédito", fontSize = 11.sp) },
                                         placeholder = { Text("Ej: Pago acordado quincena...", fontSize = 11.sp) },
@@ -2361,7 +2413,11 @@ fun EditCartItemDialog(
                 Text(item.product.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 
                 OutlinedTextField(
-                    value = quantityStr,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = quantityStr,
                     onValueChange = { quantityStr = it },
                     label = { Text("Cantidad") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -2420,7 +2476,11 @@ fun EditCartItemDialog(
                 
                 if (item.product.isPriceModifiable) {
                     OutlinedTextField(
-                        value = priceStr,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = priceStr,
                         onValueChange = {
                             priceStr = it
                             val parsed = it.replace(",", ".").toDoubleOrNull()
@@ -2528,7 +2588,7 @@ fun PosCategoryMenuButton(
     Box(modifier = modifier) {
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            color = if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 1.dp,
                 if (isFiltered) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
@@ -2890,7 +2950,7 @@ fun CustomerSelectorCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -3090,7 +3150,7 @@ fun CartItemRow(
         modifier = Modifier.fillMaxWidth().clickable { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
     ) {
         Row(
@@ -3377,7 +3437,11 @@ internal fun GarantiaRenglonContenido(item: CartItem, onCambiar: (Int, String) -
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
-                        value = valorManual,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = valorManual,
                         onValueChange = { valorManual = it.filter { c -> c.isDigit() }.take(4) },
                         label = { Text("Cantidad") },
                         singleLine = true,
@@ -3598,7 +3662,11 @@ fun AdminPinVerificationDialog(
                 )
 
                 OutlinedTextField(
-                    value = pin,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = pin,
                     onValueChange = {
                         pin = it
                         errorMessage = ""

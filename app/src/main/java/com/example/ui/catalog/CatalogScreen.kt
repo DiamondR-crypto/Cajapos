@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.assistant.AssistantGate
 import com.example.data.local.PreferencesManager
 import com.example.data.local.Product
@@ -409,7 +410,11 @@ fun CatalogScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = searchQuery,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = searchQuery,
                             onValueChange = { searchQuery = it },
                             placeholder = { Text("Buscar por nombre o código") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

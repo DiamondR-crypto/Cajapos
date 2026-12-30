@@ -196,7 +196,7 @@ fun SummaryScreen(viewModel: PosViewModel) {
             // Compact Tabs
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Tab(
@@ -646,7 +646,7 @@ fun GeneralSummaryTab(
 
         // Compact Fiscal SENIAT Surface
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -736,7 +736,7 @@ fun DetailedSummaryTab(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -761,7 +761,7 @@ fun DetailedSummaryTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -790,7 +790,7 @@ fun DetailedSummaryTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -906,7 +906,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -932,7 +932,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -959,7 +959,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -996,7 +996,7 @@ fun SummaryCard(
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = modifier

@@ -1468,6 +1468,9 @@ private fun EditPendingProductDialog(
             }
 
             val fieldColors = OutlinedTextFieldDefaults.colors(
+                // Fondo propio y solido: el campo no depende del color del dialogo.
+                focusedContainerColor = Color(0xFF1E293B),
+                unfocusedContainerColor = Color(0xFF1E293B),
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
                 focusedBorderColor = Color(0xFF38BDF8),
@@ -1884,6 +1887,9 @@ private fun EditPendingQuoteDialog(
     var items by remember { mutableStateOf(initialAction.items) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
+        // Fondo propio y solido: el campo no depende del color del dialogo.
+        focusedContainerColor = Color(0xFF1E293B),
+        unfocusedContainerColor = Color(0xFF1E293B),
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
         focusedBorderColor = Color(0xFF38BDF8),

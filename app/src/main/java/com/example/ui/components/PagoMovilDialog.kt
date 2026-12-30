@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
+import com.example.ui.theme.campoFondo
 import com.example.data.remote.PagoMovilConsulta
 import com.example.data.repository.PagoMovilRepository
 import com.example.ui.PosViewModel
@@ -101,7 +102,11 @@ fun PagoMovilDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
-                    value = cedula,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = cedula,
                     onValueChange = { cedula = it },
                     label = { Text("Cedula del pagador") },
                     placeholder = { Text("V27037606") },
@@ -109,7 +114,11 @@ fun PagoMovilDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_cedula")
                 )
                 OutlinedTextField(
-                    value = telefonoPagador,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = telefonoPagador,
                     onValueChange = { telefonoPagador = it },
                     label = { Text("Telefono del pagador") },
                     placeholder = { Text("04127141363") },
@@ -118,7 +127,11 @@ fun PagoMovilDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_telefono_pagador")
                 )
                 OutlinedTextField(
-                    value = telefonoDestino,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = telefonoDestino,
                     onValueChange = { telefonoDestino = it },
                     label = { Text("Telefono destino (comercio)") },
                     singleLine = true,
@@ -126,14 +139,22 @@ fun PagoMovilDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_telefono_destino")
                 )
                 OutlinedTextField(
-                    value = referencia,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = referencia,
                     onValueChange = { referencia = it },
                     label = { Text("Referencia del pago") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_referencia")
                 )
                 OutlinedTextField(
-                    value = fecha,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = fecha,
                     onValueChange = { fecha = it },
                     label = { Text("Fecha del pago (aaaa-mm-dd)") },
                     placeholder = { Text("2026-12-29") },
@@ -141,7 +162,11 @@ fun PagoMovilDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_fecha")
                 )
                 OutlinedTextField(
-                    value = importe,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = importe,
                     onValueChange = { importe = it },
                     label = { Text("Importe (punto decimal)") },
                     singleLine = true,
@@ -149,7 +174,11 @@ fun PagoMovilDialog(
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_importe")
                 )
                 OutlinedTextField(
-                    value = banco,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = banco,
                     onValueChange = { banco = it },
                     label = { Text("Banco de origen") },
                     placeholder = { Text("0102") },

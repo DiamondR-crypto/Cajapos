@@ -409,7 +409,7 @@ fun MainApp(viewModel: PosViewModel) {
                     modifier = Modifier
                         .widthIn(min = if (isSidebarExpanded) 232.dp else 74.dp, max = if (isSidebarExpanded) 244.dp else 78.dp)
                         .fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     header = {
                         Column(

@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.DeliveryNote
 import com.example.data.local.HeldSale
 import com.example.data.local.HeldSaleItem
@@ -99,7 +100,11 @@ fun HoldCartDialog(
                 }
 
                 OutlinedTextField(
-                    value = note,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = note,
                     onValueChange = { note = it },
                     label = { Text("Nota de Referencia o Nombre *") },
                     placeholder = { Text("Ej. Mesa 3, Juan Pérez, etc.") },
@@ -234,7 +239,7 @@ fun HeldSaleItemCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,7 +488,11 @@ fun CreateDeliveryNoteDialog(
                 }
 
                 OutlinedTextField(
-                    value = custName,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = custName,
                     onValueChange = { custName = it },
                     label = { Text("Nombre o Razón Social Cliente *") },
                     placeholder = { Text("Ej. Distribuidora Los Andes") },
@@ -493,7 +502,11 @@ fun CreateDeliveryNoteDialog(
                 )
 
                 OutlinedTextField(
-                    value = custDoc,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = custDoc,
                     onValueChange = { custDoc = it },
                     label = { Text("Cédula / RIF *") },
                     placeholder = { Text("Ej. J-12345678-9") },
@@ -503,7 +516,11 @@ fun CreateDeliveryNoteDialog(
                 )
 
                 OutlinedTextField(
-                    value = recipientName,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = recipientName,
                     onValueChange = { recipientName = it },
                     label = { Text("Nombre de quien recibe (Opcional)") },
                     placeholder = { Text("Persona que firma la recepción") },
@@ -513,7 +530,11 @@ fun CreateDeliveryNoteDialog(
                 )
 
                 OutlinedTextField(
-                    value = reason,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = reason,
                     onValueChange = { reason = it },
                     label = { Text("Motivo u Observación") },
                     placeholder = { Text("Ej. Despacho directo, Muestra, Consignación") },

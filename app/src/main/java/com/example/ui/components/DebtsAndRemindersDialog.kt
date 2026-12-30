@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Sale
 import com.example.ui.PosViewModel
@@ -721,7 +722,11 @@ fun DebtsAndRemindersDialog(
                     )
 
                     OutlinedTextField(
-                        value = paymentAmountInput,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = paymentAmountInput,
                         onValueChange = { paymentAmountInput = it },
                         label = { Text("Monto a Abonar / Cobrar (\$ USD)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -747,7 +752,11 @@ fun DebtsAndRemindersDialog(
                     }
 
                     OutlinedTextField(
-                        value = paymentNotes,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = paymentNotes,
                         onValueChange = { paymentNotes = it },
                         label = { Text("Referencia o Nota de Cobro (Opcional)") },
                         placeholder = { Text("Ej: Ref Pago Móvil #1234") },
@@ -846,7 +855,11 @@ fun DebtsAndRemindersDialog(
                     }
 
                     OutlinedTextField(
-                        value = invoiceNotes,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = invoiceNotes,
                         onValueChange = { invoiceNotes = it },
                         label = { Text("Notas de pago / Referencia bancaria") },
                         placeholder = { Text("Ej: Pagado vía transferencia banco Banesco...") },

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.DeliveryNote
 import com.example.data.local.Quote
 import com.example.data.local.Sale
@@ -136,7 +137,10 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                 ) {
                     ResponsiveActionRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        breakpoint = 340.dp,
+                        // En telefono el boton va al lado del texto: apilado dejaba un hueco vacio
+                        // y la tarjeta ocupaba media pantalla.
+                        breakpoint = 200.dp,
+                        verticalSpacing = 2.dp,
                         content = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +190,9 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                 ) {
                     ResponsiveActionRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        breakpoint = 340.dp,
+                        // Igual que la de cobros: el boton al lado del texto en telefono.
+                        breakpoint = 260.dp,
+                        verticalSpacing = 2.dp,
                         content = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +248,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
             ) {
                 Column {
@@ -417,7 +423,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedSale = sale },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -724,7 +730,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedDeliveryNote = note },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -845,7 +851,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedQuote = quote },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -970,7 +976,11 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                         fontWeight = FontWeight.SemiBold
                     )
                     OutlinedTextField(
-                        value = motivo,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = motivo,
                         onValueChange = { motivo = it },
                         label = { Text("Motivo de la anulación") },
                         modifier = Modifier.fillMaxWidth()

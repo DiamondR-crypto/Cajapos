@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.assistant.AssistantLevel
 import com.example.ui.PosViewModel
 import java.text.SimpleDateFormat
@@ -369,7 +370,11 @@ fun LicenseDialog(
                 }
 
                 OutlinedTextField(
-                    value = keyInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = keyInput,
                     onValueChange = {
                         keyInput = it
                         errorMessage = ""
@@ -500,7 +505,11 @@ fun LicenseDialog(
 
                                 AnimatedVisibility(visible = !unlimitedInv) {
                                     OutlinedTextField(
-                                        value = prodLimitText,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = prodLimitText,
                                         onValueChange = { prodLimitText = it.filter { ch -> ch.isDigit() } },
                                         label = { Text("Límite de productos en inventario") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -538,7 +547,11 @@ fun LicenseDialog(
 
                                 AnimatedVisibility(visible = !unlimitedInvoices) {
                                     OutlinedTextField(
-                                        value = invLimitText,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = invLimitText,
                                         onValueChange = { invLimitText = it.filter { ch -> ch.isDigit() } },
                                         label = { Text("Límite de movimientos diarios") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

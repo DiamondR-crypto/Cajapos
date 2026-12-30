@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Customer
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -236,35 +237,55 @@ fun EditCustomerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre o razón social") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = documentId,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = documentId,
                     onValueChange = { documentId = it },
                     label = { Text("Cédula / RIF") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = phone,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = phone,
                     onValueChange = { phone = it },
                     label = { Text("Teléfono") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = email,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = email,
                     onValueChange = { email = it },
                     label = { Text("Correo (factura digital)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = address,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = address,
                     onValueChange = { address = it },
                     label = { Text("Dirección") },
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
@@ -283,7 +304,11 @@ fun EditCustomerDialog(
                 if (isWithholdingAgent) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = ivaPerc,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = ivaPerc,
                             onValueChange = { ivaPerc = it },
                             label = { Text("Retención IVA %") },
                             singleLine = true,
@@ -291,7 +316,11 @@ fun EditCustomerDialog(
                             modifier = Modifier.weight(1f).bringIntoViewOnFocus()
                         )
                         OutlinedTextField(
-                            value = islrPerc,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = islrPerc,
                             onValueChange = { islrPerc = it },
                             label = { Text("Retención ISLR %") },
                             singleLine = true,
@@ -534,7 +563,11 @@ fun AddCustomerDialog(
 
                 // Customer Name
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre Completo o Razón Social *") },
                     placeholder = { Text("Ej: Comercializadora Los Andes C.A.") },
@@ -578,7 +611,11 @@ fun AddCustomerDialog(
                     }
 
                     OutlinedTextField(
-                        value = documentNumber,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = documentNumber,
                         onValueChange = { documentNumber = it.filter { char -> char.isDigit() } },
                         label = { Text("Número Cédula / RIF *") },
                         placeholder = { Text("12345678") },
@@ -595,7 +632,11 @@ fun AddCustomerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = email,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = email,
                         onValueChange = { email = it },
                         label = { Text("Correo (Factura Digital)") },
                         placeholder = { Text("cliente@ejemplo.com") },
@@ -626,7 +667,11 @@ fun AddCustomerDialog(
 
                 // Phone & Address
                 OutlinedTextField(
-                    value = phone,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = phone,
                     onValueChange = { phone = it },
                     label = { Text("Teléfono de Contacto") },
                     placeholder = { Text("Ej: 0414-1234567") },
@@ -636,7 +681,11 @@ fun AddCustomerDialog(
                 )
 
                 OutlinedTextField(
-                    value = address,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = address,
                     onValueChange = { address = it },
                     label = { Text("Dirección Fiscal SENIAT") },
                     placeholder = { Text("Ej: Av. Principal, Edif. Centro, Local 1") },

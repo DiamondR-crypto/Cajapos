@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.BuildConfig
 import com.example.assistant.AssistantGate
 import com.example.assistant.AssistantLevel
@@ -343,14 +344,22 @@ fun UsersScreen(viewModel: PosViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
-                        value = newPin,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = newPin,
                         onValueChange = { newPin = it },
                         label = { Text("Nuevo PIN (Dejar en blanco para no cambiar)") },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                     )
                     OutlinedTextField(
-                        value = newAvatarUrl,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = newAvatarUrl,
                         onValueChange = { newAvatarUrl = it },
                         label = { Text("URL del Avatar / Logo de Empresa") },
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
@@ -362,7 +371,11 @@ fun UsersScreen(viewModel: PosViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         OutlinedTextField(
-                            value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Rol del Usuario") },
@@ -641,20 +654,32 @@ fun AddUserDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = username,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = username,
                     onValueChange = { username = it },
                     label = { Text("Nombre de Usuario") },
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = pin,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = pin,
                     onValueChange = { pin = it },
                     label = { Text("PIN (Contraseña)") },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = avatarUrl,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = avatarUrl,
                     onValueChange = { avatarUrl = it },
                     label = { Text("URL del Avatar / Logo") },
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
@@ -665,7 +690,11 @@ fun AddUserDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
-                        value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = if (selectedRole.equals("ORDERS", ignoreCase = true)) ordersLabel else selectedRole,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Rol") },
@@ -882,7 +911,11 @@ private fun UserAssistantLevelSelector(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
-                    value = if (isTargetAdmin) licenseMax.displayLabelEs() else selectedLabel,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = if (isTargetAdmin) licenseMax.displayLabelEs() else selectedLabel,
                     onValueChange = {},
                     readOnly = true,
                     enabled = !isTargetAdmin,

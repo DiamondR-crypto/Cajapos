@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.ui.MetodosPagoHabilitados
@@ -386,7 +387,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
         val isFirebaseGoogleActive = !googleAuthUserEmail.isNullOrBlank()
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 1.5.dp,
                 if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.55f)
@@ -923,7 +924,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // Company Registration Form - Immutable Once Created (No Google Sign-In required)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -945,7 +946,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
 
                     OutlinedTextField(
-                        value = regName,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regName,
                         onValueChange = { regName = it; regError = "" },
                         label = { Text("Nombre de la Empresa (Registro Único)") },
                         placeholder = { Text("Ej. Inversiones Comerciales C.A.") },
@@ -956,7 +961,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regRif,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regRif,
                         onValueChange = { regRif = it.uppercase(); regError = "" },
                         label = { Text("RIF / Documento Fiscal (Registro Único)") },
                         placeholder = { Text("Ej. J-12345678-9") },
@@ -967,7 +976,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regPhone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regPhone,
                         onValueChange = { regPhone = it },
                         label = { Text("Número de Teléfono (Modificable)") },
                         placeholder = { Text("Ej. 0414-1234567") },
@@ -978,7 +991,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regAddress,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regAddress,
                         onValueChange = { regAddress = it },
                         label = { Text("Dirección de la Empresa (Modificable)") },
                         placeholder = { Text("Ej. Av. Bolívar, Local 12") },
@@ -1022,7 +1039,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // Company is Already Registered: Name and RIF are strictly immutable, Phone and Address are editable
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.35f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1074,7 +1091,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editName,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editName,
                         onValueChange = { editName = it },
                         label = { Text("Nombre de la Empresa") },
                         leadingIcon = { Icon(Icons.Filled.Business, contentDescription = null) },
@@ -1085,7 +1106,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editRif,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editRif,
                         onValueChange = { editRif = it.uppercase() },
                         label = { Text("RIF / Documento Fiscal") },
                         leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
@@ -1105,7 +1130,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editPhone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editPhone,
                         onValueChange = { editPhone = it },
                         label = { Text("Teléfono de Contacto") },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
@@ -1116,7 +1145,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editAddress,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editAddress,
                         onValueChange = { editAddress = it },
                         label = { Text("Dirección") },
                         leadingIcon = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
@@ -1126,7 +1159,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editCashRegisterNumber,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editCashRegisterNumber,
                         onValueChange = { editCashRegisterNumber = it },
                         label = { Text("Número o Nombre de Caja / Terminal") },
                         supportingText = { Text("Se imprimirá en el ticket (ej: 01, Caja 1, Caja Principal)") },
@@ -1161,7 +1198,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
         // --- COMPANY LOGO UPLOAD SECTION ---
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
             shape = RoundedCornerShape(16.dp)
         ) {
@@ -1280,7 +1317,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     1.dp,
                     if (editMinProfitMarginEnabled) Color(0xFF10B981).copy(alpha = 0.4f)
@@ -1338,7 +1375,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                             OutlinedTextField(
-                                value = editMinProfitMarginPercentStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = editMinProfitMarginPercentStr,
                                 onValueChange = { editMinProfitMarginPercentStr = it },
                                 label = { Text("Porcentaje de Ganancia Fija Mínima (%)") },
                                 placeholder = { Text("Ej: 30") },
@@ -1484,7 +1525,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.3f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1517,7 +1558,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                     OutlinedTextField(
-                        value = editCommissionEnabledRegisters,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editCommissionEnabledRegisters,
                         onValueChange = { editCommissionEnabledRegisters = it },
                         label = { Text("Cajas Autorizadas para Comisiones") },
                         placeholder = { Text("Ej: 01, 02, Caja 1 (Dejar vacío para habilitar todas)") },
@@ -1564,7 +1609,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isPrinterConfigured) MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                    containerColor = if (isPrinterConfigured) MaterialTheme.colorScheme.surface
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ),
                 border = BorderStroke(
@@ -1795,7 +1840,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1805,7 +1850,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
-                        value = divisasDraft,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = divisasDraft,
                         onValueChange = { divisasDraft = it },
                         label = { Text("Porcentaje (%)") },
                         singleLine = true,
@@ -1838,7 +1887,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1890,7 +1939,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1956,7 +2005,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -2044,7 +2093,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 color = MaterialTheme.colorScheme.primary
                             )
                             OutlinedTextField(
-                                value = apiKeyDraft,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = apiKeyDraft,
                                 onValueChange = { apiKeyDraft = it; apiKeySaved = false },
                                 label = { Text("Clave de API") },
                                 placeholder = { Text("AIza...") },
@@ -2435,7 +2488,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isImprentaDigitalEnabled) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
             shape = RoundedCornerShape(16.dp)
         ) {
@@ -2487,7 +2540,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 OutlinedTextField(
-                    value = inputImprentaUrl,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaUrl,
                     onValueChange = { inputImprentaUrl = it },
                     label = { Text("URL Base API (Base URL)") },
                     placeholder = { Text("https://mi-imprenta.com/api") },
@@ -2498,7 +2555,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaUser,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaUser,
                     onValueChange = { inputImprentaUser = it },
                     label = { Text("Usuario API") },
                     placeholder = { Text("usuario_api") },
@@ -2509,7 +2570,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaPass,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaPass,
                     onValueChange = { inputImprentaPass = it },
                     label = { Text("Clave API (Contraseña)") },
                     placeholder = { Text("********") },
@@ -2520,7 +2585,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaFallbackEmail,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaFallbackEmail,
                     onValueChange = { inputImprentaFallbackEmail = it },
                     label = { Text("Correo de respaldo del negocio") },
                     placeholder = { Text("facturacion@minegocio.com") },
@@ -2667,7 +2736,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
         if (openSection == "PAGOMOVIL") {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(
@@ -2703,7 +2772,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 OutlinedTextField(
-                    value = inputPagoMovilEndpoint,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilEndpoint,
                     onValueChange = { inputPagoMovilEndpoint = it },
                     label = { Text("Endpoint del servicio") },
                     placeholder = { Text("https://host:444/getMovement") },
@@ -2712,7 +2785,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = inputPagoMovilApiKey,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilApiKey,
                     onValueChange = { inputPagoMovilApiKey = it },
                     label = { Text("API Key (header X-API-Key)") },
                     placeholder = { Text("La que entrega el banco") },
@@ -2721,7 +2798,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = inputPagoMovilTelefono,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilTelefono,
                     onValueChange = { inputPagoMovilTelefono = it },
                     label = { Text("Teléfono destino (el del comercio)") },
                     placeholder = { Text("04127141363") },
@@ -2730,7 +2811,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = inputPagoMovilBanco,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilBanco,
                     onValueChange = { inputPagoMovilBanco = it },
                     label = { Text("Código de banco de origen") },
                     placeholder = { Text("0102 (Banco de Venezuela)") },
@@ -2819,7 +2904,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 1.dp,
                 if (isSupabaseSessionActive) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
@@ -3082,7 +3167,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, Color(0xFF6366F1).copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -3168,7 +3253,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
-                                value = nuevaClaveRespaldo,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = nuevaClaveRespaldo,
                                 onValueChange = { nuevaClaveRespaldo = it },
                                 label = { Text("Nueva contraseña de respaldo") },
                                 singleLine = true,
@@ -3331,7 +3420,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
                     if (useCustomPassphrase) {
                         OutlinedTextField(
-                            value = encryptedPassphrase,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = encryptedPassphrase,
                             onValueChange = { encryptedPassphrase = it },
                             label = { Text("Clave / Passphrase personal") },
                             placeholder = { Text("Ej. MiClaveSegura2026") },
@@ -3441,7 +3534,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
                     if (useCustomPassphrase) {
                         OutlinedTextField(
-                            value = encryptedPassphrase,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = encryptedPassphrase,
                             onValueChange = { encryptedPassphrase = it },
                             label = { Text("Clave / Passphrase") },
                             singleLine = true,

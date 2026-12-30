@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Supplier
 import com.example.ui.PosViewModel
@@ -73,7 +74,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             OutlinedTextField(
-                value = searchQuery,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text("Buscar proveedor o factura...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -114,7 +119,7 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -341,28 +346,44 @@ fun SuppliersScreen(viewModel: PosViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = name,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = name,
                         onValueChange = { name = it },
                         label = { Text("Nombre / Razón Social") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                     )
                     OutlinedTextField(
-                        value = doc,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = doc,
                         onValueChange = { doc = it },
                         label = { Text("RIF / CI") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                     )
                     OutlinedTextField(
-                        value = phone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = phone,
                         onValueChange = { phone = it },
                         label = { Text("Teléfono") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                     )
                     OutlinedTextField(
-                        value = address,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = address,
                         onValueChange = { address = it },
                         label = { Text("Dirección") },
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
@@ -440,7 +461,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = name,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = name,
                         onValueChange = { name = it },
                         label = { Text("Nombre / Razón Social *") },
                         leadingIcon = { Icon(Icons.Filled.Business, contentDescription = null) },
@@ -448,7 +473,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                         shape = RoundedCornerShape(10.dp)
                     )
                     OutlinedTextField(
-                        value = doc,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = doc,
                         onValueChange = { doc = it },
                         label = { Text("RIF / CI *") },
                         placeholder = { Text("Ej: J-12345678-9") },
@@ -457,7 +486,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                         shape = RoundedCornerShape(10.dp)
                     )
                     OutlinedTextField(
-                        value = phone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = phone,
                         onValueChange = { phone = it },
                         label = { Text("Teléfono") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -466,7 +499,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                         shape = RoundedCornerShape(10.dp)
                     )
                     OutlinedTextField(
-                        value = address,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = address,
                         onValueChange = { address = it },
                         label = { Text("Dirección (Opcional)") },
                         leadingIcon = { Icon(Icons.Filled.Home, contentDescription = null) },
@@ -564,7 +601,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedTextField(
-                        value = invoiceNum,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = invoiceNum,
                         onValueChange = { invoiceNum = it },
                         label = { Text("Número de Factura / Control *") },
                         placeholder = { Text("Ej: FAC-10045") },
@@ -576,7 +617,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
 
                     // Subtotal & Automatic IVA Calculation
                     OutlinedTextField(
-                        value = subtotalAmt,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = subtotalAmt,
                         onValueChange = { subtotalAmt = it },
                         label = { Text("Base Imponible Subtotal ($ USD) *") },
                         placeholder = { Text("0.00") },
@@ -676,7 +721,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                                 }
 
                                 OutlinedTextField(
-                                    value = voucherNumberInput,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = voucherNumberInput,
                                     onValueChange = { voucherNumberInput = it },
                                     label = { Text("N° Comprobante Retención Emitido") },
                                     placeholder = { Text("AAAAMM00000001") },
@@ -712,7 +761,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                     }
 
                     OutlinedTextField(
-                        value = desc,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = desc,
                         onValueChange = { desc = it },
                         label = { Text("Descripción / Concepto (Opcional)") },
                         leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
@@ -734,7 +787,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
 
                     Box {
                         OutlinedTextField(
-                            value = lineaBusqueda,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = lineaBusqueda,
                             onValueChange = {
                                 lineaBusqueda = it
                                 lineaProductoId = null
@@ -775,7 +832,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(
-                            value = lineaCantidad,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = lineaCantidad,
                             onValueChange = { lineaCantidad = it },
                             label = { Text("Cantidad") },
                             singleLine = true,
@@ -784,7 +845,11 @@ fun SuppliersScreen(viewModel: PosViewModel) {
                             shape = RoundedCornerShape(10.dp)
                         )
                         OutlinedTextField(
-                            value = lineaCosto,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = lineaCosto,
                             onValueChange = { lineaCosto = it },
                             label = { Text("Costo unit. USD") },
                             singleLine = true,

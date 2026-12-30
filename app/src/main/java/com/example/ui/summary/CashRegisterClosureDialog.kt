@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -228,7 +229,11 @@ fun CashRegisterClosureDialog(
                             Text("\$${String.format(Locale.US, "%.2f", totalCashUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(
-                            value = efectivoContadoTexto,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = efectivoContadoTexto,
                             onValueChange = { efectivoContadoTexto = it },
                             label = { Text("Contado físicamente ($)") },
                             singleLine = true,

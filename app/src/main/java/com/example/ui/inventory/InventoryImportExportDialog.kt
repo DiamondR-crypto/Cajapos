@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.PdfExportActionDialog
@@ -508,7 +509,11 @@ fun InventoryImportExportDialog(
                         }
 
                         OutlinedTextField(
-                            value = jsonInputText,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = jsonInputText,
                             onValueChange = { jsonInputText = it },
                             placeholder = {
                                 Text(

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PosTerminalRecord
 import com.example.ui.PosViewModel
 import com.example.ui.components.AvisoFotoNoTomadaDialog
@@ -393,7 +394,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = totalAmountText,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = totalAmountText,
                             onValueChange = { totalAmountText = it },
                             label = { Text("Monto Total *") },
                             placeholder = { Text("Ej: 450.00") },
@@ -432,7 +437,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = transactionDateTime,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = transactionDateTime,
                             onValueChange = { transactionDateTime = it },
                             label = { Text("Fecha y Hora") },
                             placeholder = { Text("dd/MM/yyyy HH:mm") },
@@ -444,7 +453,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = maskedCardNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = maskedCardNumber,
                             onValueChange = { maskedCardNumber = it },
                             label = { Text("Tarjeta Enmascarada") },
                             placeholder = { Text("Ej: **** 4521") },
@@ -463,7 +476,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = receiptNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = receiptNumber,
                             onValueChange = { receiptNumber = it },
                             label = { Text("Nro. de Recibo") },
                             leadingIcon = { Icon(Icons.Filled.Receipt, contentDescription = null) },
@@ -474,7 +491,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = referenceNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = referenceNumber,
                             onValueChange = { referenceNumber = it },
                             label = { Text("Nro. de Referencia") },
                             leadingIcon = { Icon(Icons.Filled.Tag, contentDescription = null) },
@@ -491,7 +512,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = approvalNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = approvalNumber,
                             onValueChange = { approvalNumber = it },
                             label = { Text("Nro. de Aprobación") },
                             leadingIcon = { Icon(Icons.Filled.Verified, contentDescription = null) },
@@ -502,7 +527,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = bankOrTerminal,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = bankOrTerminal,
                             onValueChange = { bankOrTerminal = it },
                             label = { Text("Banco / Terminal") },
                             placeholder = { Text("Ej: Banesco • Term 01") },
@@ -530,7 +559,11 @@ fun PosTerminalTicketDialog(
                     }
                 }
                 OutlinedTextField(
-                    value = operationType,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = operationType,
                     onValueChange = { operationType = it },
                     label = { Text("Tipo de Operación (editable)") },
                     singleLine = true,
@@ -539,7 +572,11 @@ fun PosTerminalTicketDialog(
                 )
 
                 OutlinedTextField(
-                    value = notes,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Observaciones / Lote (opcional)") },
                     maxLines = 2,
@@ -563,7 +600,11 @@ fun PosTerminalTicketDialog(
                     AnimatedVisibility(visible = showRawOcr) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
-                                value = rawOcrText,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = rawOcrText,
                                 onValueChange = { rawOcrText = it },
                                 label = { Text("Texto OCR sin procesar") },
                                 minLines = 3,

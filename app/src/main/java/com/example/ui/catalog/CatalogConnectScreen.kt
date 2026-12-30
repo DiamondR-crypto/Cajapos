@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.campoFondo
 import com.example.data.remote.CatalogoLogic
 import com.example.data.remote.NegocioCatalogo
 import com.example.data.repository.CatalogoRepository
@@ -348,7 +349,11 @@ fun CatalogConnectScreen(
                         }
                     } else {
                         OutlinedTextField(
-                            value = email,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = email,
                             onValueChange = {
                                 email = it
                                 errorMsg = null
@@ -367,7 +372,11 @@ fun CatalogConnectScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
                         OutlinedTextField(
-                            value = password,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = password,
                             onValueChange = {
                                 password = it
                                 errorMsg = null

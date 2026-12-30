@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.data.remote.CatalogoLogic
 import com.example.data.remote.CatalogoPlanItem
 import com.example.data.remote.CatalogoSyncPlan
@@ -154,7 +155,11 @@ fun CatalogRateTab(
                         fontWeight = FontWeight.Bold
                     )
                     OutlinedTextField(
-                        value = manualText,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = manualText,
                         onValueChange = { manualText = it },
                         label = { Text("Tasa Bs/USD") },
                         singleLine = true,

@@ -750,7 +750,7 @@ fun ProductItem(
             .fillMaxWidth()
             .clickable(enabled = canEdit) { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
         shape = RoundedCornerShape(14.dp)
     ) {
@@ -1411,7 +1411,11 @@ fun ProductFormDialog(
                 }
 
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre del Producto *") },
                     leadingIcon = { Icon(Icons.Filled.ShoppingBag, contentDescription = null) },
@@ -1425,7 +1429,11 @@ fun ProductFormDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = code,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = code,
                             onValueChange = { code = it },
                             label = { Text("Código / SKU") },
                             placeholder = { Text("Opcional") },
@@ -1448,7 +1456,11 @@ fun ProductFormDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = category,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = category,
                             onValueChange = { category = it },
                             label = { Text("Categoría") },
                             leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
@@ -1547,7 +1559,11 @@ fun ProductFormDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 OutlinedTextField(
-                                    value = selectedComponentProduct?.name ?: componentSearchQuery,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = selectedComponentProduct?.name ?: componentSearchQuery,
                                     onValueChange = {
                                         componentSearchQuery = it
                                         selectedComponentProduct = null
@@ -1591,7 +1607,11 @@ fun ProductFormDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedTextField(
-                                    value = componentQtyStr,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = componentQtyStr,
                                     onValueChange = { componentQtyStr = it },
                                     label = { Text("Cant. en combo") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1690,7 +1710,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = {
                                     salePriceStr = it
                                     isSalePriceManuallyEdited = it.isNotBlank()
@@ -1704,7 +1728,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -1722,7 +1750,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = {
                                     salePriceStr = it
                                     isSalePriceManuallyEdited = it.isNotBlank()
@@ -1736,7 +1768,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -1754,7 +1790,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = costPriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = costPriceStr,
                                 onValueChange = { costPriceStr = it },
                                 label = { Text("Precio Costo ($)") },
                                 leadingIcon = { Icon(Icons.Filled.MoneyOff, contentDescription = null) },
@@ -1765,7 +1805,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = stockStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = stockStr,
                                 onValueChange = { stockStr = it },
                                 label = { Text("Existencias / Stock inicial") },
                                 leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
@@ -1948,7 +1992,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = { salePriceStr = it },
                                 label = { Text("Precio de Venta ($) *") },
                                 leadingIcon = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
@@ -1959,7 +2007,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -2040,7 +2092,11 @@ fun ProductFormDialog(
                             AnimatedVisibility(visible = isLowStockAlertEnabled) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
-                                        value = minStockAlertStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = minStockAlertStr,
                                         onValueChange = { minStockAlertStr = it },
                                         label = { Text("Cantidad mínima antes de alertar") },
                                         placeholder = { Text("Ej: 5") },
@@ -2133,7 +2189,11 @@ fun ProductFormDialog(
                         AnimatedVisibility(visible = enableLocationSection) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                                 OutlinedTextField(
-                                    value = aisleNumber,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = aisleNumber,
                                     onValueChange = { aisleNumber = it },
                                     label = { Text("Número de Pasillo") },
                                     leadingIcon = { Icon(Icons.Filled.Place, contentDescription = null) },
@@ -2145,7 +2205,11 @@ fun ProductFormDialog(
                                     verticalSpacing = 8.dp,
                                     first = { mod ->
                                         OutlinedTextField(
-                                            value = aisleQuantityStr,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.campoFondo,
+                                                unfocusedContainerColor = MaterialTheme.campoFondo
+                                            ),
+                                                                                        value = aisleQuantityStr,
                                             onValueChange = { aisleQuantityStr = it },
                                             label = { Text("Stock Pasillo") },
                                             modifier = mod.bringIntoViewOnFocus(),
@@ -2154,7 +2218,11 @@ fun ProductFormDialog(
                                     },
                                     second = { mod ->
                                         OutlinedTextField(
-                                            value = depotQuantityStr,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.campoFondo,
+                                                unfocusedContainerColor = MaterialTheme.campoFondo
+                                            ),
+                                                                                        value = depotQuantityStr,
                                             onValueChange = { depotQuantityStr = it },
                                             label = { Text("Stock Depósito") },
                                             modifier = mod.bringIntoViewOnFocus(),
@@ -2163,7 +2231,11 @@ fun ProductFormDialog(
                                     }
                                 )
                                 OutlinedTextField(
-                                    value = counterQuantityStr,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = counterQuantityStr,
                                     onValueChange = { counterQuantityStr = it },
                                     label = { Text("Stock Mostrador") },
                                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
@@ -2214,7 +2286,11 @@ fun ProductFormDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     OutlinedTextField(
-                                        value = invoiceNumber,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = invoiceNumber,
                                         onValueChange = {
                                             invoiceNumber = it
                                             isInvoiceDropdownExpanded = true
@@ -2398,7 +2474,11 @@ fun ProductFormDialog(
 
                                 if (commissionMode == "PERCENT") {
                                     OutlinedTextField(
-                                        value = commissionPercentageStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = commissionPercentageStr,
                                         onValueChange = { commissionPercentageStr = it },
                                         label = { Text("Porcentaje de Comisión (%)") },
                                         placeholder = { Text("Ej: 5.0") },
@@ -2422,7 +2502,11 @@ fun ProductFormDialog(
                                     }
                                 } else {
                                     OutlinedTextField(
-                                        value = commissionAmountStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = commissionAmountStr,
                                         onValueChange = { commissionAmountStr = it },
                                         label = { Text("Monto de Comisión (\$ USD por unidad)") },
                                         placeholder = { Text("Ej: 1.00") },
