@@ -260,7 +260,6 @@ fun MainApp(viewModel: PosViewModel) {
     val accessPanelLabel by viewModel.accessPanelLabel.collectAsStateWithLifecycle()
     var showPanelAccesos by remember { mutableStateOf(false) }
     val puedeAbrirAccesos = accessPanelEnabled && viewModel.puedeAbrirAccesos()
-    var showCalculadoraDivisas by remember { mutableStateOf(false) }
     val documentsPanelEnabled by viewModel.documentsPanelEnabled.collectAsStateWithLifecycle()
     val documentsPanelLabel by viewModel.documentsPanelLabel.collectAsStateWithLifecycle()
     var showDocumentos by remember { mutableStateOf(false) }

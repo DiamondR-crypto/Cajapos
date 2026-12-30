@@ -443,6 +443,41 @@ class PreferencesManager(
         get() = prefs.getString("catalogRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
         set(value) = prefs.edit().putString("catalogRoles", value.trim().take(100).ifBlank { "ADMIN,SUPERVISOR" }).apply()
 
+    // --- MODO KIOSCO (PUNTO DE VENTA DEDICADO) ---
+
+    /** Interruptor general del modo kiosco. Apagado por defecto: nada queda forzado. */
+    var kioskEnabled: Boolean
+        get() = prefs.getBoolean("kioskEnabled", false)
+        set(value) = prefs.edit().putBoolean("kioskEnabled", value).apply()
+
+    // --- PANTALLA DE ACCESOS (LICENCIA) ---
+
+    var accessPanelEnabled: Boolean
+        get() = prefs.getBoolean("accessPanelEnabled", false)
+        set(value) = prefs.edit().putBoolean("accessPanelEnabled", value).apply()
+
+    var accessPanelLabel: String
+        get() = prefs.getString("accessPanelLabel", "Accesos")?.takeIf { it.isNotBlank() } ?: "Accesos"
+        set(value) = prefs.edit().putString("accessPanelLabel", value.trim().take(40).ifBlank { "Accesos" }).apply()
+
+    var accessPanelRoles: String
+        get() = prefs.getString("accessPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+        set(value) = prefs.edit().putString("accessPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
+
+    // --- DOCUMENTOS (LICENCIA) ---
+
+    var documentsPanelEnabled: Boolean
+        get() = prefs.getBoolean("documentsPanelEnabled", false)
+        set(value) = prefs.edit().putBoolean("documentsPanelEnabled", value).apply()
+
+    var documentsPanelLabel: String
+        get() = prefs.getString("documentsPanelLabel", "Documentos")?.takeIf { it.isNotBlank() } ?: "Documentos"
+        set(value) = prefs.edit().putString("documentsPanelLabel", value.trim().take(40).ifBlank { "Documentos" }).apply()
+
+    var documentsPanelRoles: String
+        get() = prefs.getString("documentsPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
+        set(value) = prefs.edit().putString("documentsPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
+
     // --- ESCANER DE FACTURAS (LICENCIA) ---
 
     var invoiceScannerEnabled: Boolean
