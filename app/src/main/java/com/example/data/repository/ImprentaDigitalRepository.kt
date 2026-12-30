@@ -225,7 +225,12 @@ fun montoEnLetras(monto: Double, moneda: String): String {
 }
 
 class ImprentaDigitalRepository(
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    /**
+     * Contador compartido entre cajas. Si esta y contesta, el numero sale de la nube;
+     * si no, la emision sigue con UltimoDocumento o el numero configurado.
+     */
+    private val reservaNumero: ReservaNumeroControl? = null
 ) {
     companion object {
         private const val TAG = "ImprentaDigitalRepo"
@@ -594,31 +599,60 @@ class ImprentaDigitalRepository(
             val numerosProbados = mutableListOf<String>()
             var numeroActual = numeroDoc
 
+            // Con varias cajas el numero se pide a la nube antes de emitir: el contador es
+            // compartido y cada reserva es atomica, asi dos cajas no sacan el mismo numero.
+            // La emision va sin serie (el documento manda "Serie": ""), asi que el contador
+            // compartido se lleva por cuenta + sucursal + tipo de documento.
+            val serieFiscal = ""
+            val sucursalFiscal = prefs.imprentaSucursal.trim()
+            val tipoFiscal = "01"
+            var numeroDeLaNube: Long? = null
+            reservaNumero?.let { reserva ->
+                val desdeConfigurado = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                    ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val reservado = reserva.reservar(serieFiscal, sucursalFiscal, tipoFiscal, desdeConfigurado)
+                val numero = reservado.getOrNull()
+                if (numero != null) {
+                    numeroDeLaNube = numero
+                    numeroActual = numeroReservadoComoDocumento(numero, numeroActual)
+                    Log.i(TAG, "Se emite con el numero $numeroActual reservado en la nube")
+                } else {
+                    Log.w(
+                        TAG,
+                        "La nube no dio numero (${reservado.exceptionOrNull()?.message}): se sigue con el camino local"
+                    )
+                }
+            }
+
             // Si la imprenta ya emitio numeros mas altos, se arranca desde ahi: asi el primer
             // intento cae en un numero libre en vez de gastar intentos en los ya usados.
             // El usuario puede fijar desde que numero intentar. Se toma el mayor entre ese, el de
             // la venta y el siguiente al ultimo emitido.
-            prefs.imprentaNumeroDesde.trim().let { desde ->
-                val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
-                val desdeDigitos = Regex("(\\d+)$").find(desde)?.groupValues?.get(1)
-                val desdeNum = desdeDigitos?.toLongOrNull()
-                val actualNum = cifras.toLongOrNull()
-                if (desdeNum != null && actualNum != null && desdeNum > actualNum) {
-                    numeroActual = desdeNum.toString().padStart(cifras.length, '0')
-                    Log.i(TAG, "Numero de arranque configurado: $numeroActual")
+            // Con numero reservado en la nube este paso no hace falta: la nube ya sabe donde va.
+            if (numeroDeLaNube == null) {
+                prefs.imprentaNumeroDesde.trim().let { desde ->
+                    val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
+                    val desdeDigitos = Regex("(\\d+)$").find(desde)?.groupValues?.get(1)
+                    val desdeNum = desdeDigitos?.toLongOrNull()
+                    val actualNum = cifras.toLongOrNull()
+                    if (desdeNum != null && actualNum != null && desdeNum > actualNum) {
+                        numeroActual = desdeNum.toString().padStart(cifras.length, '0')
+                        Log.i(TAG, "Numero de arranque configurado: $numeroActual")
+                    }
+                }
+                ultimoNumeroEmitido().getOrNull()?.let { ultimo ->
+                    val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
+                    val ultimoDigitos = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
+                    val ultimoNum = ultimoDigitos?.toLongOrNull()
+                    val actualNum = cifras.toLongOrNull()
+                    if (ultimoNum != null && actualNum != null && ultimoNum >= actualNum) {
+                        val siguiente = (ultimoNum + 1).toString().padStart(cifras.length, '0')
+                        Log.i(TAG, "La imprenta va por $ultimo: se arranca en $siguiente")
+                        numeroActual = siguiente
+                    }
                 }
             }
-            ultimoNumeroEmitido().getOrNull()?.let { ultimo ->
-                val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
-                val ultimoDigitos = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
-                val ultimoNum = ultimoDigitos?.toLongOrNull()
-                val actualNum = cifras.toLongOrNull()
-                if (ultimoNum != null && actualNum != null && ultimoNum >= actualNum) {
-                    val siguiente = (ultimoNum + 1).toString().padStart(cifras.length, '0')
-                    Log.i(TAG, "La imprenta va por $ultimo: se arranca en $siguiente")
-                    numeroActual = siguiente
-                }
-            }
+
             var ultimoMotivo = ""
             var resultado: Result<Map<String, Any>>? = null
             while (numerosProbados.size < MAX_INTENTOS_NUMERO_FISCAL) {
@@ -632,6 +666,11 @@ class ImprentaDigitalRepository(
                     if (usadoNum != null && usadoNum >= prefs.fiscalNextNumber) {
                         prefs.fiscalNextNumber = usadoNum + 1
                     }
+                    // El numero reservado ya se uso: se confirma en la nube para que ninguna
+                    // otra caja lo vuelva a pedir.
+                    numeroDeLaNube?.let { numero ->
+                        reservaNumero?.confirmar(numero, serieFiscal, sucursalFiscal, tipoFiscal)
+                    }
                     resultado = Result.success(
                         intentoResultado.getOrThrow() + mapOf(
                             "numeroDocumentoUsado" to numeroActual,
@@ -642,14 +681,36 @@ class ImprentaDigitalRepository(
                 }
                 if (error is ImprentaDocumentoDuplicado) {
                     ultimoMotivo = error.message.orEmpty()
-                    numeroActual = siguienteNumeroDocumento(numeroActual)
+                    // Con contador en la nube se pide el siguiente en vez de sumar a mano:
+                    // otra caja pudo haber reservado justo ese.
+                    val reserva = reservaNumero
+                    val siguienteEnNube = if (reserva != null) {
+                        val desde = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                        val otro = reserva.reservar(serieFiscal, sucursalFiscal, tipoFiscal, desde + 1)
+                        otro.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (siguienteEnNube != null) {
+                        numeroDeLaNube = siguienteEnNube
+                        numeroActual = numeroReservadoComoDocumento(siguienteEnNube, numeroActual)
+                    } else {
+                        numeroActual = siguienteNumeroDocumento(numeroActual)
+                    }
                     Log.w(TAG, "Se pasa al numero $numeroActual (probados: ${numerosProbados.joinToString()})")
                     continue
+                }
+                // Fallo que no fue duplicado: el numero reservado no se emitio, se suelta.
+                numeroDeLaNube?.let { numero ->
+                    reservaNumero?.devolver(numero, serieFiscal, sucursalFiscal, tipoFiscal)
                 }
                 resultado = intentoResultado
                 break
             }
             if (resultado == null) {
+                numeroDeLaNube?.let { numero ->
+                    reservaNumero?.devolver(numero, serieFiscal, sucursalFiscal, tipoFiscal)
+                }
                 Result.failure(
                     ImprentaSinConfirmar(
                         "Se probaron ${numerosProbados.joinToString()} numeros de documento y todos estaban usados. " +

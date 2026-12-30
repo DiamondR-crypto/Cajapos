@@ -1700,7 +1700,14 @@ class PosViewModel(
     }
 
     // --- IMPRENTA DIGITAL API INTEGRATION ---
-    val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(prefs)
+    val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(
+        prefs = prefs,
+        // Con sesion de Supabase el numero de control se reserva en la nube; sin ella, la
+        // emision sigue con UltimoDocumento o el numero configurado.
+        reservaNumero = cloudSyncRepository.supabase?.let { cliente ->
+            com.example.data.repository.SupabaseReservaNumeroControl(cliente)
+        }
+    )
 
     /** Verificacion opcional de pago movil contra el API de Conciliacion del BDV. */
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
