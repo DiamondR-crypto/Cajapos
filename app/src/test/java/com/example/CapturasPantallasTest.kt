@@ -55,6 +55,18 @@ class CapturasPantallasTest {
     @Before
     fun preparar() {
         contexto = ApplicationProvider.getApplicationContext()
+        // FirestoreSyncRepository pide Firebase en el constructor. En la prueba alcanza con una
+        // app de mentira: no se habla con la nube, solo se dibujan las pantallas.
+        if (com.google.firebase.FirebaseApp.getApps(contexto).isEmpty()) {
+            com.google.firebase.FirebaseApp.initializeApp(
+                contexto,
+                com.google.firebase.FirebaseOptions.Builder()
+                    .setApplicationId("1:123456789:android:prueba")
+                    .setApiKey("clave-de-prueba")
+                    .setProjectId("cajapos-prueba")
+                    .build()
+            )
+        }
         val base = Room.inMemoryDatabaseBuilder(contexto, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
