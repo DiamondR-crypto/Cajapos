@@ -52,6 +52,9 @@ object PdfExportManager {
     /** Alto minimo de una hoja ajustada, para que un ticket corto no quede como una tirilla. */
     private const val ALTO_MINIMO = 240
 
+    /** Alto de la hoja unica cuando el documento se dibuja a imagen (pruebas de regresion visual). */
+    private const val ALTO_IMAGEN = 1700
+
     /**
      * Escala tipografica unica de los documentos: factura, presupuesto, nota de entrega y reporte.
      * Todos usan estos tamanos y la misma familia, asi un documento no se ve distinto del otro.
@@ -141,19 +144,33 @@ object PdfExportManager {
         private val runningHeaderTitle: String,
         private val footerLeftLabel: String,
         /** Alto de la hoja. Se puede achicar para que el documento termine donde termina el contenido. */
-        private val alturaPagina: Int = PAGE_HEIGHT
+        private val alturaPagina: Int = PAGE_HEIGHT,
+        /**
+         * Dibuja sobre un bitmap en vez de un PDF. Es el mismo dibujo y el mismo builder: solo
+         * cambia donde se pinta, para poder revisar los documentos como imagen en las pruebas.
+         */
+        private val aImagen: Boolean = false
     ) {
         /** Limite inferior del contenido en esta hoja. */
         private val limiteInferior: Float = alturaPagina - 38f
 
         val pdfDocument = PdfDocument()
+        private var bitmap: Bitmap? = if (aImagen) {
+            Bitmap.createBitmap(PAGE_WIDTH, alturaPagina, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).drawColor(Color.WHITE)
+            }
+        } else {
+            null
+        }
         var pageNumber = 1
             private set
-        var currentPage: PdfDocument.Page = pdfDocument.startPage(
-            PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create()
-        )
+        var currentPage: PdfDocument.Page? = if (aImagen) {
+            null
+        } else {
+            pdfDocument.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create())
+        }
             private set
-        var canvas: Canvas = currentPage.canvas
+        var canvas: Canvas = bitmap?.let { Canvas(it) } ?: currentPage!!.canvas
             private set
         var y: Float = 26f
 
@@ -168,13 +185,15 @@ object PdfExportManager {
 
         fun ensureSpace(neededHeight: Float, onNewPage: ((Canvas) -> Unit)? = null): Boolean {
             if (y + neededHeight <= limiteInferior) return false
+            // En modo imagen la hoja es una sola y alta: no se corta el contenido.
+            if (aImagen) return false
             drawFooter()
-            pdfDocument.finishPage(currentPage)
+            currentPage?.let { pdfDocument.finishPage(it) }
             pageNumber++
             currentPage = pdfDocument.startPage(
                 PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create()
             )
-            canvas = currentPage.canvas
+            canvas = currentPage!!.canvas
 
             // Running header
             val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -212,15 +231,29 @@ object PdfExportManager {
                 pdfDocument.close()
             } catch (_: Exception) {
             }
+            bitmap?.recycle()
         }
 
         /** Donde termino el contenido: sirve para saber cuanto ocupa el documento. */
         val altoContenido: Float get() = y
 
         fun finishAndSave(outputFile: File): File? {
+            if (aImagen) {
+                return try {
+                    drawFooter(esUltima = true)
+                    FileOutputStream(outputFile).use { salida ->
+                        bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, salida)
+                        salida.flush()
+                    }
+                    outputFile
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                }
+            }
             return try {
                 drawFooter(esUltima = true)
-                pdfDocument.finishPage(currentPage)
+                currentPage?.let { pdfDocument.finishPage(it) }
                 FileOutputStream(outputFile).use { fos ->
                     pdfDocument.writeTo(fos)
                     fos.flush()
@@ -246,8 +279,15 @@ object PdfExportManager {
     private fun renderAjustado(
         outFile: File,
         construir: (Int) -> PagedPdfCanvas,
-        dibujar: (PagedPdfCanvas) -> Unit
+        dibujar: (PagedPdfCanvas) -> Unit,
+        aImagen: Boolean = false
     ): File? {
+        if (aImagen) {
+            // Una sola hoja alta: se dibuja el documento entero y se guarda como imagen.
+            val paged = construir(ALTO_IMAGEN)
+            dibujar(paged)
+            return paged.finishAndSave(outFile)
+        }
         val medidor = construir(ALTO_MEDICION)
         dibujar(medidor)
         val altoContenido = medidor.altoContenido
@@ -383,7 +423,9 @@ object PdfExportManager {
         sale: Sale,
         items: List<SaleItem>,
         customerPhone: String = "",
-        customerAddress: String = ""
+        customerAddress: String = "",
+        /** Dibuja a imagen en vez de PDF, para revisar el documento en las pruebas. */
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sdfDateOnly = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
@@ -398,7 +440,8 @@ object PdfExportManager {
             } else {
                 "Documento de Control Interno • No válido como factura fiscal"
             },
-            alturaPagina = alturaPagina
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
         val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
@@ -754,7 +797,7 @@ object PdfExportManager {
 
         }
         val outFile = File(context.cacheDir, "Factura_${sale.id}.pdf")
-        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 2. PRESUPUESTO / COTIZACIÓN PDF ====================
@@ -763,7 +806,8 @@ object PdfExportManager {
         context: Context,
         prefs: PreferencesManager,
         quote: Quote,
-        items: List<QuoteItem>
+        items: List<QuoteItem>,
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sdfDateOnly = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
@@ -775,7 +819,8 @@ object PdfExportManager {
             storeName = storeLabel,
             runningHeaderTitle = "Presupuesto $quoteCode",
             footerLeftLabel = "Presupuesto / Cotización $quoteCode • No válido como factura fiscal",
-            alturaPagina = alturaPagina
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
         val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
@@ -987,7 +1032,7 @@ object PdfExportManager {
         }
         val safeCode = quoteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Presupuesto_$safeCode.pdf")
-        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 3. NOTA DE ENTREGA PDF ====================
@@ -996,7 +1041,8 @@ object PdfExportManager {
         context: Context,
         prefs: PreferencesManager,
         note: DeliveryNote,
-        items: List<DeliveryNoteItem>
+        items: List<DeliveryNoteItem>,
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val rate = if (note.rateBcv > 0.001) note.rateBcv else 1.0
@@ -1008,7 +1054,8 @@ object PdfExportManager {
             storeName = storeLabel,
             runningHeaderTitle = "Nota de Entrega $noteCode",
             footerLeftLabel = "Nota de Entrega $noteCode • No válido para crédito fiscal",
-            alturaPagina = alturaPagina
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
         val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
@@ -1206,7 +1253,7 @@ object PdfExportManager {
         }
         val safeCode = noteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Nota_Entrega_$safeCode.pdf")
-        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 4. REPORTE DE VENTAS Y CONTABILIDAD PDF ====================
@@ -1225,7 +1272,8 @@ object PdfExportManager {
         suppliers: List<Supplier> = emptyList(),
         products: List<Product> = emptyList(),
         includeAccountingSections: Boolean = true,
-        efectivoContadoUsd: Double? = null
+        efectivoContadoUsd: Double? = null,
+        paraImagen: Boolean = false
     ): File? {
         val rate = if (effectiveRate > 0.001) effectiveRate else 1.0
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
@@ -1236,7 +1284,8 @@ object PdfExportManager {
             storeName = storeLabel,
             runningHeaderTitle = "Reporte de Ventas ($periodLabel)",
             footerLeftLabel = "Control Contable y de Ventas • $storeLabel • No válido como factura fiscal",
-            alturaPagina = alturaPagina
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
         val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
@@ -1794,7 +1843,7 @@ object PdfExportManager {
         }
         val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
         val outFile = File(context.cacheDir, "Reporte_Ventas_${safePeriod}_${sdfFile.format(Date())}.pdf")
-        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 5. REPORTE DE INVENTARIO (PDF) ====================

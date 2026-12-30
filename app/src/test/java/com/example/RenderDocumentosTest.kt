@@ -118,10 +118,11 @@ class RenderDocumentosTest {
         val factura = PdfExportManager.generateSaleInvoicePdf(
             contexto, prefs, venta, items(),
             customerPhone = "0414-1234567",
-            customerAddress = "Av. Principal de Alta Vista, Casa 12, Puerto Ordaz"
+            customerAddress = "Av. Principal de Alta Vista, Casa 12, Puerto Ordaz",
+            paraImagen = true
         )
         assertNotNull("la factura tiene que generarse", factura)
-        copiar(factura!!, File(dir, "01-factura.pdf"))
+        copiar(factura!!, File(dir, "01-factura.png"))
 
         val presupuesto = PdfExportManager.generateQuotePdf(
             contexto, prefs,
@@ -142,10 +143,11 @@ class RenderDocumentosTest {
                 QuoteItem(quoteId = 7, productId = 1, productName = "Cargador iPhone 14 Pro Max 25W", quantity = 2.0, priceUsd = 20.0),
                 QuoteItem(quoteId = 7, productId = 2, productName = "AirPods Pro 2 con estuche de carga MagSafe", quantity = 3.0, priceUsd = 12.5),
                 QuoteItem(quoteId = 7, productId = 3, productName = "Harina PAN 1kg", quantity = 6.0, priceUsd = 1.2, isTaxExempt = true)
-            )
+            ),
+            paraImagen = true
         )
         assertNotNull("el presupuesto tiene que generarse", presupuesto)
-        copiar(presupuesto!!, File(dir, "02-presupuesto.pdf"))
+        copiar(presupuesto!!, File(dir, "02-presupuesto.png"))
 
         val nota = PdfExportManager.generateDeliveryNotePdf(
             contexto, prefs,
@@ -161,10 +163,11 @@ class RenderDocumentosTest {
             listOf(
                 DeliveryNoteItem(deliveryNoteId = 4, productId = 1, productName = "Cargador iPhone 14 Pro Max 25W", quantity = 1.0, priceUsd = 20.0),
                 DeliveryNoteItem(deliveryNoteId = 4, productId = 2, productName = "AirPods Pro 2 con estuche de carga MagSafe", quantity = 2.0, priceUsd = 12.5)
-            )
+            ),
+            paraImagen = true
         )
         assertNotNull("la nota de entrega tiene que generarse", nota)
-        copiar(nota!!, File(dir, "03-nota-entrega.pdf"))
+        copiar(nota!!, File(dir, "03-nota-entrega.png"))
 
         val reporte = PdfExportManager.generateSalesReportPdf(
             contexto, prefs,
@@ -181,13 +184,14 @@ class RenderDocumentosTest {
                 Product(id = 1, code = "P-00001", name = "Cargador iPhone 14 Pro Max 25W", category = "Accesorios", priceUsd = 20.0, stock = 12.0),
                 Product(id = 2, code = "P-00002", name = "AirPods Pro 2", category = "Accesorios", priceUsd = 12.5, stock = 5.0)
             ),
-            includeAccountingSections = true
+            includeAccountingSections = true,
+            paraImagen = true
         )
         assertNotNull("el reporte tiene que generarse", reporte)
-        copiar(reporte!!, File(dir, "04-reporte.pdf"))
+        copiar(reporte!!, File(dir, "04-reporte.png"))
 
-        val generados = dir.listFiles()?.filter { it.extension == "pdf" } ?: emptyList()
-        assertTrue("tienen que quedar los cuatro PDF: ${generados.map { it.name }}", generados.size >= 4)
+        val generados = dir.listFiles()?.filter { it.extension == "png" } ?: emptyList()
+        assertTrue("tienen que quedar las cuatro imágenes: ${generados.map { it.name }}", generados.size >= 4)
     }
 
     private fun copiar(origen: File, destino: File) {
