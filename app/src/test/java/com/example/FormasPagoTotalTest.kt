@@ -167,7 +167,7 @@ class FormasPagoTotalTest {
             cashea = 0.0,
             pagoMovil = 0.0,
             igtf = igtf
-        ).copy(paymentCashUsd = (totalUsd * tasa + igtf) / tasa)
+        ).copy(paymentCashUsd = totalUsd)
 
         val resultado = repo.emitirFacturaFiscal(venta, items(totalUsd))
         assertTrue("deberia emitir: ${resultado.exceptionOrNull()?.message}", resultado.isSuccess)

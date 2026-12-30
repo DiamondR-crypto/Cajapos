@@ -258,7 +258,8 @@ class SevenFixesVerificationTest {
             }
             assertEquals(28.20, sumValorTotal, 0.01)
             assertEquals(28.20, montoTotalConIva, 0.01)
-            assertEquals(28.20, totalAPagar, 0.01)
+            // TotalAPagar es lo que entrega el cliente: lo fiscal mas el IGTF.
+            assertEquals(28.20 + 0.85, totalAPagar, 0.01)
             assertEquals(totalAPagar, sumFormasPago1, 0.01)
 
             val infoAdicional = doc1.getJSONArray("infoAdicional")
@@ -299,7 +300,7 @@ class SevenFixesVerificationTest {
                 igtfBs = 0.68,
                 totalUsd = 23.24,
                 totalBs = 23.24,
-                paymentCashUsd = 23.24
+                paymentCashUsd = 22.56
             )
             val r5 = repo.emitirFacturaFiscal(discountedSale, items, customerEmail = "test@demo.com")
             assertTrue(r5.isSuccess)
@@ -323,7 +324,7 @@ class SevenFixesVerificationTest {
             }
             assertEquals(22.56, sumValorTotal5, 0.01)
             assertEquals(22.56, montoTotalConIva5, 0.01)
-            assertEquals(22.56, totalAPagar5, 0.01)
+            assertEquals(23.24, totalAPagar5, 0.01)
             assertEquals(totalAPagar5, sumFormasPago5, 0.01)
 
             // Check consultarEstadoDocumento: 200+resultado -> EXISTE, 404 -> NO_EXISTE, 200 sin resultado -> NO_EXISTE
