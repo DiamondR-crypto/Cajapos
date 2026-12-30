@@ -85,7 +85,7 @@ class RenderDocumentosTest {
             igtfUsd = 1.27,
             igtfBs = 1200.0,
             paymentCashUsd = 0.0,
-            paymentMobileBs = 10874.29,
+            paymentMobileBs = 9674.30,
             paymentCardBs = 0.0,
             paymentCasheaUsd = 38.4,
             cashierName = "admin",

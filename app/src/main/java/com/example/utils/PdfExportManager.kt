@@ -696,6 +696,29 @@ object PdfExportManager {
             )
         }
 
+        // El IGTF se cobra al cliente: viaja sumado al renglon de la forma de pago que lo genera,
+        // o sea las que vienen en divisas. Asi el detalle muestra lo que el cliente entrega.
+        val igtfDocBs = if (sale.igtfBs > 0.001) sale.igtfBs else sale.igtfUsd * rate
+        if (igtfDocBs > 0.001) {
+            val enDivisa = payEntries.filter { it.libre == null && it.usd != null }
+            val baseDivisa = enDivisa.sumOf { it.bs }
+            if (baseDivisa > 0.001) {
+                var repartido = 0.0
+                enDivisa.forEachIndexed { i, linea ->
+                    val parte = if (i == enDivisa.lastIndex) {
+                        igtfDocBs - repartido
+                    } else {
+                        Math.round(igtfDocBs * linea.bs / baseDivisa * 100.0) / 100.0
+                    }
+                    linea.bs += parte
+                    linea.usd = (linea.usd ?: 0.0) + parte / rate
+                    repartido += parte
+                }
+            } else if (payEntries.isNotEmpty()) {
+                payEntries.last().bs += igtfDocBs
+            }
+        }
+
         // El ultimo renglon absorbe el redondeo para que la suma de los pagos de exactamente el
         // total. Solo centavos: una diferencia mas grande es plata que falta, no redondeo.
         val totalBsDocumento = if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate
@@ -1873,6 +1896,8 @@ object PdfExportManager {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("Elaborado Por ($generatedBy)", sig1X, sigLineY + 12f, paint)
         paged.canvas.drawText("Revisado / Contabilidad", sig2X, sigLineY + 12f, paint)
+        // Sin esto el alto del contenido terminaba arriba de las firmas y el recorte las cortaba.
+        paged.y = sigBox.bottom + 6f
 
         }
         val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)

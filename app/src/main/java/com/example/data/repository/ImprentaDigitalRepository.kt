@@ -331,6 +331,110 @@ fun montoEnLetras(monto: Double, moneda: String): String {
     return "$letras $moneda con $cent"
 }
 
+/** Un renglon de FormasPago mientras se arma: el IGTF se le suma a la linea que lo genera. */
+private class LineaFormaPago(
+    val descripcion: String,
+    val forma: String,
+    var montoBs: Double,
+    val tipoCambio: String,
+    val enDivisa: Boolean
+)
+
+/**
+ * Arma las FormasPago del documento fiscal y devuelve tambien el total a pagar.
+ *
+ * El IGTF se cobra al cliente, asi que viaja sumado al renglon de la forma de pago que lo genera
+ * (las que vienen en divisas). La suma de las formas de pago tiene que dar exactamente el total:
+ * hasta un bolivar lo absorbe el ultimo renglon, y si falta mas se devuelve error para no mandar
+ * a la imprenta un documento que va a rechazar con 1016.
+ */
+internal fun construirFormasPagoFiscal(
+    sale: Sale,
+    fechaStr: String,
+    totalFiscalBs: Double
+): Result<Pair<List<Map<String, Any>>, Double>> {
+    val igtfBs = if (sale.igtfBs > 0.001) sale.igtfBs else sale.igtfUsd * sale.rateBcv
+    val totalAPagarBs = totalFiscalBs + igtfBs
+    val tasa = String.format(Locale.US, "%.4f", sale.rateBcv)
+
+    val lineas = mutableListOf<LineaFormaPago>()
+    if (sale.paymentCashUsd > 0.001) {
+        lineas.add(LineaFormaPago("Efectivo Divisa", "01", sale.paymentCashUsd * sale.rateBcv, tasa, true))
+    }
+    if (sale.paymentMobileBs > 0.001) {
+        lineas.add(LineaFormaPago("Pago Movil", "02", sale.paymentMobileBs, "0.0000", false))
+    }
+    if (sale.paymentCardBs > 0.001) {
+        lineas.add(LineaFormaPago("Tarjeta de Credito / Debito", "03", sale.paymentCardBs, "0.0000", false))
+    }
+    if (sale.paymentCashBs > 0.001) {
+        lineas.add(LineaFormaPago("Efectivo Bolivares", "01", sale.paymentCashBs, "0.0000", false))
+    }
+    if (sale.paymentBiopagoBs > 0.001) {
+        lineas.add(LineaFormaPago("Biopago", "03", sale.paymentBiopagoBs, "0.0000", false))
+    }
+    if (sale.paymentDivisasElectronicasUsd > 0.001) {
+        lineas.add(
+            LineaFormaPago("Divisas Electronicas", "02", sale.paymentDivisasElectronicasUsd * sale.rateBcv, tasa, true)
+        )
+    }
+    if (sale.paymentCasheaUsd > 0.001) {
+        lineas.add(LineaFormaPago("Cashea", "99", sale.paymentCasheaUsd * sale.rateBcv, tasa, true))
+    }
+    if (lineas.isEmpty()) {
+        lineas.add(LineaFormaPago("Inmediato", "01", totalAPagarBs, tasa, false))
+    }
+
+    if (igtfBs > 0.001) {
+        val enDivisa = lineas.filter { it.enDivisa }
+        val baseDivisa = enDivisa.sumOf { it.montoBs }
+        if (baseDivisa > 0.001) {
+            var repartido = 0.0
+            enDivisa.forEachIndexed { i, linea ->
+                val parte = if (i == enDivisa.lastIndex) {
+                    igtfBs - repartido
+                } else {
+                    Math.round(igtfBs * linea.montoBs / baseDivisa * 100.0) / 100.0
+                }
+                linea.montoBs += parte
+                repartido += parte
+            }
+        } else {
+            // Se cobro IGTF pero ningun renglon viene en divisas: lo paga el ultimo renglon.
+            lineas.last().montoBs += igtfBs
+        }
+    }
+
+    lineas.forEach { it.montoBs = Math.round(it.montoBs * 100.0) / 100.0 }
+    val suma = lineas.sumOf { it.montoBs }
+    val diferencia = Math.round((totalAPagarBs - suma) * 100.0) / 100.0
+    if (Math.abs(diferencia) > 1.0) {
+        val falta = if (diferencia > 0) "faltan" else "sobran"
+        return Result.failure(
+            Exception(
+                "Las formas de pago no cierran con el total: $falta Bs. " +
+                    String.format(Locale.US, "%.2f", Math.abs(diferencia)) +
+                    ". No se emite hasta corregir el cobro."
+            )
+        )
+    }
+    if (Math.abs(diferencia) > 0.0001) {
+        lineas.last().montoBs = Math.round((lineas.last().montoBs + diferencia) * 100.0) / 100.0
+    }
+
+    val formasPago = lineas.map { linea ->
+        mapOf(
+            "Descripcion" to linea.descripcion,
+            "Fecha" to fechaStr,
+            "Forma" to linea.forma,
+            "Monto" to String.format(Locale.US, "%.2f", linea.montoBs),
+            "Moneda" to "VES",
+            "TipoCambio" to linea.tipoCambio
+        )
+    }
+    return Result.success(formasPago to lineas.sumOf { it.montoBs })
+}
+
 class ImprentaDigitalRepository(
     private val prefs: PreferencesManager,
     /**
@@ -506,99 +610,15 @@ class ImprentaDigitalRepository(
 
             val totalFiscalBs = totalLineasBs
 
-            val formasPago = mutableListOf<Map<String, Any>>()
-            if (sale.paymentCashUsd > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Efectivo Divisa",
-                    "Fecha" to fechaStr,
-                    "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv - sale.igtfBs)),
-                    "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
-                ))
+            // El IGTF va sumado al renglon que lo genera y la suma tiene que dar el total a pagar.
+            val armadoFormasPago = construirFormasPagoFiscal(sale, fechaStr, totalFiscalBs)
+            if (armadoFormasPago.isFailure) {
+                return@withContext Result.failure(
+                    armadoFormasPago.exceptionOrNull() ?: Exception("Las formas de pago no cierran con el total.")
+                )
             }
-            if (sale.paymentMobileBs > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Pago Movil",
-                    "Fecha" to fechaStr,
-                    "Forma" to "02",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentMobileBs),
-                    "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
-                ))
-            }
-            if (sale.paymentCardBs > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Tarjeta de Credito / Debito",
-                    "Fecha" to fechaStr,
-                    "Forma" to "03",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCardBs),
-                    "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
-                ))
-            }
-            // Metodos nuevos: van con el codigo del catalogo que ya se usa y su nombre en la
-            // descripcion. No se inventan codigos ni se toca el resto del payload.
-            if (sale.paymentCashBs > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Efectivo Bolivares",
-                    "Fecha" to fechaStr,
-                    "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCashBs),
-                    "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
-                ))
-            }
-            if (sale.paymentBiopagoBs > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Biopago",
-                    "Fecha" to fechaStr,
-                    "Forma" to "03",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentBiopagoBs),
-                    "Moneda" to "VES",
-                    "TipoCambio" to "0.0000"
-                ))
-            }
-            if (sale.paymentDivisasElectronicasUsd > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Divisas Electronicas",
-                    "Fecha" to fechaStr,
-                    "Forma" to "02",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentDivisasElectronicasUsd * sale.rateBcv),
-                    "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
-                ))
-            }
-            // Cashea es credito del cliente: se cobra completo, asi que va como forma de pago.
-            // Sin esto la suma de FormasPago quedaba corta por todo el monto de Cashea y la
-            // imprenta rechazaba con "la sumatoria de Formas de Pago debe coincidir".
-            if (sale.paymentCasheaUsd > 0.001) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Cashea",
-                    "Fecha" to fechaStr,
-                    "Forma" to "99",
-                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCasheaUsd * sale.rateBcv),
-                    "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
-                ))
-            }
-            if (formasPago.isEmpty()) {
-                formasPago.add(mapOf(
-                    "Descripcion" to "Inmediato",
-                    "Fecha" to fechaStr,
-                    "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", totalFiscalBs),
-                    "Moneda" to "VES",
-                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
-                ))
-            }
-
-            // El total a pagar se toma de la suma de las formas de pago ya redondeadas a dos
-            // decimales: es la unica manera de que la imprenta nunca vea un centavo de
-            // diferencia entre FormasPago y TotalAPagar (rechazo 1016).
-            val totalFormasPagoBs = formasPago.sumOf { forma ->
-                (forma["Monto"] as? String)?.toDoubleOrNull() ?: 0.0
-            }
+            val formasPago = armadoFormasPago.getOrThrow().first
+            val totalFormasPagoBs = armadoFormasPago.getOrThrow().second
 
             val rawDoc = sale.customerDocument.trim()
             val firstChar = rawDoc.firstOrNull()?.uppercaseChar()?.toString().orEmpty()
@@ -653,7 +673,7 @@ class ImprentaDigitalRepository(
                             "SubtotalAntesDescuento" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
                             "Subtotal" to String.format(Locale.US, "%.2f", baseGravadaBs + baseExentaBs),
                             "TotalIVA" to String.format(Locale.US, "%.2f", ivaTotalBs),
-                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFormasPagoBs),
+                            "MontoTotalConIVA" to String.format(Locale.US, "%.2f", totalFiscalBs),
                             "TotalAPagar" to String.format(Locale.US, "%.2f", totalFormasPagoBs),
                             "MontoEnLetras" to montoEnLetras(totalFormasPagoBs, "bolivares"),
                             "ImpuestosSubtotal" to buildList {
