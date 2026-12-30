@@ -1714,21 +1714,36 @@ class PosViewModel(
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
 
     /**
-     * Reinicia el contador compartido de numeros de control en el numero configurado en Ajustes,
-     * para cuando quedo adelante de la imprenta por pruebas o por numeros reservados sin usar.
+     * Reinicia el contador compartido de numeros de control.
+     *
+     * El numero sale del campo "Numero desde el que intentar" y, si el campo esta vacio, del
+     * siguiente al ultimo documento que informa la imprenta. Nunca se reinicia por debajo del
+     * ultimo emitido: eso haria que el ciclo vuelva a gastar intentos en numeros ya usados.
      */
     fun reiniciarContadorFiscal(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
-            val desde = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+            val configurado = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
                 ?.groupValues?.get(1)?.toLongOrNull()
-            if (desde == null || desde < 1) {
-                onResult(false, "Cargá primero el número desde el que querés arrancar.")
+            val ultimo = imprentaDigitalRepository.ultimoNumeroEmitido().getOrNull()
+                ?.let { Regex("(\\d+)$").find(it.trim())?.groupValues?.get(1)?.toLongOrNull() }
+            val objetivo = configurado ?: ultimo?.plus(1)
+            if (objetivo == null) {
+                onResult(false, "No se pudo saber por dónde va la imprenta. Probá la conexión primero.")
                 return@launch
             }
-            val res = imprentaDigitalRepository.reiniciarContadorCompartido(desde)
+            if (ultimo != null && objetivo <= ultimo) {
+                onResult(
+                    false,
+                    "La imprenta ya emitió hasta el $ultimo: no se reinicia por debajo de eso. " +
+                        "Dejá el campo vacío para arrancar en el ${ultimo + 1}."
+                )
+                return@launch
+            }
+            val origen = if (configurado != null) "el número configurado" else "el siguiente al último que emitió la imprenta"
+            val res = imprentaDigitalRepository.reiniciarContadorCompartido(objetivo)
             onResult(
                 res.isSuccess,
-                if (res.isSuccess) "Contador reiniciado: la próxima factura sale con el número $desde."
+                if (res.isSuccess) "Contador reiniciado en $objetivo (tomado de $origen)."
                 else "No se pudo reiniciar: ${res.exceptionOrNull()?.message}"
             )
         }

@@ -2783,7 +2783,7 @@ colors = ButtonDefaults.outlinedButtonColors(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Reiniciar contador al número configurado")
+                    Text("Reiniciar contador compartido")
                 }
 
                 // Motivo visible de las pendientes: sin esto, una factura trabada no decia nada.
