@@ -1830,6 +1830,16 @@ class PosViewModel(
      * Prueba de conexion desde Ajustes: valida que este todo configurado, pide el
      * token y devuelve un mensaje concreto de lo que fallo.
      */
+    /** Numero de documento desde el que intentar emitir. Vacio = desde UltimoDocumento. */
+    fun setImprentaNumeroDesde(valor: String) {
+        prefs.imprentaNumeroDesde = valor.filter { it.isDigit() }
+    }
+
+    /** Codigo de sucursal con el que se emite. */
+    fun setImprentaSucursal(valor: String) {
+        prefs.imprentaSucursal = valor
+    }
+
     fun testImprentaDigitalAuth(onResult: (Boolean, String) -> Unit) {
         imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
             onResult(false, falta)

@@ -2648,6 +2648,57 @@ colors = ButtonDefaults.outlinedButtonColors(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                // Numeracion y sucursal: se guardan en la configuracion de la cuenta.
+                var numeroDesdeDraft by remember { mutableStateOf(viewModel.prefs.imprentaNumeroDesde) }
+                var sucursalDraft by remember { mutableStateOf(viewModel.prefs.imprentaSucursal) }
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = numeroDesdeDraft,
+                            onValueChange = {
+                                numeroDesdeDraft = it.filter { c -> c.isDigit() }.take(12)
+                                viewModel.setImprentaNumeroDesde(numeroDesdeDraft)
+                            },
+                            label = { Text("Número desde el que intentar") },
+                            placeholder = { Text("Vacío: desde el último emitido") },
+                            singleLine = true,
+                            modifier = mod.bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    },
+                    second = { mod ->
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = sucursalDraft,
+                            onValueChange = {
+                                sucursalDraft = it.take(10)
+                                viewModel.setImprentaSucursal(sucursalDraft)
+                            },
+                            label = { Text("Código de sucursal") },
+                            placeholder = { Text("0001") },
+                            singleLine = true,
+                            modifier = mod.bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                )
+                Text(
+                    "El número de arranque se usa solo si es mayor que el último documento que emitió la imprenta. " +
+                        "La sucursal viaja en el campo sucursal de la emisión.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 ResponsivePair(
                     breakpoint = 380.dp,
                     horizontalSpacing = 10.dp,

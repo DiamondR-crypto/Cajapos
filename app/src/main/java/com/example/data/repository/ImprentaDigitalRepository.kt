@@ -482,7 +482,7 @@ class ImprentaDigitalRepository(
                             "HoraEmision" to horaStr,
                             "TipoDePago" to "Inmediato",
                             "Serie" to "",
-                            "Sucursal" to "0001",
+                            "Sucursal" to prefs.imprentaSucursal.ifBlank { "0001" },
                             "TipoDeVenta" to "Interna",
                             "Moneda" to "VES"
                         ),
@@ -596,6 +596,18 @@ class ImprentaDigitalRepository(
 
             // Si la imprenta ya emitio numeros mas altos, se arranca desde ahi: asi el primer
             // intento cae en un numero libre en vez de gastar intentos en los ya usados.
+            // El usuario puede fijar desde que numero intentar. Se toma el mayor entre ese, el de
+            // la venta y el siguiente al ultimo emitido.
+            prefs.imprentaNumeroDesde.trim().let { desde ->
+                val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
+                val desdeDigitos = Regex("(\\d+)$").find(desde)?.groupValues?.get(1)
+                val desdeNum = desdeDigitos?.toLongOrNull()
+                val actualNum = cifras.toLongOrNull()
+                if (desdeNum != null && actualNum != null && desdeNum > actualNum) {
+                    numeroActual = desdeNum.toString().padStart(cifras.length, '0')
+                    Log.i(TAG, "Numero de arranque configurado: $numeroActual")
+                }
+            }
             ultimoNumeroEmitido().getOrNull()?.let { ultimo ->
                 val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
                 val ultimoDigitos = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)

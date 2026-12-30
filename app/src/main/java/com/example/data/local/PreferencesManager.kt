@@ -539,6 +539,16 @@ class PreferencesManager(
         get() = prefs.getString("imprentaFallbackEmail", "") ?: ""
         set(value) = prefs.edit().putString("imprentaFallbackEmail", value).apply()
 
+    /** Numero de documento desde el que se quiere intentar emitir. Vacio = desde UltimoDocumento. */
+    var imprentaNumeroDesde: String
+        get() = prefs.getString("imprentaNumeroDesde", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaNumeroDesde", value.trim().take(20)).apply()
+
+    /** Codigo de sucursal con el que se emite. Va en el payload de Emision, campo sucursal. */
+    var imprentaSucursal: String
+        get() = prefs.getString("imprentaSucursal", "0001") ?: "0001"
+        set(value) = prefs.edit().putString("imprentaSucursal", value.trim().take(10)).apply()
+
     var imprentaDigitalUser: String
         get() = prefs.getString("imprentaDigitalUser", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalUser", value).apply()
