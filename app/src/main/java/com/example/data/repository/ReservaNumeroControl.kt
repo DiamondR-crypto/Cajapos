@@ -119,13 +119,6 @@ class SupabaseReservaNumeroControl(
             Log.w(TAG, "No se pudo devolver el numero $numero: ${t.message}")
         }
     }
-}
-
-/** Convierte el numero que devuelve la nube al formato del documento (8 cifras por defecto). */
-internal fun numeroReservadoComoDocumento(numero: Long, ejemplo: String): String {
-    val cifras = Regex("(\\d+)$").find(ejemplo)?.groupValues?.get(1)?.length ?: 8
-    val ancho = cifras.coerceAtLeast(numero.toString().length)
-    return numero.toString().padStart(ancho, '0')
 
     override suspend fun reiniciar(
         numero: Long,
@@ -144,11 +137,18 @@ internal fun numeroReservadoComoDocumento(numero: Long, ejemplo: String): String
                 }
             ).data
         }
-        val quedó = data.trim().trim('"').toLongOrNull()
-        Log.i(TAG, "Contador compartido reiniciado: queda en $quedó")
-        if (quedó != null) Result.success(quedó) else Result.failure(IllegalStateException("La nube no confirmo el reinicio."))
+        val quedo = data.trim().trim('"').toLongOrNull()
+        Log.i(TAG, "Contador compartido reiniciado: queda en $quedo")
+        if (quedo != null) Result.success(quedó) else Result.failure(IllegalStateException("La nube no confirmo el reinicio."))
     } catch (t: Throwable) {
         Log.w(TAG, "No se pudo reiniciar el contador: ${t.message}")
         Result.failure(t)
     }
+}
+
+/** Convierte el numero que devuelve la nube al formato del documento (8 cifras por defecto). */
+internal fun numeroReservadoComoDocumento(numero: Long, ejemplo: String): String {
+    val cifras = Regex("(\\d+)$").find(ejemplo)?.groupValues?.get(1)?.length ?: 8
+    val ancho = cifras.coerceAtLeast(numero.toString().length)
+    return numero.toString().padStart(ancho, '0')
 }
