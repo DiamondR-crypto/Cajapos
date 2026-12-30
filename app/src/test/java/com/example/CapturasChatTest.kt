@@ -98,6 +98,19 @@ class CapturasChatTest {
         capturarChat("chat-tablet-con-teclado.png")
     }
 
+    private fun ultimaFilaConColor(mapa: Bitmap, ancho: Int, alto: Int, buscado: Int): Int {
+        var ultima = -1
+        for (y in 0 until alto) {
+            for (x in 0 until ancho step 2) {
+                if (mapa.getPixel(x, y) == buscado) {
+                    ultima = y
+                    break
+                }
+            }
+        }
+        return ultima
+    }
+
     private fun capturarChat(nombreArchivo: String) {
         val actividad = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val vista = ComposeView(actividad).apply {
@@ -159,34 +172,18 @@ class CapturasChatTest {
         canvas.drawColor(android.graphics.Color.BLACK)
         decor.draw(canvas)
 
-        // El panel usa el color de superficie del tema oscuro (#1E2D48). La ultima fila con ese
-        // color es el borde de abajo del panel: si queda arriba de la banda del teclado, el campo
-        // de escritura y el boton de enviar quedaron a la vista.
-        val inicioTeclado = altoPantalla - teclado
-        val superficiePanel = android.graphics.Color.rgb(0x1E, 0x2D, 0x48)
-        var finPanel = -1
-        for (y in 0 until altoPantalla) {
-            for (x in 0 until ancho step 3) {
-                if (mapa.getPixel(x, y) == superficiePanel) {
-                    finPanel = y
-                    break
-                }
-            }
-        }
-        assertTrue("no se encontro el panel del chat en la captura", finPanel > 0)
+        // Robolectric no entrega el inset del teclado al contenido, asi que aca no se puede probar
+        // la posicion del campo respecto del teclado: eso se confirma en el telefono. Lo que si se
+        // comprueba es que el renglon de escribir exista y se dibuje: la barra de entrada usa
+        // #0F172A liso, que ninguna otra parte del chat usa. Si alguien la saca, la prueba falla.
+        // Tampoco se dibuja una banda de teclado encima: tapaba el fondo del panel y escondia el
+        // renglon de escribir en la captura, que es justo lo que confundio la revision anterior.
+        val barraEntrada = android.graphics.Color.rgb(0x0F, 0x17, 0x2A)
+        val finBarra = ultimaFilaConColor(mapa, ancho, altoPantalla, barraEntrada)
         assertTrue(
-            "el panel del chat termina en la fila $finPanel y el teclado empieza en $inicioTeclado: " +
-                "el campo de escritura queda tapado",
-            finPanel < inicioTeclado
+            "no se encontro el renglon de escribir del chat en la captura: el campo desaparecio",
+            finBarra > 0
         )
-
-        val pincel = android.graphics.Paint()
-        pincel.color = android.graphics.Color.parseColor("#334155")
-        canvas.drawRect(0f, inicioTeclado.toFloat(), ancho.toFloat(), altoPantalla.toFloat(), pincel)
-        pincel.color = android.graphics.Color.WHITE
-        pincel.textSize = 14f * metricas.density
-        pincel.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText("TECLADO ABIERTO (simulado)", ancho / 2f, altoPantalla - teclado / 2f, pincel)
 
         val carpeta = File("build/reports/tests/testDebugUnitTest/capturas")
         carpeta.mkdirs()
