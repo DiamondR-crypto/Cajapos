@@ -11,6 +11,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.IOException
@@ -25,6 +26,38 @@ class ImprentaSinConexion(mensaje: String) : Exception(mensaje)
 class ImprentaRechazada(mensaje: String) : Exception(mensaje)
 class ImprentaSinConfirmar(mensaje: String) : Exception(mensaje)
 class ImprentaRechazadaFiscal(mensaje: String) : Exception(mensaje)
+
+/** La imprenta ya tenia ese numero de documento: hay que probar con el siguiente. */
+class ImprentaDocumentoDuplicado(mensaje: String) : Exception(mensaje)
+
+/** Cuantos numeros se prueban como maximo antes de dejar la factura pendiente. */
+const val MAX_INTENTOS_NUMERO_FISCAL = 10
+
+/**
+ * Numero siguiente conservando el prefijo y los ceros a la izquierda: "00000012" -> "00000013",
+ * "F-0007" -> "F-0008". Si no termina en digitos, se devuelve igual.
+ */
+fun siguienteNumeroDocumento(numero: String): String {
+    val limpio = numero.trim()
+    val coincidencia = Regex("^(.*?)(\\d+)$").find(limpio) ?: return limpio
+    val prefijo = coincidencia.groupValues[1]
+    val digitos = coincidencia.groupValues[2]
+    val siguiente = (digitos.toLongOrNull() ?: return limpio) + 1
+    return prefijo + siguiente.toString().padStart(digitos.length, '0')
+}
+
+/** Copia el payload cambiando solo el numero de documento, sin tocar nada mas. */
+internal fun conNumeroDocumento(valor: Any?, numero: String): Any? = when (valor) {
+    is Map<*, *> -> valor.entries.associate { (clave, contenido) ->
+        if (clave is String && clave.equals("NumeroDocumento", ignoreCase = true)) {
+            clave to numero
+        } else {
+            clave to conNumeroDocumento(contenido, numero)
+        }
+    }
+    is List<*> -> valor.map { conNumeroDocumento(it, numero) }
+    else -> valor
+}
 
 /** Codigo del cuerpo de la respuesta: la imprenta contesta 200 con codigo distinto cuando rechaza. */
 fun codigoDeRespuesta(resp: Map<*, *>?): String {
@@ -62,6 +95,8 @@ fun mensajeDeValidaciones(resp: Map<*, *>?): String {
 
 fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
     if (resp == null) return ""
+    // Si hubo que avanzar de numero, manda el que realmente se uso.
+    (resp["numeroDocumentoUsado"] as? String)?.trim()?.let { if (it.isNotBlank()) return it }
     val nested = (resp["resultado"] as? Map<*, *>)?.get("numeroDocumento") as? String
     val raw = nested
         ?: (resp["NumeroDocumento"] as? String)
@@ -506,50 +541,80 @@ class ImprentaDigitalRepository(
 
             @Suppress("UNCHECKED_CAST")
             val payloadFinal = nodosExternosEnCamelCase(payload) as Map<String, Any>
-            var intento = service.emitirDocumento(authHeader, payloadFinal)
-            if (intento.code() == 401 || intento.code() == 403) {
-                // Token vencido: se pide uno nuevo y se reintenta una sola vez.
-                prefs.imprentaDigitalToken = ""
-                if (authenticate().isSuccess) {
-                    val nuevoToken = prefs.imprentaDigitalToken.trim()
-                    val nuevoHeader = if (nuevoToken.startsWith("Bearer ", true)) nuevoToken else "Bearer $nuevoToken"
-                    intento = service.emitirDocumento(nuevoHeader, payloadFinal)
+
+            // Un solo intento de emision con un numero concreto.
+            suspend fun emitirConNumero(numero: String): Result<Map<String, Any>> {
+                val cuerpoIntento = conNumeroDocumento(payloadFinal, numero) as Map<String, Any>
+                var intento = service.emitirDocumento(authHeader, cuerpoIntento)
+                if (intento.code() == 401 || intento.code() == 403) {
+                    // Token vencido: se pide uno nuevo y se reintenta una sola vez.
+                    prefs.imprentaDigitalToken = ""
+                    if (authenticate().isSuccess) {
+                        val nuevoToken = prefs.imprentaDigitalToken.trim()
+                        val nuevoHeader = if (nuevoToken.startsWith("Bearer ", true)) nuevoToken else "Bearer $nuevoToken"
+                        intento = service.emitirDocumento(nuevoHeader, cuerpoIntento)
+                    }
                 }
-            }
-            val response = intento
-            if (response.isSuccessful) {
+                val response = intento
+                if (!response.isSuccessful) return@emitirConNumero respuestaFallida(response)
                 val body = response.body() ?: emptyMap()
                 val codigo = codigoDeRespuesta(body)
-                if (codigo == "99") {
-                    // "Su documento ya ha sido enviado previamente": no es rechazo definitivo, se reintenta.
-                    val detalle = mensajeDeValidaciones(body)
-                    Log.w(TAG, "La imprenta ya tenia ese documento (codigo 99): $detalle")
-                    Result.failure(ImprentaSinConfirmar("La imprenta ya tenia ese documento (codigo 99): $detalle"))
-                } else if (codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00") {
-                    val detalle = mensajeDeValidaciones(body)
-                    Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
-                    Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
-                } else {
-                    Log.i(TAG, "Documento fiscal emitido exitosamente en Imprenta Digital: $body")
-                    Result.success(body)
+                return when {
+                    // "Su documento ya ha sido enviado previamente": el numero esta usado.
+                    codigo == "99" -> {
+                        val detalle = mensajeDeValidaciones(body)
+                        Log.w(TAG, "El numero $numero ya estaba usado (codigo 99): $detalle")
+                        Result.failure(ImprentaDocumentoDuplicado("El numero $numero ya estaba usado: $detalle"))
+                    }
+                    codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00" -> {
+                        val detalle = mensajeDeValidaciones(body)
+                        Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
+                        Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
+                    }
+                    else -> {
+                        Log.i(TAG, "Documento fiscal emitido con el numero $numero: $body")
+                        Result.success(body)
+                    }
                 }
+            }
+
+            // Se prueban numeros hasta encontrar uno libre. Los intentos fallidos no consumen
+            // numero: el numero usado es el que queda guardado en la venta.
+            val numerosProbados = mutableListOf<String>()
+            var numeroActual = numeroDoc
+            var ultimoMotivo = ""
+            var resultado: Result<Map<String, Any>>? = null
+            while (numerosProbados.size < MAX_INTENTOS_NUMERO_FISCAL) {
+                numerosProbados.add(numeroActual)
+                val intentoResultado = emitirConNumero(numeroActual)
+                val error = intentoResultado.exceptionOrNull()
+                if (intentoResultado.isSuccess) {
+                    resultado = Result.success(
+                        intentoResultado.getOrThrow() + mapOf(
+                            "numeroDocumentoUsado" to numeroActual,
+                            "numerosProbados" to numerosProbados.toList()
+                        )
+                    )
+                    break
+                }
+                if (error is ImprentaDocumentoDuplicado) {
+                    ultimoMotivo = error.message.orEmpty()
+                    numeroActual = siguienteNumeroDocumento(numeroActual)
+                    Log.w(TAG, "Se pasa al numero $numeroActual (probados: ${numerosProbados.joinToString()})")
+                    continue
+                }
+                resultado = intentoResultado
+                break
+            }
+            if (resultado == null) {
+                Result.failure(
+                    ImprentaSinConfirmar(
+                        "Se probaron ${numerosProbados.joinToString()} numeros de documento y todos estaban usados. " +
+                            "La factura queda pendiente para reintentar. Ultimo motivo: $ultimoMotivo"
+                    )
+                )
             } else {
-                val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
-                Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
-                when (response.code()) {
-                    401, 403 -> Result.failure(
-                        ImprentaRechazadaFiscal("La imprenta rechazo las credenciales (HTTP ${response.code()}): $errorBody")
-                    )
-                    429 -> Result.failure(
-                        ImprentaSinConfirmar("La imprenta esta limitando las peticiones (HTTP 429). Se reintentara: $errorBody")
-                    )
-                    in 500..599 -> Result.failure(
-                        ImprentaSinConfirmar("Error del servidor de la imprenta (HTTP ${response.code()}). Se reintentara: $errorBody")
-                    )
-                    else -> Result.failure(
-                        ImprentaRechazadaFiscal("La imprenta rechazo el documento (HTTP ${response.code()}): $errorBody")
-                    )
-                }
+                resultado!!
             }
         } catch (e: UnknownHostException) {
             Log.e(TAG, "Sin conexión con Imprenta Digital", e)
@@ -566,6 +631,26 @@ class ImprentaDigitalRepository(
         } catch (e: Exception) {
             Log.e(TAG, "Excepción emitiendo factura fiscal en Imprenta Digital", e)
             Result.failure(e)
+        }
+    }
+
+    /** Traduce una respuesta HTTP fallida de la imprenta al error que corresponde. */
+    private fun respuestaFallida(response: Response<Map<String, Any>>): Result<Map<String, Any>> {
+        val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
+        Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
+        return when (response.code()) {
+            401, 403 -> Result.failure(
+                ImprentaRechazadaFiscal("La imprenta rechazo las credenciales (HTTP ${response.code()}): $errorBody")
+            )
+            429 -> Result.failure(
+                ImprentaSinConfirmar("La imprenta esta limitando las peticiones (HTTP 429). Se reintentara: $errorBody")
+            )
+            in 500..599 -> Result.failure(
+                ImprentaSinConfirmar("Error del servidor de la imprenta (HTTP ${response.code()}). Se reintentara: $errorBody")
+            )
+            else -> Result.failure(
+                ImprentaRechazadaFiscal("La imprenta rechazo el documento (HTTP ${response.code()}): $errorBody")
+            )
         }
     }
 
