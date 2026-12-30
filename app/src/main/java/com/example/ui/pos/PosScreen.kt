@@ -1594,11 +1594,17 @@ fun CheckoutDialog(
         tonalElevation = 6.dp
     ) {
             Column(
-                modifier = Modifier
-                    .padding(18.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 18.dp).padding(top = 18.dp)
             ) {
+                // El cuerpo scrollea: con los siete metodos de pago el contenido no entra en una
+                // pantalla, y antes se cortaba en el ultimo campo.
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2444,9 +2450,16 @@ fun CheckoutDialog(
                     }
                 }
 
-                // Actions
+                }
+
+                // Actions: barra fija abajo, siempre visible y por encima de la barra del
+                // sistema. No va dentro del scroll.
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .navigationBarsPadding()
+                        .padding(top = 8.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
