@@ -1860,7 +1860,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Factura impresa exitosamente!")
+                    onResult(true, "Factura enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1890,7 +1890,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Nota de entrega impresa exitosamente!")
+                    onResult(true, "Nota de entrega enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1920,7 +1920,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Presupuesto impreso exitosamente!")
+                    onResult(true, "Presupuesto enviado a la impresora y confirmado.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1946,7 +1946,7 @@ class PosViewModel(
                 val bitmap = printerManager.generateTestTicketBitmap(prefs)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Prueba de impresión exitosa!")
+                    onResult(true, "Prueba enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al enviar prueba a la impresora")
                 }
