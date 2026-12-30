@@ -226,7 +226,8 @@ class ReservaNumeroControlTest {
     @Test
     fun `el numero reservado se escribe con las cifras del documento`() {
         assertEquals("00000042", numeroReservadoComoDocumento(42, "00000001"))
-        assertEquals("42", numeroReservadoComoDocumento(42, ""))
+        // Sin numero de ejemplo se usa el ancho de siempre: 8 cifras.
+        assertEquals("00000042", numeroReservadoComoDocumento(42, ""))
         assertEquals("00000000042", numeroReservadoComoDocumento(42, "00000000001"))
     }
 

@@ -686,7 +686,9 @@ class ImprentaDigitalRepository(
                     val reserva = reservaNumero
                     val siguienteEnNube = if (reserva != null) {
                         val desde = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-                        val otro = reserva.reservar(serieFiscal, sucursalFiscal, tipoFiscal, desde + 1)
+                        // Se pasa el numero que acaba de fallar: la nube devuelve el
+                        // siguiente libre que ella conozca, no el que sumariamos a mano.
+                        val otro = reserva.reservar(serieFiscal, sucursalFiscal, tipoFiscal, desde)
                         otro.getOrNull()
                     } else {
                         null
