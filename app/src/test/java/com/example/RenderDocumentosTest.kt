@@ -109,10 +109,31 @@ class RenderDocumentosTest {
         )
     }
 
+    /** Logo de mentira para comprobar que el documento lo dibuja cuando existe. */
+    private fun logoDePrueba(): String {
+        val bitmap = android.graphics.Bitmap.createBitmap(160, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = android.graphics.Color.parseColor("#6B21A8")
+        paint.textSize = 26f
+        paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        canvas.drawText("OlivTech", 8f, 45f, paint)
+        paint.textSize = 12f
+        paint.color = android.graphics.Color.parseColor("#334155")
+        canvas.drawText("TECNOLOGIA A SU SERVICIO", 8f, 66f, paint)
+        val archivo = File(contexto.cacheDir, "logo-prueba.png")
+        java.io.FileOutputStream(archivo).use { salida ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, salida)
+        }
+        return archivo.absolutePath
+    }
+
     @Test
     fun `genera los cuatro documentos para revisarlos`() {
         val dir = carpetaSalida()
         val prefs = prefs()
+        prefs.storeLogoPath = logoDePrueba()
         val venta = venta()
 
         val factura = PdfExportManager.generateSaleInvoicePdf(

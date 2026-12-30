@@ -318,15 +318,50 @@ object PdfExportManager {
 
     private fun loadStoreLogo(prefs: PreferencesManager): Bitmap? {
         val path = prefs.storeLogoPath
-        if (path.isBlank()) return null
-        return try {
-            val file = File(path)
-            if (file.exists()) {
-                BitmapFactory.decodeFile(file.absolutePath)
-            } else null
-        } catch (_: Exception) {
-            null
+        if (path.isNotBlank()) {
+            try {
+                val file = File(path)
+                if (file.exists()) {
+                    BitmapFactory.decodeFile(file.absolutePath)?.let { return it }
+                }
+            } catch (_: Exception) {
+            }
         }
+        // La app tambien guarda el logo como data URL para sincronizarlo entre cajas: si no hay
+        // archivo, se usa ese, para que el documento salga con logo igual.
+        val dataUrl = prefs.storeLogoDataUrl
+        if (dataUrl.startsWith("data:", ignoreCase = true)) {
+            return try {
+                val base64 = dataUrl.substringAfter(",", "")
+                if (base64.isBlank()) null else {
+                    val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
+    }
+
+    /** Momento real de la emision: el que informo la imprenta al asignar, o el de la venta. */
+    private fun fechaDeEmision(sale: Sale): Date {
+        val texto = sale.fiscalAssignedAt.trim()
+        if (texto.isNotEmpty()) {
+            val formatos = listOf(
+                "dd/MM/yyyy hh:mm:ss a", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy hh:mm a",
+                "dd/MM/yyyy HH:mm", "dd/MM/yyyy"
+            )
+            for (formato in formatos) {
+                try {
+                    val sdf = SimpleDateFormat(formato, Locale.getDefault())
+                    sdf.isLenient = true
+                    sdf.parse(texto)?.let { return it }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return Date(sale.timestamp)
     }
 
     private fun drawStoreHeaderBanner(
@@ -520,9 +555,10 @@ object PdfExportManager {
             derechaY += 11f
         }
         lineaDerecha("N° de Documento: ${if (hayFiscal) sale.fiscalDocNumber else "—"}")
-        lineaDerecha("Fecha de Emisión: ${sdfDateOnly.format(Date(sale.timestamp))}")
-        lineaDerecha("Hora de Emisión: ${sdfHora.format(Date(sale.timestamp))}")
-        lineaDerecha("Fecha de Vencimiento: ${sdfDateOnly.format(Date(sale.timestamp))}")
+        val fechaEmision = fechaDeEmision(sale)
+        lineaDerecha("Fecha de Emisión: ${sdfDateOnly.format(fechaEmision)}")
+        lineaDerecha("Hora de Emisión: ${sdfHora.format(fechaEmision)}")
+        lineaDerecha("Fecha de Vencimiento: ${sdfDateOnly.format(fechaEmision)}")
         lineaDerecha("N° de Control: ${if (hayFiscal) sale.fiscalControlNumber.ifBlank { "—" } else "—"}")
         lineaDerecha("Fecha de Asignación: ${if (hayFiscal) sale.fiscalAssignedAt.ifBlank { "—" } else "—"}")
 
