@@ -95,14 +95,15 @@ fun mensajeDeValidaciones(resp: Map<*, *>?): String {
 
 fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
     if (resp == null) return ""
-    // Si hubo que avanzar de numero, manda el que realmente se uso.
-    (resp["numeroDocumentoUsado"] as? String)?.trim()?.let { if (it.isNotBlank()) return it }
     val nested = (resp["resultado"] as? Map<*, *>)?.get("numeroDocumento") as? String
     val raw = nested
         ?: (resp["NumeroDocumento"] as? String)
         ?: (resp["numeroDocumento"] as? String)
         ?: (resp["documento"] as? String)
-    return raw?.trim().orEmpty()
+    // Manda el numero que asigna la imprenta. Si no devuelve ninguno, se guarda el que se uso.
+    val deLaImprenta = raw?.trim().orEmpty()
+    if (deLaImprenta.isNotBlank()) return deLaImprenta
+    return (resp["numeroDocumentoUsado"] as? String)?.trim().orEmpty()
 }
 
 fun leerControlDeRespuesta(resp: Map<*, *>?): String {
