@@ -2758,14 +2758,22 @@ colors = ButtonDefaults.outlinedButtonColors(
                         .filter { it.fiscalControlNumber.isNotBlank() }
                         .maxByOrNull { it.fiscalAssignedAt.ifBlank { it.timestamp.toString() } }
                 }
-                if (ultimaEmitida != null) {
-                    Text(
-                        "Último número de control emitido: ${ultimaEmitida.fiscalControlNumber} " +
-                            "(documento ${ultimaEmitida.fiscalDocNumber}).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // El ultimo numero ya no se configura a mano: lo informa la imprenta. Se refresca
+                // al abrir esta pantalla y despues de cada emision confirmada.
+                val ultimoImprenta by viewModel.ultimoNumeroImprenta.collectAsStateWithLifecycle()
+                LaunchedEffect(isImprentaDigitalEnabled) {
+                    if (isImprentaDigitalEnabled) viewModel.refrescarUltimoNumeroImprenta()
                 }
+                Text(
+                    if (ultimoImprenta.isNotBlank())
+                        "Último documento en la imprenta: $ultimoImprenta (se actualiza solo)."
+                    else if (ultimaEmitida != null)
+                        "Último documento emitido desde esta caja: ${ultimaEmitida.fiscalDocNumber}."
+                    else
+                        "Último documento en la imprenta: todavía sin dato. Se actualiza al abrir esta pantalla.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 // El contador compartido puede quedar adelante de la imprenta (pruebas, reservas
                 // sin usar). Este boton lo vuelve a dejar en el numero configurado arriba.

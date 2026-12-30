@@ -1807,6 +1807,20 @@ class PosViewModel(
     private val _isImprentaDigitalEnabled = MutableStateFlow(prefs.isImprentaDigitalEnabled)
     val isImprentaDigitalEnabled = _isImprentaDigitalEnabled.asStateFlow()
 
+    /**
+     * Ultimo documento que informa la imprenta. No se configura a mano: se pide a la imprenta al
+     * abrir Ajustes y se refresca despues de cada emision.
+     */
+    private val _ultimoNumeroImprenta = MutableStateFlow("")
+    val ultimoNumeroImprenta = _ultimoNumeroImprenta.asStateFlow()
+
+    fun refrescarUltimoNumeroImprenta() {
+        viewModelScope.launch {
+            val ultimo = imprentaDigitalRepository.ultimoNumeroEmitido().getOrNull()
+            if (!ultimo.isNullOrBlank()) _ultimoNumeroImprenta.value = ultimo.trim()
+        }
+    }
+
     private val _imprentaDigitalBaseUrl = MutableStateFlow(prefs.imprentaDigitalBaseUrl)
     val imprentaDigitalBaseUrl = _imprentaDigitalBaseUrl.asStateFlow()
 
@@ -4068,6 +4082,7 @@ class PosViewModel(
                             }.orEmpty()
                             val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                             repository.updateSale(updatedFiscal)
+                            refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
                         }.onFailure { err ->
@@ -4075,6 +4090,7 @@ class PosViewModel(
                             android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
                             val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                             repository.updateSale(updatedFiscal)
+                            refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         }
                     } catch (e: Exception) {
