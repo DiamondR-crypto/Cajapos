@@ -1138,6 +1138,17 @@ fun MainApp(viewModel: PosViewModel) {
             canUseAssistant = canUseAssistant,
             onOpenChat = { showAssistantChat = true }
         )
+
+        // El chat se dibuja como capa dentro de esta misma pantalla, no en una ventana aparte:
+        // una ventana de dialogo no se achica con el teclado y el campo de escritura queda tapado.
+        // Va ultimo para quedar encima del contenido.
+        if (showAssistantChat) {
+            AssistantChatDialog(
+                viewModel = viewModel,
+                onNavigateToRoute = { route -> navigateToRoute(route) },
+                onDismiss = { showAssistantChat = false }
+            )
+        }
     }
 
     if (showCalculadoraDivisas) {
@@ -1172,13 +1183,6 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
-    if (showAssistantChat) {
-        AssistantChatDialog(
-            viewModel = viewModel,
-            onNavigateToRoute = { route -> navigateToRoute(route) },
-            onDismiss = { showAssistantChat = false }
-        )
-    }
 }
 
 @Composable
