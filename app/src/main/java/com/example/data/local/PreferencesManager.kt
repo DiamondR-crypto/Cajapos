@@ -78,6 +78,10 @@ class PreferencesManager(
         get() = prefs.getBoolean("pagoPagoMovilHabilitado", true)
         set(value) = prefs.edit().putBoolean("pagoPagoMovilHabilitado", value).apply()
 
+    var pagoBiopagoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoBiopagoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoBiopagoHabilitado", value).apply()
+
     var pagoCasheaHabilitado: Boolean
         get() = prefs.getBoolean("pagoCasheaHabilitado", true)
         set(value) = prefs.edit().putBoolean("pagoCasheaHabilitado", value).apply()

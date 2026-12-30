@@ -537,6 +537,9 @@ object PdfExportManager {
         if (sale.paymentMobileBs > 0.001) {
             payEntries.add("Pago Móvil" to fmtBs(sale.paymentMobileBs))
         }
+        if (sale.paymentBiopagoBs > 0.001) {
+            payEntries.add("Biopago" to fmtBs(sale.paymentBiopagoBs))
+        }
         if (sale.paymentCardBs > 0.001) {
             payEntries.add("Punto / Tarjeta" to fmtBs(sale.paymentCardBs))
         }

@@ -1099,6 +1099,7 @@ class PosViewModel(
     private fun leerMetodosPago() = MetodosPagoHabilitados(
         divisas = prefs.pagoDivisasHabilitado,
         punto = prefs.pagoPuntoHabilitado,
+        biopago = prefs.pagoBiopagoHabilitado,
         pagoMovil = prefs.pagoPagoMovilHabilitado,
         cashea = prefs.pagoCasheaHabilitado,
         credito = prefs.pagoCreditoHabilitado
@@ -1110,6 +1111,7 @@ class PosViewModel(
             MetodosPagoHabilitados.DIVISAS -> prefs.pagoDivisasHabilitado = habilitado
             MetodosPagoHabilitados.PUNTO -> prefs.pagoPuntoHabilitado = habilitado
             MetodosPagoHabilitados.PAGO_MOVIL -> prefs.pagoPagoMovilHabilitado = habilitado
+            MetodosPagoHabilitados.BIOPAGO -> prefs.pagoBiopagoHabilitado = habilitado
             MetodosPagoHabilitados.CASHEA -> prefs.pagoCasheaHabilitado = habilitado
             MetodosPagoHabilitados.CREDITO -> prefs.pagoCreditoHabilitado = habilitado
         }
@@ -3722,6 +3724,7 @@ class PosViewModel(
         paymentCashUsd: Double,
         paymentMobileBs: Double,
         paymentCardBs: Double,
+        paymentBiopagoBs: Double = 0.0,
         paymentCreditUsd: Double = 0.0,
         paymentCasheaUsd: Double = 0.0,
         creditDueDate: Long = 0L,
@@ -3867,6 +3870,7 @@ class PosViewModel(
             paymentCashUsd = paymentCashUsd,
             paymentMobileBs = paymentMobileBs,
             paymentCardBs = paymentCardBs,
+            paymentBiopagoBs = paymentBiopagoBs,
             paymentCreditUsd = paymentCreditUsd,
             paymentCasheaUsd = paymentCasheaUsd,
             isCreditPaid = paymentCreditUsd <= 0.001,
@@ -7219,6 +7223,7 @@ class PosViewModel(
 data class MetodosPagoHabilitados(
     val divisas: Boolean = true,
     val punto: Boolean = true,
+    val biopago: Boolean = true,
     val pagoMovil: Boolean = true,
     val cashea: Boolean = true,
     val credito: Boolean = true
@@ -7226,6 +7231,7 @@ data class MetodosPagoHabilitados(
     companion object {
         const val DIVISAS = "DIVISAS"
         const val PUNTO = "PUNTO"
+        const val BIOPAGO = "BIOPAGO"
         const val PAGO_MOVIL = "PAGO_MOVIL"
         const val CASHEA = "CASHEA"
         const val CREDITO = "CREDITO"

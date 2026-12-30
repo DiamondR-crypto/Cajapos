@@ -1501,6 +1501,7 @@ fun CheckoutDialog(
     var cashUsdInput by remember { mutableStateOf("") }
     var mobileBsInput by remember { mutableStateOf("") }
     var cardBsInput by remember { mutableStateOf("") }
+    var biopagoBsInput by remember { mutableStateOf("") }
     var casheaUsdInput by remember { mutableStateOf("") }
     var creditUsdInput by remember { mutableStateOf("") }
     var creditDueDateDays by remember { mutableStateOf(15) }
@@ -1557,12 +1558,14 @@ fun CheckoutDialog(
     val paidCashUsd = if (metodosPago.divisas) parseUserAmount(cashUsdInput) else 0.0
     val paidMobileBs = if (metodosPago.pagoMovil) parseUserAmount(mobileBsInput) else 0.0
     val paidCardBs = if (metodosPago.punto) parseUserAmount(cardBsInput) else 0.0
+    val paidBiopagoBs = if (metodosPago.biopago) parseUserAmount(biopagoBsInput) else 0.0
     val paidCasheaUsd = if (metodosPago.cashea) parseUserAmount(casheaUsdInput) else 0.0
     val paidCreditUsd = if (metodosPago.credito) parseUserAmount(creditUsdInput) else 0.0
 
     // Converted to USD
     val paidMobileUsd = paidMobileBs / effectiveRate
     val paidCardUsd = paidCardBs / effectiveRate
+    val paidBiopagoUsd = paidBiopagoBs / effectiveRate
 
     // 3% IGTF applies exclusively on payments made in foreign currency (divisas en efectivo)
     val igtfUsd = if (paidCashUsd > 0.001) paidCashUsd * 0.03 else 0.0
@@ -1571,7 +1574,7 @@ fun CheckoutDialog(
     val totalDueUsd = productsTotalUsd + igtfUsd
     val totalDueBs = (productsTotalUsd * effectiveRate) + igtfBs
 
-    val totalPaidUsd = paidCashUsd + paidMobileUsd + paidCardUsd + paidCasheaUsd + paidCreditUsd
+    val totalPaidUsd = paidCashUsd + paidMobileUsd + paidCardUsd + paidBiopagoUsd + paidCasheaUsd + paidCreditUsd
 
     // Difference
     val remainingUsd = totalDueUsd - totalPaidUsd
@@ -1921,6 +1924,56 @@ fun CheckoutDialog(
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
+                }
+
+                // 3.4. Biopago (Bs): debito con huella por el punto, va aparte del punto comun
+                if (metodosPago.biopago) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Biopago (Bs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
+                                        biopagoBsInput = String.format("%.2f", neededBs).replace(",", ".")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = biopagoBsInput,
+                            onValueChange = { biopagoBsInput = it },
+                            label = { Text("Monto en Bolívares") },
+                            placeholder = { Text("0.00") },
+                            leadingIcon = { Icon(Icons.Filled.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (paidBiopagoUsd > 0.001) {
+                                    Text(
+                                        "\$${String.format("%.2f", paidBiopagoUsd)}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
                                     )
                                 }
                             },
@@ -2315,6 +2368,7 @@ fun CheckoutDialog(
                                     paymentCashUsd = paidCashUsd,
                                     paymentMobileBs = paidMobileBs,
                                     paymentCardBs = paidCardBs,
+                                    paymentBiopagoBs = paidBiopagoBs,
                                     paymentCreditUsd = paidCreditUsd,
                                     paymentCasheaUsd = paidCasheaUsd,
                                     creditDueDate = creditDueTimestamp,

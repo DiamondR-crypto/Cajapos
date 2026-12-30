@@ -1909,6 +1909,12 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.PUNTO, it) }
                     )
                     FilaMetodoPago(
+                        titulo = "Biopago",
+                        detalle = "Débito con huella por el punto de venta, en bolívares. Va aparte del punto común.",
+                        activo = metodosPago.biopago,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.BIOPAGO, it) }
+                    )
+                    FilaMetodoPago(
                         titulo = "Pago móvil",
                         detalle = "Transferencia por pago móvil en bolívares, con la verificación del banco si está configurada.",
                         activo = metodosPago.pagoMovil,

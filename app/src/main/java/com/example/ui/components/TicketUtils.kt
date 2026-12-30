@@ -235,6 +235,10 @@ object TicketUtils {
             canvas.drawText("Punto / Tarjeta: Bs. ${String.format("%.2f", sale.paymentCardBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
+        if (sale.paymentBiopagoBs > 0) {
+            canvas.drawText("Biopago: Bs. ${String.format("%.2f", sale.paymentBiopagoBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
         if (sale.paymentCasheaUsd > 0.001) {
             val casheaBs = sale.paymentCasheaUsd * rate
             canvas.drawText("Cashea: Bs. ${String.format("%.2f", casheaBs)}", xRight, y, paint)

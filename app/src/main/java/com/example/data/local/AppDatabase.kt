@@ -356,6 +356,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaVencimiento` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaUnidad` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `paymentBiopagoBs` REAL NOT NULL DEFAULT 0")
             }
         }
 

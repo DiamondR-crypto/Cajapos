@@ -20,6 +20,8 @@ data class Sale(
     val paymentCashUsd: Double,
     val paymentMobileBs: Double,
     val paymentCardBs: Double,
+    /** Cobrado por Biopago (debito con huella por el punto). Va aparte del punto comun. */
+    val paymentBiopagoBs: Double = 0.0,
     val paymentCreditUsd: Double = 0.0,
     val paymentCasheaUsd: Double = 0.0,
     val isCreditPaid: Boolean = false,
