@@ -660,6 +660,49 @@ colors = ButtonDefaults.outlinedButtonColors(
                 )
             }
         )
+        ResponsivePair(
+            breakpoint = 310.dp,
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+            first = { mod ->
+                SummaryCard(
+                    title = "Efectivo Bs",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalCashBs / effectiveRate)} USD",
+                    count = countCashBs,
+                    icon = Icons.Filled.Payments,
+                    modifier = mod
+                )
+            },
+            second = { mod ->
+                SummaryCard(
+                    title = "Biopago",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalBiopagoBs / effectiveRate)} USD",
+                    count = countBiopagoBs,
+                    icon = Icons.Filled.Fingerprint,
+                    modifier = mod
+                )
+            }
+        )
+        if (totalDivisasElectronicasUsd > 0.001) {
+            ResponsivePair(
+                breakpoint = 310.dp,
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+                first = { mod ->
+                    SummaryCard(
+                        title = "Divisas Electrónicas",
+                        amount = "\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}",
+                        subAmount = "Bs. ${String.format(Locale.US, "%.0f", totalDivisasElectronicasUsd * effectiveRate)}",
+                        count = countDivisasElectronicasUsd,
+                        icon = Icons.Filled.AccountBalance,
+                        modifier = mod
+                    )
+                },
+                second = { _ -> }
+            )
+        }
         SummaryCard(
             title = "Ventas a Crédito (\$ USD)",
             amount = "\$${String.format(Locale.US, "%.2f", totalCreditUsd)}",
@@ -894,49 +937,6 @@ fun RetentionsAndInvoicesTab(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ResponsivePair(
-            breakpoint = 310.dp,
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-            first = { mod ->
-                SummaryCard(
-                    title = "Efectivo Bs",
-                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}",
-                    subAmount = "\$${String.format(Locale.US, "%.2f", totalCashBs / effectiveRate)} USD",
-                    count = countCashBs,
-                    icon = Icons.Filled.Payments,
-                    modifier = mod
-                )
-            },
-            second = { mod ->
-                SummaryCard(
-                    title = "Biopago",
-                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}",
-                    subAmount = "\$${String.format(Locale.US, "%.2f", totalBiopagoBs / effectiveRate)} USD",
-                    count = countBiopagoBs,
-                    icon = Icons.Filled.Fingerprint,
-                    modifier = mod
-                )
-            }
-        )
-        if (totalDivisasElectronicasUsd > 0.001) {
-            ResponsivePair(
-                breakpoint = 310.dp,
-                horizontalSpacing = 6.dp,
-                verticalSpacing = 6.dp,
-                first = { mod ->
-                    SummaryCard(
-                        title = "Divisas Electrónicas",
-                        amount = "\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}",
-                        subAmount = "Bs. ${String.format(Locale.US, "%.0f", totalDivisasElectronicasUsd * effectiveRate)}",
-                        count = countDivisasElectronicasUsd,
-                        icon = Icons.Filled.AccountBalance,
-                        modifier = mod
-                    )
-                },
-                second = { _ -> }
-            )
-        }
-        ResponsivePair(
                         breakpoint = 240.dp,
                         horizontalSpacing = 6.dp,
                         verticalSpacing = 6.dp,
