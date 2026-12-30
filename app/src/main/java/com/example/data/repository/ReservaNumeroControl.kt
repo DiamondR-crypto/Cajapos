@@ -139,7 +139,7 @@ class SupabaseReservaNumeroControl(
         }
         val quedo = data.trim().trim('"').toLongOrNull()
         Log.i(TAG, "Contador compartido reiniciado: queda en $quedo")
-        if (quedo != null) Result.success(quedó) else Result.failure(IllegalStateException("La nube no confirmo el reinicio."))
+        if (quedo != null) Result.success(quedo) else Result.failure(IllegalStateException("La nube no confirmo el reinicio."))
     } catch (t: Throwable) {
         Log.w(TAG, "No se pudo reiniciar el contador: ${t.message}")
         Result.failure(t)
