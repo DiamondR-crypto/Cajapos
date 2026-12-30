@@ -418,9 +418,16 @@ object PdfExportManager {
 
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.parseColor("#1F3864")
-        paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(documentTitle, RIGHT_MARGIN, arriba + 12f, paint)
+        // Si el titulo no entra al lado del emisor, se achica: nunca se monta encima.
+        val anchoTitulo = RIGHT_MARGIN - (textoX + anchoEmisor + 12f)
+        var tamanoTitulo = TITULO_GRANDE
+        paint.textSize = tamanoTitulo
+        while (paint.measureText(documentTitle) > anchoTitulo && tamanoTitulo > TEXTO_CHICO) {
+            tamanoTitulo -= 0.5f
+            paint.textSize = tamanoTitulo
+        }
+        canvas.drawText(ellipsizeText(documentTitle, paint, anchoTitulo), RIGHT_MARGIN, arriba + 12f, paint)
 
         paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
@@ -868,7 +875,7 @@ object PdfExportManager {
         paged.y = drawStoreHeaderBanner(
             canvas = paged.canvas,
             prefs = prefs,
-            documentTitle = "PRESUPUESTO / COTIZACIÓN (NO FISCAL)",
+            documentTitle = "PRESUPUESTO",
             documentRightPrimary = quoteCode,
             documentRightSecondary = "Emisión: ${sdfDateTime.format(Date(quote.timestamp))}"
         )
@@ -1103,7 +1110,7 @@ object PdfExportManager {
         paged.y = drawStoreHeaderBanner(
             canvas = paged.canvas,
             prefs = prefs,
-            documentTitle = "NOTA DE ENTREGA • NO VÁLIDO PARA CRÉDITO FISCAL",
+            documentTitle = "NOTA DE ENTREGA",
             documentRightPrimary = noteCode,
             documentRightSecondary = "Fecha: ${sdfDateTime.format(Date(note.timestamp))}"
         )
