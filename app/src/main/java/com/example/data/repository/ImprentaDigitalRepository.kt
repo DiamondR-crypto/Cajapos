@@ -46,6 +46,27 @@ fun numeroControlConAncho(control: String, numeroDocumento: String): String {
     return prefijo + cifras.padStart(doc.length, '0')
 }
 
+/** Datos del comprobante de retencion que aplico el cliente sobre una factura emitida. */
+data class RetencionIva(
+    val numeroComprobante: String,
+    /** dd/MM/yyyy */
+    val fechaComprobante: String,
+    val baseImponible: Double,
+    val totalIva: Double,
+    val totalRetenido: Double
+)
+
+/** Datos del comprobante de retencion de ISLR. */
+data class RetencionIslr(
+    val numeroComprobante: String,
+    /** dd/MM/yyyy */
+    val fechaComprobante: String,
+    val impuestoRetenido: Double,
+    val rifAgenteRetencion: String,
+    val porcentaje: Double,
+    val codigoOperacion: String
+)
+
 /**
  * Factura que afecta una nota de credito o de debito, con los campos que pide la imprenta en
  * IdentificacionDocumento (regla 0108 del swagger: obligatorios en las notas 02 y 03).
@@ -918,6 +939,108 @@ class ImprentaDigitalRepository(
             tipoDocumento = tipo,
             afectada = afectada
         )
+    }
+
+    /**
+     * Registra la retencion de IVA que el cliente aplico sobre una factura ya emitida
+     * (POST /api/AplicarRetencion). No emite un documento nuevo.
+     */
+    suspend fun aplicarRetencionIva(sale: Sale, retencion: RetencionIva): Result<Map<String, Any>> =
+        aplicarRetencionDocumento(
+            sale = sale,
+            endpoint = "AplicarRetencion",
+            cuerpoExtra = mapOf(
+                "totalRetencion" to mapOf(
+                    "totalBaseImponible" to String.format(Locale.US, "%.2f", retencion.baseImponible),
+                    "numeroCompRetencion" to retencion.numeroComprobante.trim(),
+                    "fechaEmisionCR" to retencion.fechaComprobante.trim(),
+                    "totalIVA" to String.format(Locale.US, "%.2f", retencion.totalIva),
+                    "totalRetenido" to String.format(Locale.US, "%.2f", retencion.totalRetenido)
+                )
+            )
+        )
+
+    /**
+     * Registra la retencion de ISLR que el cliente aplico sobre una factura ya emitida
+     * (POST /api/AplicarRetencionISLR).
+     */
+    suspend fun aplicarRetencionIslr(sale: Sale, retencion: RetencionIslr): Result<Map<String, Any>> =
+        aplicarRetencionDocumento(
+            sale = sale,
+            endpoint = "AplicarRetencionISLR",
+            cuerpoExtra = mapOf(
+                "detallesRetencionISLR" to mapOf(
+                    "numeroCompRetencion" to retencion.numeroComprobante.trim(),
+                    "fechaEmisionCR" to retencion.fechaComprobante.trim(),
+                    "impuestoRetenido" to String.format(Locale.US, "%.2f", retencion.impuestoRetenido),
+                    "rifAgenteRetencion" to retencion.rifAgenteRetencion.trim(),
+                    "porcentaje" to String.format(Locale.US, "%.2f", retencion.porcentaje),
+                    "codigoOperacion" to retencion.codigoOperacion.trim()
+                )
+            )
+        )
+
+    /** Arma el cuerpo comun de las dos retenciones y llama al endpoint que corresponda. */
+    private suspend fun aplicarRetencionDocumento(
+        sale: Sale,
+        endpoint: String,
+        cuerpoExtra: Map<String, Any>
+    ): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
+        if (!prefs.isImprentaDigitalEnabled) {
+            return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+        if (prefs.imprentaDigitalBaseUrl.isBlank()) {
+            return@withContext Result.failure(ImprentaRechazada("Configura la URL de la imprenta en Ajustes."))
+        }
+        val numero = sale.fiscalDocNumber.filter { it.isDigit() }
+        if (numero.isBlank() || sale.fiscalControlNumber.isBlank()) {
+            return@withContext Result.failure(
+                ImprentaRechazada("La factura necesita número de documento y de control para registrar la retención.")
+            )
+        }
+        var token = prefs.imprentaDigitalToken.trim()
+        if (token.isBlank()) {
+            val auth = authenticate()
+            if (auth.isFailure) {
+                return@withContext Result.failure(auth.exceptionOrNull() ?: Exception("No se pudo autenticar en Imprenta Digital API"))
+            }
+            token = prefs.imprentaDigitalToken.trim()
+        }
+        try {
+            val service = getService()
+            val header = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+            val cuerpo = buildMap<String, Any> {
+                put("serie", "")
+                put("tipoDocumento", TIPO_FACTURA)
+                put("numeroDocumento", numero)
+                put("numeroControl", sale.fiscalControlNumber.trim())
+                putAll(cuerpoExtra)
+            }
+            val response = when (endpoint) {
+                "AplicarRetencion" -> service.aplicarRetencion(header, cuerpo)
+                else -> service.aplicarRetencionIslr(header, cuerpo)
+            }
+            Log.i(TAG, "$endpoint numero=$numero http=${response.code()}")
+            if (!response.isSuccessful) {
+                val errorBody = response.errorBody()?.string().orEmpty()
+                Log.w(TAG, "$endpoint rechazado numero=$numero http=${response.code()} cuerpo=$errorBody")
+                return@withContext respuestaFallida(response, errorBody)
+            }
+            val body = response.body() ?: emptyMap()
+            val codigo = codigoDeRespuesta(body)
+            val detalle = mensajeDeValidaciones(body)
+            Log.i(TAG, "$endpoint numero=$numero codigo=$codigo detalle=$detalle")
+            if (codigo.isBlank() || codigo == "200" || codigo == "0" || codigo == "00") {
+                Result.success(body)
+            } else {
+                Result.failure(
+                    ImprentaRechazadaFiscal("La imprenta no registró la retención (codigo $codigo): $detalle")
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error registrando la retencion", e)
+            Result.failure(ImprentaSinConfirmar(e.message ?: "No se pudo confirmar la retención."))
+        }
     }
 
     /**

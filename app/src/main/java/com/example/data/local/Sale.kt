@@ -70,6 +70,20 @@ data class Sale(
     /** Nota de debito emitida contra esta factura. */
     val notaDebitoNumero: String = "",
     val notaDebitoControl: String = "",
+
+    /** Retencion de IVA registrada en la imprenta sobre esta factura. */
+    val retencionIvaComprobante: String = "",
+    val retencionIvaFecha: String = "",
+    val retencionIvaBase: Double = 0.0,
+    val retencionIvaTotal: Double = 0.0,
+    val retencionIvaRetenido: Double = 0.0,
+    /** Retencion de ISLR registrada en la imprenta sobre esta factura. */
+    val retencionIslrComprobante: String = "",
+    val retencionIslrFecha: String = "",
+    val retencionIslrRetenido: Double = 0.0,
+    val retencionIslrRifAgente: String = "",
+    val retencionIslrPorcentaje: Double = 0.0,
+    val retencionIslrCodigoOperacion: String = "",
     /** Anulada: la venta queda registrada (no se borra) pero no cuenta en totales ni en caja. */
     @ColumnInfo(defaultValue = "0")
     val anulada: Boolean = false,

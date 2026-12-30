@@ -1719,6 +1719,106 @@ class PosViewModel(
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
 
     /**
+     * Registra en la imprenta la retencion de IVA que aplico el cliente sobre una factura
+     * emitida y guarda el comprobante en la venta.
+     */
+    fun registrarRetencionIva(
+        saleId: Int,
+        numeroComprobante: String,
+        fechaComprobante: String,
+        baseImponible: Double,
+        totalIva: Double,
+        totalRetenido: Double,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (numeroComprobante.isBlank()) {
+                onResult(false, "Falta el número del comprobante de retención.")
+                return@launch
+            }
+            val res = imprentaDigitalRepository.aplicarRetencionIva(
+                sale,
+                com.example.data.repository.RetencionIva(
+                    numeroComprobante = numeroComprobante,
+                    fechaComprobante = fechaComprobante,
+                    baseImponible = baseImponible,
+                    totalIva = totalIva,
+                    totalRetenido = totalRetenido
+                )
+            )
+            res.onSuccess {
+                repository.updateSale(
+                    sale.copy(
+                        retencionIvaComprobante = numeroComprobante.trim(),
+                        retencionIvaFecha = fechaComprobante.trim(),
+                        retencionIvaBase = baseImponible,
+                        retencionIvaTotal = totalIva,
+                        retencionIvaRetenido = totalRetenido
+                    )
+                )
+                onResult(true, "Retención de IVA registrada (comprobante $numeroComprobante).")
+            }.onFailure { err ->
+                onResult(false, "No se registró la retención de IVA: ${err.message}")
+            }
+        }
+    }
+
+    /** Registra la retencion de ISLR que aplico el cliente sobre una factura emitida. */
+    fun registrarRetencionIslr(
+        saleId: Int,
+        numeroComprobante: String,
+        fechaComprobante: String,
+        impuestoRetenido: Double,
+        rifAgente: String,
+        porcentaje: Double,
+        codigoOperacion: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (numeroComprobante.isBlank()) {
+                onResult(false, "Falta el número del comprobante de retención.")
+                return@launch
+            }
+            val res = imprentaDigitalRepository.aplicarRetencionIslr(
+                sale,
+                com.example.data.repository.RetencionIslr(
+                    numeroComprobante = numeroComprobante,
+                    fechaComprobante = fechaComprobante,
+                    impuestoRetenido = impuestoRetenido,
+                    rifAgenteRetencion = rifAgente,
+                    porcentaje = porcentaje,
+                    codigoOperacion = codigoOperacion
+                )
+            )
+            res.onSuccess {
+                repository.updateSale(
+                    sale.copy(
+                        retencionIslrComprobante = numeroComprobante.trim(),
+                        retencionIslrFecha = fechaComprobante.trim(),
+                        retencionIslrRetenido = impuestoRetenido,
+                        retencionIslrRifAgente = rifAgente.trim(),
+                        retencionIslrPorcentaje = porcentaje,
+                        retencionIslrCodigoOperacion = codigoOperacion.trim()
+                    )
+                )
+                onResult(true, "Retención de ISLR registrada (comprobante $numeroComprobante).")
+            }.onFailure { err ->
+                onResult(false, "No se registró la retención de ISLR: ${err.message}")
+            }
+        }
+    }
+
+    /**
      * Anula una factura fiscal en dos pasos, en el orden que pide el instructivo: primero la
      * nota de credito y, solo si la imprenta la acepta, la anulacion del documento.
      * Si la nota falla no se llama a Anular y la factura queda como estaba.

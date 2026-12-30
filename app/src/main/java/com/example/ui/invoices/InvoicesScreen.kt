@@ -74,6 +74,8 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     var saleForQuickPdf by remember { mutableStateOf<Sale?>(null) }
     // Nota de credito (02) o de debito (03) sobre una factura ya emitida.
     var notaParaEmitir by remember { mutableStateOf<Pair<Sale, String>?>(null) }
+    // Retencion de IVA o de ISLR que aplico el cliente sobre una factura emitida.
+    var retencionParaSale by remember { mutableStateOf<Sale?>(null) }
     var saleToVoid by remember { mutableStateOf<Sale?>(null) }
     var showPeriodReportPdfDialog by remember { mutableStateOf(false) }
     var selectedDeliveryNote by remember { mutableStateOf<DeliveryNote?>(null) }
@@ -724,6 +726,24 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                                     )
                                                 }
                                             }
+                                            if (!sale.anulada && sale.fiscalControlNumber.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = { retencionParaSale = sale },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_retencion_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.retencionIvaComprobante.isNotBlank() || sale.retencionIslrComprobante.isNotBlank())
+                                                            "Retención ✓" else "Retención",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF1D4ED8)
+                                                    )
+                                                }
+                                            }
                                             if (!sale.anulada) {
                                                 TextButton(
                                                     onClick = { saleToVoid = sale },
@@ -1119,6 +1139,25 @@ fun InvoicesScreen(viewModel: PosViewModel) {
         )
     }
 
+    retencionParaSale?.let { sale ->
+        RetencionFiscalDialog(
+            sale = sale,
+            onDismiss = { retencionParaSale = null },
+            onIva = { numero, fecha, base, iva, retenido, cb ->
+                viewModel.registrarRetencionIva(sale.id, numero, fecha, base, iva, retenido) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (ok) { retencionParaSale = null; cb() }
+                }
+            },
+            onIslr = { numero, fecha, retenido, rif, porcentaje, operacion, cb ->
+                viewModel.registrarRetencionIslr(sale.id, numero, fecha, retenido, rif, porcentaje, operacion) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (ok) { retencionParaSale = null; cb() }
+                }
+            }
+        )
+    }
+
     notaParaEmitir?.let { (sale, tipo) ->
         val esCredito = tipo == com.example.data.repository.TIPO_NOTA_CREDITO
         var motivo by remember(sale.id, tipo) { mutableStateOf("") }
@@ -1253,4 +1292,116 @@ private fun EmptyPeriodBox(
             Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/**
+ * Retencion de IVA o de ISLR que el cliente aplico sobre una factura ya emitida.
+ * Son dos endpoints distintos de la imprenta: AplicarRetencion y AplicarRetencionISLR.
+ */
+@Composable
+private fun RetencionFiscalDialog(
+    sale: Sale,
+    onDismiss: () -> Unit,
+    onIva: (numero: String, fecha: String, base: Double, iva: Double, retenido: Double, onOk: () -> Unit) -> Unit,
+    onIslr: (numero: String, fecha: String, retenido: Double, rif: String, porcentaje: Double, operacion: String, onOk: () -> Unit) -> Unit
+) {
+    var esIva by remember { mutableStateOf(true) }
+    var numero by remember { mutableStateOf("") }
+    var fecha by remember { mutableStateOf("") }
+    var base by remember { mutableStateOf("") }
+    var totalIva by remember { mutableStateOf("") }
+    var retenido by remember { mutableStateOf("") }
+    var rifAgente by remember { mutableStateOf("") }
+    var porcentaje by remember { mutableStateOf("") }
+    var operacion by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Retención de la factura #${sale.id}", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Documento ${sale.fiscalDocNumber} (control ${sale.fiscalControlNumber}). " +
+                        "Se registra la retención que aplicó el cliente, no se emite un documento nuevo.",
+                    fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = esIva, onClick = { esIva = true }, label = { Text("IVA") })
+                    FilterChip(selected = !esIva, onClick = { esIva = false }, label = { Text("ISLR") })
+                }
+                OutlinedTextField(
+                    value = numero,
+                    onValueChange = { numero = it.take(50) },
+                    label = { Text("Número del comprobante") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = fecha,
+                    onValueChange = { fecha = it.take(10) },
+                    label = { Text("Fecha del comprobante (dd/MM/aaaa)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (esIva) {
+                    OutlinedTextField(
+                        value = base,
+                        onValueChange = { base = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Base imponible (Bs)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = totalIva,
+                        onValueChange = { totalIva = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Total IVA (Bs)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = rifAgente,
+                        onValueChange = { rifAgente = it.take(20) },
+                        label = { Text("RIF del agente de retención") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = porcentaje,
+                        onValueChange = { porcentaje = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Porcentaje retenido") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = operacion,
+                        onValueChange = { operacion = it.take(20) },
+                        label = { Text("Código de operación") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = retenido,
+                    onValueChange = { retenido = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Monto retenido (Bs)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val montoRetenido = retenido.toDoubleOrNull() ?: 0.0
+                if (esIva) {
+                    onIva(numero, fecha, base.toDoubleOrNull() ?: 0.0, totalIva.toDoubleOrNull() ?: 0.0, montoRetenido) {}
+                } else {
+                    onIslr(numero, fecha, montoRetenido, rifAgente, porcentaje.toDoubleOrNull() ?: 0.0, operacion) {}
+                }
+            }) { Text(if (esIva) "Registrar IVA" else "Registrar ISLR") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }

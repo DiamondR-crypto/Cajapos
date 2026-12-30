@@ -49,4 +49,18 @@ interface ImprentaDigitalApiService {
         @Header("Authorization") authHeader: String,
         @Body payload: Map<String, Any>
     ): Response<Map<String, Any>>
+
+    /** Registra sobre un documento 01-03 la retencion de IVA que aplico el cliente. */
+    @POST("AplicarRetencion")
+    suspend fun aplicarRetencion(
+        @Header("Authorization") authHeader: String,
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
+    ): Response<Map<String, Any>>
+
+    /** Registra sobre un documento 01-03 la retencion de ISLR que aplico el cliente. */
+    @POST("AplicarRetencionISLR")
+    suspend fun aplicarRetencionIslr(
+        @Header("Authorization") authHeader: String,
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
+    ): Response<Map<String, Any>>
 }
