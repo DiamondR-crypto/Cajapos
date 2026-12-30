@@ -110,7 +110,7 @@ class CapturasChatTest {
         val insets = androidx.core.view.WindowInsetsCompat.Builder()
             .setInsets(
                 androidx.core.view.WindowInsetsCompat.Type.ime(),
-                android.graphics.Insets.of(0, 0, 0, teclado)
+                androidx.core.graphics.Insets.of(0, 0, 0, teclado)
             )
             .build()
         androidx.core.view.ViewCompat.dispatchApplyWindowInsets(decor, insets)
