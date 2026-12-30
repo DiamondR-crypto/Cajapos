@@ -567,15 +567,18 @@ class ImprentaDigitalRepository(
                 val body = response.body() ?: emptyMap()
                 Log.i(TAG, "Respuesta numero=$numero http=${response.code()} cuerpo=$body")
                 val codigo = codigoDeRespuesta(body)
+                val detalle = mensajeDeValidaciones(body)
+                // La imprenta avisa del documento repetido de dos formas: codigo 99 y codigo 201
+                // con "Documento duplicado". Las dos son la senal para probar el numero siguiente.
+                val esDuplicado = codigo == "99" ||
+                    codigo == "201" ||
+                    detalle.contains("duplicad", ignoreCase = true)
                 return when {
-                    // "Su documento ya ha sido enviado previamente": el numero esta usado.
-                    codigo == "99" -> {
-                        val detalle = mensajeDeValidaciones(body)
-                        Log.w(TAG, "El numero $numero ya estaba usado (codigo 99): $detalle")
+                    esDuplicado -> {
+                        Log.w(TAG, "El numero $numero ya estaba usado (codigo $codigo): $detalle")
                         Result.failure(ImprentaDocumentoDuplicado("El numero $numero ya estaba usado: $detalle"))
                     }
                     codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00" -> {
-                        val detalle = mensajeDeValidaciones(body)
                         Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
                         Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
                     }
@@ -597,6 +600,12 @@ class ImprentaDigitalRepository(
                 val intentoResultado = emitirConNumero(numeroActual)
                 val error = intentoResultado.exceptionOrNull()
                 if (intentoResultado.isSuccess) {
+                    // El contador local no puede quedar detras del numero que se uso, o la
+                    // proxima venta vuelve a chocar.
+                    val usadoNum = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1)?.toIntOrNull()
+                    if (usadoNum != null && usadoNum >= prefs.fiscalNextNumber) {
+                        prefs.fiscalNextNumber = usadoNum + 1
+                    }
                     resultado = Result.success(
                         intentoResultado.getOrThrow() + mapOf(
                             "numeroDocumentoUsado" to numeroActual,

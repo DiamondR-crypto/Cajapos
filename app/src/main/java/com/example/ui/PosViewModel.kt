@@ -4119,7 +4119,8 @@ class PosViewModel(
             )
             val resp = res.getOrNull()
             if (resp != null) {
-                val numDoc = leerNumeroDeRespuesta(resp).ifBlank { sale.fiscalDocNumber }
+                val numeroUsado = (resp["numeroDocumentoUsado"] as? String)?.trim().orEmpty()
+                val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numeroUsado }.ifBlank { sale.fiscalDocNumber }
                 val control = leerControlDeRespuesta(resp)
                 val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                     listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String)
@@ -4248,7 +4249,8 @@ class PosViewModel(
                         matchedCust?.address.orEmpty()
                     )
                     res.onSuccess { resp ->
-                        val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
+                        val numeroUsado = (resp["numeroDocumentoUsado"] as? String)?.trim().orEmpty()
+                        val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numeroUsado }.ifBlank { numero }
                         val control = leerControlDeRespuesta(resp)
                         val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                             listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
