@@ -1040,7 +1040,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                     }
                     if (yaEmitidaFiscal) {
                         Text(
-                            "Ojo: esta factura ya fue emitida en la imprenta fiscal. Anularla aquí no genera la nota de crédito que exige el SENIAT; eso se hace en el portal de la imprenta.",
+                            "Esta factura ya fue emitida en la imprenta fiscal: al anular, primero se emite la nota de crédito y después se anula el documento. Si la nota falla, no se anula nada.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -1050,8 +1050,16 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.voidSale(sale, motivo.ifBlank { "Sin motivo indicado" }, devolverStock) { msg ->
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        val m = motivo.ifBlank { "Sin motivo indicado" }
+                        if (sale.fiscalControlNumber.isNotBlank()) {
+                            // Emitida en la imprenta: primero la nota de credito y despues la anulacion.
+                            viewModel.anularFacturaFiscal(sale.id, m, devolverStock) { _, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            viewModel.voidSale(sale, m, devolverStock) { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
                         }
                         saleToVoid = null
                     },

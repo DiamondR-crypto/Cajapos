@@ -920,6 +920,75 @@ class ImprentaDigitalRepository(
         )
     }
 
+    /**
+     * Anula el documento en la imprenta: POST /api/Anular con serie, tipo, numero de documento,
+     * motivo, fecha y hora, como los pide el instructivo.
+     *
+     * Ojo: esto NO reemplaza la nota de credito. El orden documentado es primero la nota y
+     * despues la anulacion; el que llama tiene que respetarlo.
+     */
+    suspend fun anularDocumentoFiscal(sale: Sale, motivo: String): Result<Map<String, Any>> =
+        withContext(Dispatchers.IO) {
+            if (!prefs.isImprentaDigitalEnabled) {
+                return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+            }
+            if (prefs.imprentaDigitalBaseUrl.isBlank()) {
+                return@withContext Result.failure(ImprentaRechazada("Configura la URL de la imprenta en Ajustes."))
+            }
+            val numero = sale.fiscalDocNumber.filter { it.isDigit() }
+            if (numero.isBlank()) {
+                return@withContext Result.failure(ImprentaRechazada("La factura no tiene número de documento fiscal."))
+            }
+            if (motivo.isBlank()) {
+                return@withContext Result.failure(ImprentaRechazada("La anulación necesita un motivo."))
+            }
+            var token = prefs.imprentaDigitalToken.trim()
+            if (token.isBlank()) {
+                val auth = authenticate()
+                if (auth.isFailure) {
+                    return@withContext Result.failure(auth.exceptionOrNull() ?: Exception("No se pudo autenticar en Imprenta Digital API"))
+                }
+                token = prefs.imprentaDigitalToken.trim()
+            }
+            try {
+                val service = getService()
+                val header = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+                val ahora = Date()
+                val fecha = SimpleDateFormat("dd/MM/yyyy", Locale.US).format(ahora)
+                val hora = SimpleDateFormat("hh:mm:ss a", Locale.US).format(ahora).lowercase(Locale.US)
+                val cuerpo = mapOf(
+                    "serie" to "",
+                    "tipoDocumento" to TIPO_FACTURA,
+                    "numeroDocumento" to numero,
+                    "motivoAnulacion" to motivo.trim().take(255),
+                    "fechaAnulacion" to fecha,
+                    "horaAnulacion" to hora
+                )
+                val response = service.anularDocumento(header, cuerpo)
+                val endpoint = "${prefs.imprentaDigitalBaseUrl.trimEnd('/')}/Anular"
+                Log.i(TAG, "Anular numero=$numero endpoint=$endpoint http=${response.code()}")
+                if (!response.isSuccessful) {
+                    val errorBody = response.errorBody()?.string().orEmpty()
+                    Log.w(TAG, "Anular rechazado numero=$numero http=${response.code()} cuerpo=$errorBody")
+                    return@withContext respuestaFallida(response, errorBody)
+                }
+                val body = response.body() ?: emptyMap()
+                val codigo = codigoDeRespuesta(body)
+                val detalle = mensajeDeValidaciones(body)
+                Log.i(TAG, "Anular numero=$numero codigo=$codigo detalle=$detalle")
+                if (codigo.isBlank() || codigo == "200" || codigo == "0" || codigo == "00") {
+                    Result.success(body)
+                } else {
+                    Result.failure(
+                        ImprentaRechazadaFiscal("La imprenta no anuló el documento (codigo $codigo): $detalle")
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error anulando documento fiscal", e)
+                Result.failure(ImprentaSinConfirmar(e.message ?: "No se pudo confirmar la anulación."))
+            }
+        }
+
     /** Fecha de la factura en dd/MM/yyyy: la que informo la imprenta o, si falta, la de la venta. */
     private fun fechaDeLaFactura(sale: Sale): String {
         val asignada = sale.fiscalAssignedAt.trim()

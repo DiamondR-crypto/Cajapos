@@ -1719,6 +1719,67 @@ class PosViewModel(
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
 
     /**
+     * Anula una factura fiscal en dos pasos, en el orden que pide el instructivo: primero la
+     * nota de credito y, solo si la imprenta la acepta, la anulacion del documento.
+     * Si la nota falla no se llama a Anular y la factura queda como estaba.
+     */
+    fun anularFacturaFiscal(
+        saleId: Int,
+        motivo: String,
+        devolverStock: Boolean,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            val items = repository.getItemsForSaleDirect(saleId)
+            val cliente = repository.getCustomerByDocument(sale.customerDocument)
+            val nota = imprentaDigitalRepository.emitirNotaFiscal(
+                sale = sale,
+                items = items,
+                tipo = com.example.data.repository.TIPO_NOTA_CREDITO,
+                motivo = motivo,
+                customerEmail = cliente?.email.orEmpty().ifBlank { sale.customerEmail },
+                customerPhone = cliente?.phone.orEmpty(),
+                customerAddress = cliente?.address.orEmpty()
+            )
+            val respNota = nota.getOrNull()
+            if (respNota == null) {
+                onResult(
+                    false,
+                    "No se anuló: la nota de crédito falló (${nota.exceptionOrNull()?.message}). " +
+                        "La factura queda como estaba y la anulación no se envió."
+                )
+                return@launch
+            }
+            val numeroNota = leerNumeroDeRespuesta(respNota)
+            val controlNota = numeroControlConAncho(leerControlDeRespuesta(respNota), numeroNota)
+            repository.updateSale(sale.copy(notaCreditoNumero = numeroNota, notaCreditoControl = controlNota))
+
+            val anulacion = imprentaDigitalRepository.anularDocumentoFiscal(sale, motivo)
+            if (anulacion.isFailure) {
+                onResult(
+                    false,
+                    "Nota de crédito emitida ($numeroNota), pero la anulación falló: " +
+                        "${anulacion.exceptionOrNull()?.message}. La venta sigue activa."
+                )
+                return@launch
+            }
+            // Recien ahora se anula la venta localmente.
+            val ok = repository.voidSale(sale.id, motivo, devolverStock)
+            if (ok) {
+                cloudSyncRepository.enqueueSaleUpdate(sale.copy(anulada = true))
+                onResult(true, "Factura anulada. Nota de crédito $numeroNota, control $controlNota.")
+            } else {
+                onResult(false, "La imprenta anuló el documento ($numeroNota), pero la venta no se pudo marcar como anulada acá.")
+            }
+        }
+    }
+
+    /**
      * Emite una nota de credito (02) o de debito (03) contra una factura ya emitida.
      * Guarda en la venta el numero y el control de la nota para poder mostrarla despues.
      */
