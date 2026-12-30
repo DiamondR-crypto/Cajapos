@@ -52,6 +52,19 @@ object PdfExportManager {
     /** Alto minimo de una hoja ajustada, para que un ticket corto no quede como una tirilla. */
     private const val ALTO_MINIMO = 240
 
+    /**
+     * Escala tipografica unica de los documentos: factura, presupuesto, nota de entrega y reporte.
+     * Todos usan estos tamanos y la misma familia, asi un documento no se ve distinto del otro.
+     */
+    private const val TEXTO_MINI = 7.5f
+    private const val TEXTO_CHICO = 8f
+    private const val TEXTO_BASE = 8.5f
+    private const val TEXTO_MEDIO = 9f
+    private const val TEXTO_DESTACADO = 9.5f
+    private const val TITULO_SECCION = 11f
+    private const val TITULO = 12f
+    private const val TITULO_GRANDE = 14.5f
+
     private val COLOR_NAVY = Color.parseColor("#0F172A")
     private val COLOR_INDIGO = Color.parseColor("#1E3A8A")
     private val COLOR_TEXT_DARK = Color.parseColor("#0F172A")
@@ -146,7 +159,7 @@ object PdfExportManager {
 
         private val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_MUTED
-            textSize = 8f
+            textSize = TEXTO_CHICO
         }
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BORDER
@@ -166,7 +179,7 @@ object PdfExportManager {
             // Running header
             val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_TEXT_DARK
-                textSize = 8.5f
+                textSize = TEXTO_BASE
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             canvas.drawText(
@@ -300,11 +313,11 @@ object PdfExportManager {
         val storeName = prefs.storeName.ifBlank { "MI COMERCIO POS" }.uppercase(Locale.getDefault())
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 14.5f
+        paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText(ellipsizeText(storeName, paint, 285f), textStartX, bannerTop + 23f, paint)
 
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#CBD5E1")
         val rifStr = "RIF: ${prefs.storeRif.ifBlank { "J-00000000-0" }}"
@@ -315,7 +328,7 @@ object PdfExportManager {
             canvas.drawText(ellipsizeText(prefs.storeAddress, paint, 285f), textStartX, bannerTop + 52f, paint)
         }
 
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.color = Color.parseColor("#93C5FD")
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText(documentTitle, textStartX, bannerTop + 66f, paint)
@@ -323,11 +336,11 @@ object PdfExportManager {
         // Right-aligned doc identifier
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12.5f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         canvas.drawText(documentRightPrimary, RIGHT_MARGIN - 14f, bannerTop + 32f, paint)
 
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#E2E8F0")
         canvas.drawText(documentRightSecondary, RIGHT_MARGIN - 14f, bannerTop + 48f, paint)
@@ -410,7 +423,7 @@ object PdfExportManager {
         paint.color = noticeBg
         paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, paint)
         paint.color = noticeTextCol
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.CENTER
         val noticeMsg = if (prefs.isFiscalPrinter) {
@@ -444,12 +457,12 @@ object PdfExportManager {
         val cashierDisplay = sale.cashierName.ifBlank { "Cajero" }
         val regDisplay = sale.cashRegisterNumber.ifBlank { prefs.cashRegisterNumber.ifBlank { "01" } }
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("DATOS DE OPERACIÓN", leftBox.left + 10f, leftBox.top + 14f, paint)
 
         paint.color = COLOR_TEXT_DARK
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paged.canvas.drawText("Comprobante: #${sale.id}", leftBox.left + 10f, leftBox.top + 28f, paint)
         paged.canvas.drawText("Emisión: ${sdfDateTime.format(Date(sale.timestamp))}", leftBox.left + 10f, leftBox.top + 41f, paint)
@@ -480,7 +493,7 @@ object PdfExportManager {
             p.color = COLOR_NAVY
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
-            p.textSize = 8.5f
+            p.textSize = TEXTO_BASE
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
 
             p.textAlign = Paint.Align.CENTER
@@ -500,7 +513,7 @@ object PdfExportManager {
 
         val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_DARK
-            textSize = 8.5f
+            textSize = TEXTO_BASE
         }
 
         items.forEachIndexed { index, item ->
@@ -520,7 +533,7 @@ object PdfExportManager {
 
             val textBaseline = paged.y + 12f
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, textBaseline, paint)
@@ -534,7 +547,7 @@ object PdfExportManager {
             // Garantia del renglon, debajo de la descripcion.
             if (garantia != null) {
                 paint.color = COLOR_TEXT_MUTED
-                paint.textSize = 7.5f
+                paint.textSize = TEXTO_MINI
                 paint.textAlign = Paint.Align.LEFT
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paged.canvas.drawText(garantia, LEFT_MARGIN + 48f, paged.y + 4f + descLayout.height + 8f, paint)
@@ -542,7 +555,7 @@ object PdfExportManager {
 
             // Tax flag
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             if (item.isTaxExempt) {
                 paint.color = COLOR_EMERALD
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -557,7 +570,7 @@ object PdfExportManager {
             val lineTotalBs = lineTotalUsd * rate
 
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.textAlign = Paint.Align.RIGHT
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(fmtUsd(item.priceUsd), LEFT_MARGIN + 392f, textBaseline, paint)
@@ -634,7 +647,7 @@ object PdfExportManager {
         paint.style = Paint.Style.FILL
 
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("DETALLE DE PAGOS RECIBIDOS", LEFT_MARGIN + 10f, payY + 15f, paint)
@@ -642,7 +655,7 @@ object PdfExportManager {
 
         payEntries.forEach { (label, valStr) ->
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(label, LEFT_MARGIN + 10f, payY, paint)
@@ -665,7 +678,7 @@ object PdfExportManager {
 
         fun drawTotalLine(label: String, usdVal: String, bsVal: String, color: Int = COLOR_TEXT_DARK) {
             paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.color = COLOR_TEXT_MUTED
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(label, totBoxX + 4f, totY + 10f, paint)
@@ -702,22 +715,22 @@ object PdfExportManager {
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9.5f
+        paint.textSize = TEXTO_DESTACADO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("TOTAL FACTURA", totBoxX + 10f, totY + 18f, paint)
 
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#CBD5E1")
         paged.canvas.drawText("Tasa BCV: Bs. ${String.format(Locale.US, "%.2f", rate)}", totBoxX + 10f, totY + 32f, paint)
 
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText(fmtBs(totalBs), RIGHT_MARGIN - 10f, totY + 19f, paint)
 
-        paint.textSize = 9f
+        paint.textSize = TEXTO_MEDIO
         paint.color = Color.parseColor("#6EE7B7")
         paged.canvas.drawText("${fmtUsd(sale.totalUsd)} USD", RIGHT_MARGIN - 10f, totY + 33f, paint)
 
@@ -727,7 +740,7 @@ object PdfExportManager {
             paged.ensureSpace(24f)
             paint.textAlign = Paint.Align.LEFT
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paged.canvas.drawText("Notas: ${sale.creditNotes.take(90)}", LEFT_MARGIN, paged.y, paint)
             paged.y += 14f
@@ -735,7 +748,7 @@ object PdfExportManager {
 
         paint.textAlign = Paint.Align.CENTER
         paint.color = COLOR_TEXT_MUTED
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paged.canvas.drawText("¡Gracias por su preferencia!", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
@@ -795,7 +808,7 @@ object PdfExportManager {
         paint.textAlign = Paint.Align.LEFT
 
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("DETALLES DEL PRESUPUESTO", leftBox.left + 10f, leftBox.top + 14f, paint)
 
@@ -829,7 +842,7 @@ object PdfExportManager {
             p.color = COLOR_INDIGO
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
-            p.textSize = 8.5f
+            p.textSize = TEXTO_BASE
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.CENTER
             c.drawText("Cant.", LEFT_MARGIN + 22f, paged.y + 13f, p)
@@ -848,7 +861,7 @@ object PdfExportManager {
 
         val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_DARK
-            textSize = 8.5f
+            textSize = TEXTO_BASE
         }
 
         items.forEachIndexed { index, item ->
@@ -863,7 +876,7 @@ object PdfExportManager {
 
             val baseLine = paged.y + 12f
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, baseLine, paint)
@@ -874,7 +887,7 @@ object PdfExportManager {
             paged.canvas.restore()
 
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.color = if (item.isTaxExempt) COLOR_EMERALD else COLOR_TEXT_MUTED
             paint.typeface = Typeface.create(Typeface.DEFAULT, if (item.isTaxExempt) Typeface.BOLD else Typeface.NORMAL)
             paged.canvas.drawText(if (item.isTaxExempt) "Exento" else "IVA 16%", LEFT_MARGIN + 318f, baseLine, paint)
@@ -882,7 +895,7 @@ object PdfExportManager {
             val lineUsd = item.priceUsd * item.quantity
             val lineBs = lineUsd * rate
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.textAlign = Paint.Align.RIGHT
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(fmtUsd(item.priceUsd), LEFT_MARGIN + 392f, baseLine, paint)
@@ -909,7 +922,7 @@ object PdfExportManager {
 
         fun drawQuoteLine(label: String, usdStr: String, bsStr: String, color: Int = COLOR_TEXT_DARK) {
             paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.color = COLOR_TEXT_MUTED
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(label, totX, paged.y + 10f, paint)
@@ -936,20 +949,20 @@ object PdfExportManager {
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9.5f
+        paint.textSize = TEXTO_DESTACADO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("TOTAL PRESUPUESTO", totX + 6f, paged.y + 18f, paint)
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#DBEAFE")
         paged.canvas.drawText("Tasa BCV: Bs. ${String.format(Locale.US, "%.2f", rate)}", totX + 6f, paged.y + 32f, paint)
 
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText(fmtBs(totalBs), RIGHT_MARGIN - 10f, paged.y + 19f, paint)
-        paint.textSize = 9f
+        paint.textSize = TEXTO_MEDIO
         paint.color = Color.parseColor("#93C5FD")
         paged.canvas.drawText("${fmtUsd(quote.totalUsd)} USD", RIGHT_MARGIN - 10f, paged.y + 33f, paint)
 
@@ -967,7 +980,7 @@ object PdfExportManager {
 
         paint.textAlign = Paint.Align.CENTER
         paint.color = COLOR_TEXT_MUTED
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paged.canvas.drawText("Precios referenciales sujetos a disponibilidad y variación de tasa BCV al momento de compra.", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
@@ -1012,7 +1025,7 @@ object PdfExportManager {
         paint.color = COLOR_AMBER_BG
         paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, paint)
         paint.color = COLOR_AMBER
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.CENTER
         val legalStrip = if (useBs) {
@@ -1042,7 +1055,7 @@ object PdfExportManager {
         paint.textAlign = Paint.Align.LEFT
 
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("DATOS DE DESPACHO", leftBox.left + 10f, leftBox.top + 14f, paint)
         paint.color = COLOR_TEXT_DARK
@@ -1069,7 +1082,7 @@ object PdfExportManager {
             p.color = COLOR_NAVY
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
-            p.textSize = 8.5f
+            p.textSize = TEXTO_BASE
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.CENTER
             c.drawText("Cant.", LEFT_MARGIN + 22f, paged.y + 13f, p)
@@ -1085,7 +1098,7 @@ object PdfExportManager {
 
         val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_DARK
-            textSize = 8.5f
+            textSize = TEXTO_BASE
         }
 
         items.forEachIndexed { index, item ->
@@ -1100,7 +1113,7 @@ object PdfExportManager {
 
             val baseLine = paged.y + 12f
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, baseLine, paint)
@@ -1139,10 +1152,10 @@ object PdfExportManager {
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9f
+        paint.textSize = TEXTO_MEDIO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("TOTAL NOTA DE ENTREGA", totalRect.left + 10f, totalRect.top + 17f, paint)
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#CBD5E1")
         paged.canvas.drawText(
@@ -1155,7 +1168,7 @@ object PdfExportManager {
         val estBs = if (note.totalEstimatedBs > 0.001) note.totalEstimatedBs else note.totalEstimatedUsd * rate
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         if (useBs) {
             paged.canvas.drawText(fmtBs(estBs), RIGHT_MARGIN - 10f, totalRect.top + 25f, paint)
@@ -1184,7 +1197,7 @@ object PdfExportManager {
         paged.canvas.drawLine(sig2X - 75f, sigLineY, sig2X + 75f, sigLineY, paint)
 
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("Entregado Por", sig1X, sigLineY + 12f, paint)
@@ -1248,14 +1261,14 @@ object PdfExportManager {
 
         val colW3 = CONTENT_WIDTH / 3f
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 7.5f
+        paint.textSize = TEXTO_MINI
         paint.color = COLOR_TEXT_MUTED
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paged.canvas.drawText("PERÍODO CONSULTADO:", LEFT_MARGIN + 10f, paged.y + 12f, paint)
         paged.canvas.drawText("GENERADO POR:", LEFT_MARGIN + colW3 + 10f, paged.y + 12f, paint)
         paged.canvas.drawText("TASA BCV REFERENCIAL:", LEFT_MARGIN + (colW3 * 2) + 10f, paged.y + 12f, paint)
 
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText(ellipsizeText(periodLabel, paint, colW3 - 18f), LEFT_MARGIN + 10f, paged.y + 24f, paint)
@@ -1283,7 +1296,7 @@ object PdfExportManager {
         // --- SECTION 1: RESUMEN EJECUTIVO ---
         fun drawSectionTitle(title: String) {
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
@@ -1314,14 +1327,14 @@ object PdfExportManager {
 
             paint.textAlign = Paint.Align.LEFT
             paint.color = fgColor
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
 
-            paint.textSize = 11f
+            paint.textSize = TITULO_SECCION
             paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
 
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(ellipsizeText(secondary, paint, kpiW - 12f), x + 7f, paged.y + 40f, paint)
         }
@@ -1377,7 +1390,7 @@ object PdfExportManager {
             paint.color = COLOR_AMBER_BG
             paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 5f, 5f, paint)
             paint.color = COLOR_AMBER
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(
@@ -1396,7 +1409,7 @@ object PdfExportManager {
         paint.color = Color.parseColor("#EDE9FE")
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
         paint.color = Color.parseColor("#3730A3")
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("Método de Pago", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1427,7 +1440,7 @@ object PdfExportManager {
                 paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
             }
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(row.name, LEFT_MARGIN + 8f, paged.y + 11f, paint)
@@ -1441,7 +1454,7 @@ object PdfExportManager {
         paint.color = COLOR_NAVY
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
         paint.color = Color.WHITE
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("TOTAL FACTURADO EN EL PERÍODO", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1466,7 +1479,7 @@ object PdfExportManager {
                 diferencia > 0 -> Color.parseColor("#1E40AF")
                 else -> Color.parseColor("#991B1B")
             }
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("CUADRE DE EFECTIVO EN DIVISAS", LEFT_MARGIN + 8f, paged.y + 13f, paint)
@@ -1475,7 +1488,7 @@ object PdfExportManager {
                 if (cuadra) "CUADRA EXACTO" else if (diferencia > 0) "SOBRANTE ${fmtUsd(diferencia)}" else "FALTANTE ${fmtUsd(-diferencia)}",
                 RIGHT_MARGIN - 8f, paged.y + 13f, paint
             )
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("Esperado en caja: ${fmtUsd(totalCashUsd)}", LEFT_MARGIN + 8f, paged.y + 30f, paint)
@@ -1500,7 +1513,7 @@ object PdfExportManager {
         paint.color = Color.parseColor("#FEF3C7")
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
         paint.color = Color.parseColor("#92400E")
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("Concepto Tributario", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1540,7 +1553,7 @@ object PdfExportManager {
                 paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
             }
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(row.first, LEFT_MARGIN + 8f, paged.y + 11f, paint)
@@ -1571,7 +1584,7 @@ object PdfExportManager {
                 p.color = Color.parseColor("#E0F2FE")
                 c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, p)
                 p.color = Color.parseColor("#0369A1")
-                p.textSize = 8f
+                p.textSize = TEXTO_CHICO
                 p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 p.textAlign = Paint.Align.LEFT
                 c.drawText("#  Producto", LEFT_MARGIN + 8f, paged.y + 12f, p)
@@ -1593,7 +1606,7 @@ object PdfExportManager {
                     paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
                 }
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 val label = "${idx + 1}. ${prod.name}"
@@ -1626,7 +1639,7 @@ object PdfExportManager {
             p.color = Color.parseColor("#DCFCE7")
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, p)
             p.color = Color.parseColor("#166534")
-            p.textSize = 8f
+            p.textSize = TEXTO_CHICO
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.LEFT
             c.drawText("Fac.", LEFT_MARGIN + 6f, paged.y + 12f, p)
@@ -1644,7 +1657,7 @@ object PdfExportManager {
 
         if (sales.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No se registraron facturas en este período.", LEFT_MARGIN + 8f, paged.y + 13f, paint)
@@ -1659,7 +1672,7 @@ object PdfExportManager {
                 }
 
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.8f
+                paint.textSize = TEXTO_MINI
                 paint.textAlign = Paint.Align.LEFT
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paged.canvas.drawText("#${sale.id}", LEFT_MARGIN + 6f, paged.y + 11f, paint)
@@ -1700,7 +1713,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTALES (${sales.size} FACTURAS)", LEFT_MARGIN + 6f, paged.y + 12f, paint)
@@ -1720,7 +1733,7 @@ object PdfExportManager {
             casheaSettlements.forEach { cs ->
                 paged.ensureSpace(18f)
                 paint.color = COLOR_AMBER
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(
@@ -1737,7 +1750,7 @@ object PdfExportManager {
             expenses.forEach { exp ->
                 paged.ensureSpace(18f)
                 paint.color = COLOR_RED
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 val desc = "[${exp.category}] ${expDateFmt.format(Date(exp.timestamp))} • ${exp.description.ifBlank { exp.paymentMethod }}"
@@ -1770,7 +1783,7 @@ object PdfExportManager {
         paged.canvas.drawLine(sig2X - 75f, sigLineY, sig2X + 75f, sigLineY, paint)
 
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("Elaborado Por ($generatedBy)", sig1X, sigLineY + 12f, paint)
@@ -1859,7 +1872,7 @@ object PdfExportManager {
         // Section 1: Summary KPIs
         fun drawInvSectionTitle(title: String) {
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
@@ -1893,7 +1906,7 @@ object PdfExportManager {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
 
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
 
             paint.textSize = 7.3f
@@ -1944,7 +1957,7 @@ object PdfExportManager {
             hPaint.color = COLOR_HEADER_BG
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 19f, hPaint)
             hPaint.color = COLOR_TEXT_DARK
-            hPaint.textSize = 8f
+            hPaint.textSize = TEXTO_CHICO
             hPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             hPaint.textAlign = Paint.Align.LEFT
             c.drawText("Código", LEFT_MARGIN + 6f, paged.y + 13f, hPaint)
@@ -1961,7 +1974,7 @@ object PdfExportManager {
 
         if (products.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 9f
+            paint.textSize = TEXTO_MEDIO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No hay productos registrados en el inventario.", LEFT_MARGIN + 8f, paged.y + 14f, paint)
@@ -2027,7 +2040,7 @@ object PdfExportManager {
                     else -> fmtQty(effectiveStock)
                 }
                 paint.textAlign = Paint.Align.RIGHT
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paint.color = when {
                     product.isRecipe -> COLOR_AMBER
@@ -2072,7 +2085,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTALES (${products.size} ÍTEMS)", LEFT_MARGIN + 6f, paged.y + 13f, paint)
@@ -2185,7 +2198,7 @@ object PdfExportManager {
 
         fun drawPosSecTitle(title: String) {
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
@@ -2219,7 +2232,7 @@ object PdfExportManager {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
 
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
 
             paint.textSize = 7.3f
@@ -2269,7 +2282,7 @@ object PdfExportManager {
             hPaint.color = COLOR_HEADER_BG
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 19f, hPaint)
             hPaint.color = COLOR_TEXT_DARK
-            hPaint.textSize = 7.8f
+            hPaint.textSize = TEXTO_MINI
             hPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             hPaint.textAlign = Paint.Align.LEFT
             c.drawText("Fecha / Hora", LEFT_MARGIN + 6f, paged.y + 13f, hPaint)
@@ -2286,7 +2299,7 @@ object PdfExportManager {
 
         if (records.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 9f
+            paint.textSize = TEXTO_MEDIO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No hay registros de puntos de venta en este filtro.", LEFT_MARGIN + 8f, paged.y + 14f, paint)
@@ -2332,7 +2345,7 @@ object PdfExportManager {
 
                 // Fecha / Hora
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.5f
+                paint.textSize = TEXTO_MINI
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(ellipsizeText(dateLabel, paint, 80f), LEFT_MARGIN + 6f, paged.y + 12f, paint)
@@ -2353,7 +2366,7 @@ object PdfExportManager {
 
                 // Tipo de Operación
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.5f
+                paint.textSize = TEXTO_MINI
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(ellipsizeText(rec.operationType.ifBlank { "COMPRA" }, paint, 70f), LEFT_MARGIN + 322f, paged.y + 12f, paint)
@@ -2377,7 +2390,7 @@ object PdfExportManager {
                 }
                 paint.color = COLOR_TEXT_DARK
                 paint.textAlign = Paint.Align.RIGHT
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paged.canvas.drawText(amountStr, RIGHT_MARGIN - 6f, paged.y + 12f, paint)
 
                 paint.color = COLOR_BORDER
@@ -2391,7 +2404,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTAL APROBADO (${approved.size} / ${records.size} TICKETS)", LEFT_MARGIN + 6f, paged.y + 13f, paint)
