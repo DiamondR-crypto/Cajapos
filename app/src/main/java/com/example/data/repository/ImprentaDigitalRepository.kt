@@ -593,6 +593,20 @@ class ImprentaDigitalRepository(
             // numero: el numero usado es el que queda guardado en la venta.
             val numerosProbados = mutableListOf<String>()
             var numeroActual = numeroDoc
+
+            // Si la imprenta ya emitio numeros mas altos, se arranca desde ahi: asi el primer
+            // intento cae en un numero libre en vez de gastar intentos en los ya usados.
+            ultimoNumeroEmitido().getOrNull()?.let { ultimo ->
+                val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
+                val ultimoDigitos = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
+                val ultimoNum = ultimoDigitos?.toLongOrNull()
+                val actualNum = cifras.toLongOrNull()
+                if (ultimoNum != null && actualNum != null && ultimoNum >= actualNum) {
+                    val siguiente = (ultimoNum + 1).toString().padStart(cifras.length, '0')
+                    Log.i(TAG, "La imprenta va por $ultimo: se arranca en $siguiente")
+                    numeroActual = siguiente
+                }
+            }
             var ultimoMotivo = ""
             var resultado: Result<Map<String, Any>>? = null
             while (numerosProbados.size < MAX_INTENTOS_NUMERO_FISCAL) {
@@ -647,6 +661,49 @@ class ImprentaDigitalRepository(
             Result.failure(ImprentaSinConfirmar(e.message ?: "Error de comunicación con la Imprenta Digital."))
         } catch (e: Exception) {
             Log.e(TAG, "Excepción emitiendo factura fiscal en Imprenta Digital", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Ultimo documento que la imprenta emitio para la serie y el tipo. Sirve para arrancar la
+     * numeracion donde va la imprenta y no desde el numero viejo que tenga guardado la venta.
+     */
+    suspend fun ultimoNumeroEmitido(): Result<String> = withContext(Dispatchers.IO) {
+        if (!prefs.isImprentaDigitalEnabled) {
+            return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))
+        }
+        if (prefs.imprentaDigitalBaseUrl.isBlank()) {
+            return@withContext Result.failure(ImprentaRechazada("Configura la URL de la imprenta en Ajustes."))
+        }
+        var token = prefs.imprentaDigitalToken.trim()
+        if (token.isBlank()) {
+            val authResult = authenticate()
+            if (authResult.isFailure) {
+                return@withContext Result.failure(authResult.exceptionOrNull() ?: Exception("No se pudo autenticar en Imprenta Digital API"))
+            }
+            token = prefs.imprentaDigitalToken.trim()
+        }
+        try {
+            val service = getService()
+            val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+            val response = service.ultimoDocumento(
+                authHeader,
+                mapOf("serie" to "", "tipoDocumento" to "01")
+            )
+            Log.i(TAG, "UltimoDocumento http=${response.code()} cuerpo=${response.body() ?: response.errorBody()?.string()}")
+            if (!response.isSuccessful) {
+                return@withContext Result.failure(Exception("UltimoDocumento respondio HTTP ${response.code()}"))
+            }
+            val cuerpo = response.body() ?: emptyMap()
+            val numero = leerNumeroDeRespuesta(cuerpo)
+            if (numero.isBlank()) {
+                Result.failure(Exception("UltimoDocumento no devolvio un numero de documento."))
+            } else {
+                Result.success(numero)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error consultando el ultimo documento emitido", e)
             Result.failure(e)
         }
     }

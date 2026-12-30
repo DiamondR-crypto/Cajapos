@@ -32,6 +32,12 @@ interface ImprentaDigitalApiService {
         @Body payload: Map<String, @JvmSuppressWildcards Any>
     ): Response<Map<String, Any>>
 
+    @POST("UltimoDocumento")
+    suspend fun ultimoDocumento(
+        @Header("Authorization") authHeader: String,
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
+    ): Response<Map<String, Any>>
+
     @POST("EstadoDocumento")
     suspend fun consultarEstado(
         @Header("Authorization") authHeader: String,
