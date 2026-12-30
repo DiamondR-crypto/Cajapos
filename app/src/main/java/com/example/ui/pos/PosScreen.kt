@@ -68,6 +68,7 @@ import com.example.ui.components.LicenseDialog
 import com.example.ui.SEARCH_MODE_LIVE
 import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.TicketDialog
+import com.example.utils.Garantia
 import com.example.ui.components.bringIntoViewOnFocus
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -3054,6 +3055,8 @@ fun CartItemRow(
     isRequirePinRemoval: Boolean = false,
     onRequirePin: (() -> Unit) -> Unit = {}
 ) {
+    val ofrecerGarantia by viewModel.ofrecerGarantia.collectAsStateWithLifecycle()
+
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -3226,6 +3229,157 @@ fun CartItemRow(
                 )
             }
         }
+
+        if (ofrecerGarantia) {
+            GarantiaRenglon(item = item, viewModel = viewModel)
+        }
+    }
+}
+
+/**
+ * Garantia del renglon dentro del carrito. Va pegada al producto, no en un cuadro aparte, para
+ * que el carrito siga a la vista mientras se cobra. Apagada por defecto: se prende renglon por
+ * renglon.
+ */
+@Composable
+private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
+    var pidiendoDuracion by remember { mutableStateOf(false) }
+    var valorManual by remember { mutableStateOf("") }
+    var unidadManual by remember { mutableStateOf(Garantia.UNIDAD_DIAS) }
+
+    val vencimiento = remember(item.garantiaValor, item.garantiaUnidad) {
+        Garantia.fechaVencimiento(
+            Garantia.vencimientoDesde(System.currentTimeMillis(), item.garantiaValor, item.garantiaUnidad)
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.clickable {
+                if (item.tieneGarantia) {
+                    viewModel.setGarantiaCarrito(item, 0, "")
+                } else {
+                    val primero = Garantia.ATAJOS.first()
+                    viewModel.setGarantiaCarrito(item, primero.first, primero.second)
+                }
+            }
+        ) {
+            Checkbox(
+                checked = item.tieneGarantia,
+                onCheckedChange = { marcado ->
+                    if (marcado) {
+                        val primero = Garantia.ATAJOS.first()
+                        viewModel.setGarantiaCarrito(item, primero.first, primero.second)
+                    } else {
+                        viewModel.setGarantiaCarrito(item, 0, "")
+                    }
+                },
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                "Garantía",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (item.tieneGarantia) FontWeight.Bold else FontWeight.Normal,
+                color = if (item.tieneGarantia) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (item.tieneGarantia) {
+                Text(
+                    "${Garantia.textoDuracion(item.garantiaValor, item.garantiaUnidad)} · hasta $vencimiento",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (item.tieneGarantia) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(Garantia.ATAJOS) { atajo ->
+                    val (valor, unidad) = atajo
+                    FilterChip(
+                        selected = item.garantiaValor == valor && item.garantiaUnidad == unidad,
+                        onClick = { viewModel.setGarantiaCarrito(item, valor, unidad) },
+                        label = { Text(Garantia.textoDuracion(valor, unidad), style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            valorManual = item.garantiaValor.toString()
+                            unidadManual = item.garantiaUnidad.ifBlank { Garantia.UNIDAD_DIAS }
+                            pidiendoDuracion = true
+                        },
+                        label = { Text("Otra…", style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (pidiendoDuracion) {
+        val valor = valorManual.toIntOrNull()?.coerceIn(1, 3650)
+        KeyboardAwareAlertDialog(
+            onDismissRequest = { pidiendoDuracion = false },
+            title = { Text("Duración de la garantía") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "${item.product.name} · ${Garantia.textoDuracion(item.garantiaValor, item.garantiaUnidad).ifBlank { "sin garantía" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = valorManual,
+                        onValueChange = { valorManual = it.filter { c -> c.isDigit() }.take(4) },
+                        label = { Text("Cantidad") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = unidadManual == Garantia.UNIDAD_DIAS,
+                            onClick = { unidadManual = Garantia.UNIDAD_DIAS },
+                            label = { Text("Días") }
+                        )
+                        FilterChip(
+                            selected = unidadManual == Garantia.UNIDAD_MESES,
+                            onClick = { unidadManual = Garantia.UNIDAD_MESES },
+                            label = { Text("Meses") }
+                        )
+                    }
+                    if (valor != null) {
+                        Text(
+                            "Vence el ${Garantia.fechaVencimiento(Garantia.vencimientoDesde(System.currentTimeMillis(), valor, unidadManual))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = valor != null,
+                    onClick = {
+                        if (valor != null) viewModel.setGarantiaCarrito(item, valor, unidadManual)
+                        pidiendoDuracion = false
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pidiendoDuracion = false }) { Text("Cancelar") }
+            }
+        )
     }
 }
 

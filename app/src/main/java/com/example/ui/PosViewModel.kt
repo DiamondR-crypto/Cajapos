@@ -7,6 +7,7 @@ import android.content.Context
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.data.local.CasheaSettlement
+import com.example.utils.Garantia
 import com.example.utils.ReglasFiscales
 import com.example.utils.SecureEncryptedBackupManager
 import com.example.utils.ImportBackupResult
@@ -1090,6 +1091,33 @@ class PosViewModel(
 
     private val _licenseActivatedAt = MutableStateFlow(prefs.licenseActivatedAt)
     val licenseActivatedAt = _licenseActivatedAt.asStateFlow()
+
+    // --- GARANTIA ---
+    private val _ofrecerGarantia = MutableStateFlow(prefs.ofrecerGarantia)
+    val ofrecerGarantia = _ofrecerGarantia.asStateFlow()
+
+    fun setOfrecerGarantia(valor: Boolean) {
+        prefs.ofrecerGarantia = valor
+        _ofrecerGarantia.value = valor
+        // Apagado no se ofrece nada: se limpia lo que ya estuviera marcado en el carrito.
+        if (!valor) {
+            _cart.value = _cart.value.map { it.copy(garantiaValor = 0, garantiaUnidad = "") }
+        }
+    }
+
+    /** Marca o quita la garantia de un renglon del carrito y le pone la duracion. */
+    fun setGarantiaCarrito(item: CartItem, valor: Int, unidad: String) {
+        val seguro = valor.coerceAtLeast(0)
+        val unidadSegura = if (seguro <= 0) "" else unidad
+        val actual = _cart.value.toMutableList()
+        var index = actual.indexOfFirst { it === item }
+        if (index == -1) {
+            index = actual.indexOfFirst { it.product.id == item.product.id && it.customPrice == item.customPrice }
+        }
+        if (index == -1) return
+        actual[index] = actual[index].copy(garantiaValor = seguro, garantiaUnidad = unidadSegura)
+        _cart.value = actual
+    }
 
     // --- INTERFAZ LIGERA ---
     private val _sinAnimaciones = MutableStateFlow(prefs.sinAnimaciones)
@@ -3755,12 +3783,16 @@ class PosViewModel(
         val userCanEarn = if (isSupervisor) false else (_currentUser.value?.canEarnCommission ?: true)
         val isCommissionApplicable = isRegisterEligible && userCanEarn
 
+        // Un solo instante para la venta y sus garantias: el vencimiento se cuenta desde aca.
+        val momentoVenta = System.currentTimeMillis()
+
         val items = _cart.value.map {
             val itemCommission = if (isCommissionApplicable && it.product.hasCommission) {
                 it.product.calculateUnitCommission() * it.quantity
             } else {
                 0.0
             }
+            val garantiaValor = if (prefs.ofrecerGarantia) it.garantiaValor else 0
             SaleItem(
                 saleId = 0,
                 productId = it.product.id,
@@ -3768,7 +3800,10 @@ class PosViewModel(
                 quantity = it.quantity,
                 priceUsd = it.effectivePrice,
                 isTaxExempt = it.product.isTaxExempt,
-                commissionUsd = itemCommission
+                commissionUsd = itemCommission,
+                garantiaValor = garantiaValor,
+                garantiaUnidad = if (garantiaValor > 0) it.garantiaUnidad else "",
+                garantiaVencimiento = Garantia.vencimientoDesde(momentoVenta, garantiaValor, it.garantiaUnidad)
             )
         }
 
@@ -3801,7 +3836,7 @@ class PosViewModel(
         val sale = Sale(
             customerName = customerName,
             customerDocument = customerDocument,
-            timestamp = System.currentTimeMillis(),
+            timestamp = momentoVenta,
             rateBcv = rate,
             totalUsd = finalTotalUsd,
             totalBs = finalTotalBs,
@@ -4675,7 +4710,9 @@ class PosViewModel(
                 productName = it.product.name,
                 quantity = it.quantity,
                 priceUsd = it.product.priceUsd,
-                isTaxExempt = it.product.isTaxExempt
+                isTaxExempt = it.product.isTaxExempt,
+                garantiaValor = it.garantiaValor,
+                garantiaUnidad = it.garantiaUnidad
             )
         }
         viewModelScope.launch {
@@ -4701,7 +4738,14 @@ class PosViewModel(
                     category = "General",
                     isTaxExempt = item.isTaxExempt
                 )
-                newCartItems.add(CartItem(prod, item.quantity))
+                newCartItems.add(
+                    CartItem(
+                        prod,
+                        item.quantity,
+                        garantiaValor = item.garantiaValor,
+                        garantiaUnidad = item.garantiaUnidad
+                    )
+                )
             }
             _cart.value = newCartItems
             repository.deleteHeldSale(heldSaleId)
@@ -7147,8 +7191,24 @@ class PosViewModel(
     }
 }
 
-data class CartItem(val product: Product, val quantity: Double, val customPrice: Double? = null) {
+data class CartItem(
+    val product: Product,
+    val quantity: Double,
+    val customPrice: Double? = null,
+    // Garantia ofrecida en este renglon. Valor 0 = sin garantia.
+    val garantiaValor: Int = 0,
+    val garantiaUnidad: String = ""
+) {
     val effectivePrice: Double get() = customPrice ?: product.priceUsd
+
+    val tieneGarantia: Boolean get() = garantiaValor > 0
+
+    /** "Garantía: 3 meses, hasta 29/03/2027". Nulo si el renglon no lleva garantia. */
+    fun textoGarantia(desde: Long = System.currentTimeMillis()): String? = Garantia.textoImpreso(
+        garantiaValor,
+        garantiaUnidad,
+        Garantia.vencimientoDesde(desde, garantiaValor, garantiaUnidad)
+    )
 }
 
 data class SystemNotification(

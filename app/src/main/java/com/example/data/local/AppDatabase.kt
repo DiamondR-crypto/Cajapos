@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 39,
+    version = 40,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -349,6 +349,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaUnidad` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaVencimiento` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaUnidad` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_38_39 = object : Migration(38, 39) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `sales` ADD COLUMN `pagoMovilEstado` TEXT NOT NULL DEFAULT ''")
@@ -389,6 +399,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_35_36,
                     MIGRATION_36_37,
                     MIGRATION_38_39,
+                    MIGRATION_39_40,
                     MIGRATION_37_38
                 )
                 // Solo se permite el borrado para bases anteriores a la version 23, que no tienen

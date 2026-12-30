@@ -26,6 +26,7 @@ import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.data.local.Sale
+import com.example.utils.Garantia
 import com.example.data.local.SaleItem
 import com.example.data.local.Supplier
 import com.example.ui.components.TicketUtils
@@ -452,7 +453,8 @@ object PdfExportManager {
         items.forEachIndexed { index, item ->
             val descText = item.productName.ifBlank { "Producto" }
             val descLayout = createStaticLayout(descText, itemTextPaint, 240)
-            val rowH = maxOf(18f, descLayout.height + 8f)
+            val garantia = Garantia.textoImpreso(item.garantiaValor, item.garantiaUnidad, item.garantiaVencimiento)
+            val rowH = maxOf(18f, descLayout.height + 8f + if (garantia != null) 10f else 0f)
 
             paged.ensureSpace(rowH + 6f) { newCanvas ->
                 drawItemsHeader(newCanvas)
@@ -475,6 +477,15 @@ object PdfExportManager {
             paged.canvas.translate(LEFT_MARGIN + 48f, paged.y + 4f)
             descLayout.draw(paged.canvas)
             paged.canvas.restore()
+
+            // Garantia del renglon, debajo de la descripcion.
+            if (garantia != null) {
+                paint.color = COLOR_TEXT_MUTED
+                paint.textSize = 7.5f
+                paint.textAlign = Paint.Align.LEFT
+                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                paged.canvas.drawText(garantia, LEFT_MARGIN + 48f, paged.y + 4f + descLayout.height + 8f, paint)
+            }
 
             // Tax flag
             paint.textAlign = Paint.Align.CENTER

@@ -105,6 +105,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     }
 
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val ofrecerGarantia by viewModel.ofrecerGarantia.collectAsStateWithLifecycle()
     val isCashRegisterCommissionEnabled by viewModel.isCashRegisterCommissionEnabled.collectAsStateWithLifecycle()
     val commissionEnabledRegisters by viewModel.commissionEnabledRegisters.collectAsStateWithLifecycle()
     val isMinProfitMarginEnabled by viewModel.isMinProfitMarginEnabled.collectAsStateWithLifecycle()
@@ -1822,6 +1823,72 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Text("Sin descuento")
                         }
                     }
+                }
+            }
+
+            }
+            SettingsSectionHeader(
+                title = "Garantía de productos",
+                expanded = openSection == "GARANTIA",
+                onToggle = { toggleSection("GARANTIA") }
+            )
+            if (openSection == "GARANTIA") {
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Filled.Verified,
+                                contentDescription = null,
+                                tint = if (ofrecerGarantia) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (ofrecerGarantia) "Ofrecer garantía (Activada)" else "Ofrecer garantía (Desactivada)",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (ofrecerGarantia) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Con esto activo, al cobrar cada producto lleva su casilla de garantía y la duración. " +
+                                        "Apagado, el cobro queda como está y no se imprime nada de garantía.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = ofrecerGarantia,
+                            onCheckedChange = {
+                                viewModel.setOfrecerGarantia(it)
+                                Toast.makeText(
+                                    context,
+                                    if (it) "Garantía activada: aparece en el cobro" else "Garantía desactivada",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+                    Text(
+                        "La garantía sale impresa en el ticket térmico y en el PDF de la factura, con la duración y la fecha de vencimiento. " +
+                            "El vencimiento se cuenta desde el momento de la venta.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

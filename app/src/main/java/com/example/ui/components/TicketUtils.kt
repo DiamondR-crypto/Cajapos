@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import com.example.utils.Garantia
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -156,6 +157,13 @@ object TicketUtils {
             canvas.drawText(String.format("Bs. %.2f", itemTotalBs), xRight, y, paint)
             paint.textAlign = Paint.Align.LEFT
             y += if (is80mm) 24f else 19f
+
+            // Garantia del renglon, debajo del producto. Si no tiene, no se imprime nada.
+            val garantia = Garantia.textoImpreso(item.garantiaValor, item.garantiaUnidad, item.garantiaVencimiento)
+            if (garantia != null) {
+                canvas.drawText(garantia, xLeft + 10f, y, paint)
+                y += if (is80mm) 22f else 18f
+            }
         }
 
         y += if (is80mm) 8f else 6f

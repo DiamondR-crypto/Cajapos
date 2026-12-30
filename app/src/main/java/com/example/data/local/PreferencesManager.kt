@@ -64,6 +64,11 @@ class PreferencesManager(
         get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
         set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()
 
+    /** Ofrecer garantia al cobrar: si esta apagado, el cobro no muestra nada de garantia. */
+    var ofrecerGarantia: Boolean
+        get() = prefs.getBoolean("ofrecerGarantia", false)
+        set(value) = prefs.edit().putBoolean("ofrecerGarantia", value).apply()
+
     /** Interfaz ligera: apaga las animaciones propias de la app en telefonos flojos. */
     var sinAnimaciones: Boolean
         get() = prefs.getBoolean("sinAnimaciones", false)
