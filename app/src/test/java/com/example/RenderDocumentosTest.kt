@@ -174,7 +174,14 @@ class RenderDocumentosTest {
             periodLabel = "Diciembre 2026",
             generatedBy = "admin",
             effectiveRate = tasa,
-            sales = listOf(venta, venta.copy(id = 17, fiscalDocNumber = "00000022", fiscalControlNumber = "00-00000022", totalUsd = 88.0)),
+            sales = listOf(
+                venta,
+                venta.copy(
+                    id = 17, fiscalDocNumber = "00000022", fiscalControlNumber = "00-00000022",
+                    totalUsd = 88.0, totalBs = 88.0 * tasa + 1200.0,
+                    paymentMobileBs = 88.0 * tasa + 1200.0 - 38.4 * tasa
+                )
+            ),
             saleItems = items() + items().map { it.copy(saleId = 17) },
             expenses = listOf(
                 Expense(category = "Renta / Alquiler", amountUsd = 150.0, description = "Alquiler del local", timestamp = 1767225600000L),
