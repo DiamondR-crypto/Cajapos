@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 
 /**
@@ -182,7 +183,11 @@ fun CambiarClaveNubeDialog(
             )
 
             OutlinedTextField(
-                value = claveActual,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = claveActual,
                 onValueChange = { claveActual = it; errorMessage = "" },
                 label = { Text("Contraseña actual") },
                 leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
@@ -208,7 +213,11 @@ fun CambiarClaveNubeDialog(
             )
 
             OutlinedTextField(
-                value = claveNueva,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = claveNueva,
                 onValueChange = { claveNueva = it; errorMessage = "" },
                 label = { Text("Contraseña nueva") },
                 placeholder = { Text("Mínimo 6 caracteres") },
@@ -235,7 +244,11 @@ fun CambiarClaveNubeDialog(
             )
 
             OutlinedTextField(
-                value = confirmacion,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = confirmacion,
                 onValueChange = { confirmacion = it; errorMessage = "" },
                 label = { Text("Confirmar contraseña nueva") },
                 leadingIcon = { Icon(Icons.Filled.CheckCircleOutline, contentDescription = null) },
@@ -313,7 +326,10 @@ fun CambiarClaveNubeDialog(
                 secondWeight = 1.4f,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismissRequest,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismissRequest,
                         enabled = !isLoading,
                         modifier = mod.defaultMinSize(minHeight = 48.dp),
                         shape = RoundedCornerShape(12.dp)

@@ -46,7 +46,7 @@ fun WelcomeSetupScreen(viewModel: PosViewModel) {
                 .fillMaxWidth()
                 .padding(20.dp),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
             tonalElevation = 16.dp,
             shadowElevation = 32.dp

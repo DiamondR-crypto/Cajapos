@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.DeliveryNote
 import com.example.data.local.DeliveryNoteItem
 import com.example.data.local.Product
@@ -145,7 +146,7 @@ fun DeliveryNotesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
             ) {
                 Row(
@@ -155,7 +156,14 @@ fun DeliveryNotesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = selectedTab == 0,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         leadingIcon = { Icon(Icons.Filled.Assignment, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -171,7 +179,14 @@ fun DeliveryNotesScreen(
                             .testTag("delivery_notes_tab_create")
                     )
                     FilterChip(
-                        selected = selectedTab == 1,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -207,7 +222,7 @@ fun DeliveryNotesScreen(
                                 .weight(1.15f)
                                 .fillMaxHeight(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                         ) {
                             Column(
@@ -315,7 +330,7 @@ fun DeliveryNotesScreen(
                                 .weight(0.85f)
                                 .fillMaxHeight(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.3f))
                         ) {
                             Column(
@@ -657,7 +672,7 @@ fun DeliveryNotesScreen(
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.3f))
                             ) {
                                 Box(modifier = Modifier.padding(14.dp)) {
@@ -879,7 +894,14 @@ private fun DeliveryRateAndCurrencyBar(
                 }
 
                 FilterChip(
-                    selected = !useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = !useBs,
                     onClick = { onCurrencyChange("USD") },
                     label = { Text("$ USD", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                     modifier = Modifier
@@ -887,7 +909,14 @@ private fun DeliveryRateAndCurrencyBar(
                         .testTag("delivery_currency_usd_chip")
                 )
                 FilterChip(
-                    selected = useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = useBs,
                     onClick = { onCurrencyChange("BS") },
                     label = { Text("Bs.", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                     modifier = Modifier
@@ -919,7 +948,7 @@ private fun DeliveryProductQuickGridItem(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (hasStock) {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                MaterialTheme.colorScheme.surface
             } else {
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
             }
@@ -1034,7 +1063,7 @@ private fun DeliveryNoteCartItemRow(
             .clickable { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             1.dp,
             if (isCustomPrice) Color(0xFF0284C7).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
@@ -1232,7 +1261,10 @@ private fun DeliveryNoteTotalsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
-                onClick = { onCurrencyToggle(!useBs) },
+colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.campoFondo
+                ),
+                                onClick = { onCurrencyToggle(!useBs) },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -1296,7 +1328,11 @@ private fun EditDeliveryNoteItemDialog(
                 Text(item.product.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
 
                 OutlinedTextField(
-                    value = quantityStr,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = quantityStr,
                     onValueChange = { quantityStr = it },
                     label = { Text("Cantidad") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1340,7 +1376,11 @@ private fun EditDeliveryNoteItemDialog(
                 }
 
                 OutlinedTextField(
-                    value = priceStr,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = priceStr,
                     onValueChange = { priceStr = it },
                     label = {
                         Text(if (useBs) "Precio de Venta Unitario (Bs.)" else "Precio de Venta Unitario ($ USD)")
@@ -1512,7 +1552,14 @@ private fun ConfirmEmitDeliveryNoteDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = !useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = !useBs,
                     onClick = { selectedCurrency = "USD" },
                     leadingIcon = if (!useBs) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -1521,7 +1568,14 @@ private fun ConfirmEmitDeliveryNoteDialog(
                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                 )
                 FilterChip(
-                    selected = useBs,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = useBs,
                     onClick = { selectedCurrency = "BS" },
                     leadingIcon = if (useBs) {
                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -1532,7 +1586,11 @@ private fun ConfirmEmitDeliveryNoteDialog(
             }
 
             OutlinedTextField(
-                value = custName,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = custName,
                 onValueChange = { custName = it },
                 label = { Text("Nombre o Razón Social Cliente") },
                 placeholder = { Text("Cliente General") },
@@ -1547,7 +1605,11 @@ private fun ConfirmEmitDeliveryNoteDialog(
                 verticalSpacing = 8.dp,
                 first = { mod ->
                     OutlinedTextField(
-                        value = custDoc,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = custDoc,
                         onValueChange = { custDoc = it },
                         label = { Text("Cédula / RIF") },
                         placeholder = { Text("V-00000000") },
@@ -1558,7 +1620,11 @@ private fun ConfirmEmitDeliveryNoteDialog(
                 },
                 second = { mod ->
                     OutlinedTextField(
-                        value = recipientName,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = recipientName,
                         onValueChange = { recipientName = it },
                         label = { Text("Persona que recibe") },
                         placeholder = { Text("Opcional") },
@@ -1570,7 +1636,11 @@ private fun ConfirmEmitDeliveryNoteDialog(
             )
 
             OutlinedTextField(
-                value = reason,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = reason,
                 onValueChange = { reason = it },
                 label = { Text("Motivo u Observación") },
                 singleLine = true,
@@ -1657,7 +1727,11 @@ private fun DeliveryNotesHistorySection(
         )
 
         OutlinedTextField(
-            value = searchQuery,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Buscar por N° nota, cliente, CI/RIF o receptor...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -1684,7 +1758,14 @@ private fun DeliveryNotesHistorySection(
             ) {
                 items(listOf("TODOS", "ENTREGADO", "FACTURADO", "ANULADO")) { status ->
                     FilterChip(
-                        selected = statusFilter == status,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = statusFilter == status,
                         onClick = { statusFilter = status },
                         label = { Text(status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                     )
@@ -1747,7 +1828,7 @@ private fun DeliveryNotesHistorySection(
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),

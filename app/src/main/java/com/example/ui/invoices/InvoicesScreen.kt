@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.DeliveryNote
 import com.example.data.local.Quote
 import com.example.data.local.Sale
@@ -71,6 +72,10 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Facturas, 1: Notas de Entrega, 2: En Espera, 3: Presupuestos
     var selectedSale by remember { mutableStateOf<Sale?>(null) }
     var saleForQuickPdf by remember { mutableStateOf<Sale?>(null) }
+    // Nota de credito (02) o de debito (03) sobre una factura ya emitida.
+    var notaParaEmitir by remember { mutableStateOf<Pair<Sale, String>?>(null) }
+    // Retencion de IVA o de ISLR que aplico el cliente sobre una factura emitida.
+    var retencionParaSale by remember { mutableStateOf<Sale?>(null) }
     var saleToVoid by remember { mutableStateOf<Sale?>(null) }
     var showPeriodReportPdfDialog by remember { mutableStateOf(false) }
     var selectedDeliveryNote by remember { mutableStateOf<DeliveryNote?>(null) }
@@ -136,7 +141,10 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                 ) {
                     ResponsiveActionRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        breakpoint = 340.dp,
+                        // En telefono el boton va al lado del texto: apilado dejaba un hueco vacio
+                        // y la tarjeta ocupaba media pantalla.
+                        breakpoint = 200.dp,
+                        verticalSpacing = 2.dp,
                         content = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +194,9 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                 ) {
                     ResponsiveActionRow(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        breakpoint = 340.dp,
+                        // Igual que la de cobros: el boton al lado del texto en telefono.
+                        breakpoint = 260.dp,
+                        verticalSpacing = 2.dp,
                         content = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -242,7 +252,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
             ) {
                 Column {
@@ -417,7 +427,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedSale = sale },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -680,6 +690,60 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                             ) {
                                                 Text("Ver Ticket", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                             }
+                                            if (!sale.anulada && sale.fiscalControlNumber.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        notaParaEmitir = sale to com.example.data.repository.TIPO_NOTA_CREDITO
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_nota_credito_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.notaCreditoNumero.isBlank()) "N. Crédito" else "NC ${sale.notaCreditoNumero}",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF166534)
+                                                    )
+                                                }
+                                                TextButton(
+                                                    onClick = {
+                                                        notaParaEmitir = sale to com.example.data.repository.TIPO_NOTA_DEBITO
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_nota_debito_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.notaDebitoNumero.isBlank()) "N. Débito" else "ND ${sale.notaDebitoNumero}",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF92400E)
+                                                    )
+                                                }
+                                            }
+                                            if (!sale.anulada && sale.fiscalControlNumber.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = { retencionParaSale = sale },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("invoice_card_retencion_${sale.id}")
+                                                ) {
+                                                    Text(
+                                                        if (sale.retencionIvaComprobante.isNotBlank() || sale.retencionIslrComprobante.isNotBlank())
+                                                            "Retención ✓" else "Retención",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF1D4ED8)
+                                                    )
+                                                }
+                                            }
                                             if (!sale.anulada) {
                                                 TextButton(
                                                     onClick = { saleToVoid = sale },
@@ -724,7 +788,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedDeliveryNote = note },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -845,7 +909,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         .clickable { selectedQuote = quote },
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                                    color = MaterialTheme.colorScheme.surface
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -923,7 +987,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     selectedSale?.let { sale ->
         val items by viewModel.getItemsForSale(sale.id).collectAsStateWithLifecycle(initialValue = emptyList())
         TicketDialog(
-            sale = sale,
+            saleInicial = sale,
             items = items,
             viewModel = viewModel,
             onDismiss = { selectedSale = null }
@@ -970,7 +1034,11 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                         fontWeight = FontWeight.SemiBold
                     )
                     OutlinedTextField(
-                        value = motivo,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = motivo,
                         onValueChange = { motivo = it },
                         label = { Text("Motivo de la anulación") },
                         modifier = Modifier.fillMaxWidth()
@@ -992,7 +1060,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                     }
                     if (yaEmitidaFiscal) {
                         Text(
-                            "Ojo: esta factura ya fue emitida en la imprenta fiscal. Anularla aquí no genera la nota de crédito que exige el SENIAT; eso se hace en el portal de la imprenta.",
+                            "Esta factura ya fue emitida en la imprenta fiscal: al anular, primero se emite la nota de crédito y después se anula el documento. Si la nota falla, no se anula nada.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -1002,8 +1070,16 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.voidSale(sale, motivo.ifBlank { "Sin motivo indicado" }, devolverStock) { msg ->
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        val m = motivo.ifBlank { "Sin motivo indicado" }
+                        if (sale.fiscalControlNumber.isNotBlank()) {
+                            // Emitida en la imprenta: primero la nota de credito y despues la anulacion.
+                            viewModel.anularFacturaFiscal(sale.id, m, devolverStock) { _, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            viewModel.voidSale(sale, m, devolverStock) { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
                         }
                         saleToVoid = null
                     },
@@ -1060,6 +1136,76 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             viewModel = viewModel,
             initialTab = debtsInitialTab,
             onDismiss = { showDebtsDialog = false }
+        )
+    }
+
+    retencionParaSale?.let { sale ->
+        RetencionFiscalDialog(
+            sale = sale,
+            onDismiss = { retencionParaSale = null },
+            onIva = { numero, fecha, base, iva, retenido, cb ->
+                viewModel.registrarRetencionIva(sale.id, numero, fecha, base, iva, retenido) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (ok) { retencionParaSale = null; cb() }
+                }
+            },
+            onIslr = { numero, fecha, retenido, rif, porcentaje, operacion, cb ->
+                viewModel.registrarRetencionIslr(sale.id, numero, fecha, retenido, rif, porcentaje, operacion) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    if (ok) { retencionParaSale = null; cb() }
+                }
+            }
+        )
+    }
+
+    notaParaEmitir?.let { (sale, tipo) ->
+        val esCredito = tipo == com.example.data.repository.TIPO_NOTA_CREDITO
+        var motivo by remember(sale.id, tipo) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { notaParaEmitir = null },
+            title = {
+                Text(
+                    if (esCredito) "Nota de crédito de la factura #${sale.id}"
+                    else "Nota de débito de la factura #${sale.id}",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Se emite contra el documento ${sale.fiscalDocNumber} " +
+                            "(control ${sale.fiscalControlNumber}). El motivo es obligatorio.",
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = motivo,
+                        onValueChange = { motivo = it.take(255) },
+                        label = { Text("Motivo") },
+                        placeholder = { Text(if (esCredito) "Devolución de mercancía" else "Intereses por mora") },
+                        singleLine = false,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val m = motivo.trim()
+                        if (m.isBlank()) {
+                            Toast.makeText(context, "Escribí el motivo de la nota.", Toast.LENGTH_LONG).show()
+                        } else {
+                            viewModel.emitirNotaFiscal(sale.id, tipo, m) { ok, msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                            notaParaEmitir = null
+                        }
+                    }
+                ) { Text(if (esCredito) "Emitir nota de crédito" else "Emitir nota de débito") }
+            },
+            dismissButton = {
+                TextButton(onClick = { notaParaEmitir = null }) { Text("Cancelar") }
+            }
         )
     }
 
@@ -1146,4 +1292,116 @@ private fun EmptyPeriodBox(
             Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/**
+ * Retencion de IVA o de ISLR que el cliente aplico sobre una factura ya emitida.
+ * Son dos endpoints distintos de la imprenta: AplicarRetencion y AplicarRetencionISLR.
+ */
+@Composable
+private fun RetencionFiscalDialog(
+    sale: Sale,
+    onDismiss: () -> Unit,
+    onIva: (numero: String, fecha: String, base: Double, iva: Double, retenido: Double, onOk: () -> Unit) -> Unit,
+    onIslr: (numero: String, fecha: String, retenido: Double, rif: String, porcentaje: Double, operacion: String, onOk: () -> Unit) -> Unit
+) {
+    var esIva by remember { mutableStateOf(true) }
+    var numero by remember { mutableStateOf("") }
+    var fecha by remember { mutableStateOf("") }
+    var base by remember { mutableStateOf("") }
+    var totalIva by remember { mutableStateOf("") }
+    var retenido by remember { mutableStateOf("") }
+    var rifAgente by remember { mutableStateOf("") }
+    var porcentaje by remember { mutableStateOf("") }
+    var operacion by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Retención de la factura #${sale.id}", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Documento ${sale.fiscalDocNumber} (control ${sale.fiscalControlNumber}). " +
+                        "Se registra la retención que aplicó el cliente, no se emite un documento nuevo.",
+                    fontSize = 12.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = esIva, onClick = { esIva = true }, label = { Text("IVA") })
+                    FilterChip(selected = !esIva, onClick = { esIva = false }, label = { Text("ISLR") })
+                }
+                OutlinedTextField(
+                    value = numero,
+                    onValueChange = { numero = it.take(50) },
+                    label = { Text("Número del comprobante") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = fecha,
+                    onValueChange = { fecha = it.take(10) },
+                    label = { Text("Fecha del comprobante (dd/MM/aaaa)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (esIva) {
+                    OutlinedTextField(
+                        value = base,
+                        onValueChange = { base = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Base imponible (Bs)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = totalIva,
+                        onValueChange = { totalIva = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Total IVA (Bs)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = rifAgente,
+                        onValueChange = { rifAgente = it.take(20) },
+                        label = { Text("RIF del agente de retención") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = porcentaje,
+                        onValueChange = { porcentaje = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text("Porcentaje retenido") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = operacion,
+                        onValueChange = { operacion = it.take(20) },
+                        label = { Text("Código de operación") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = retenido,
+                    onValueChange = { retenido = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Monto retenido (Bs)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val montoRetenido = retenido.toDoubleOrNull() ?: 0.0
+                if (esIva) {
+                    onIva(numero, fecha, base.toDoubleOrNull() ?: 0.0, totalIva.toDoubleOrNull() ?: 0.0, montoRetenido) {}
+                } else {
+                    onIslr(numero, fecha, montoRetenido, rifAgente, porcentaje.toDoubleOrNull() ?: 0.0, operacion) {}
+                }
+            }) { Text(if (esIva) "Registrar IVA" else "Registrar ISLR") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }

@@ -15,5 +15,8 @@ data class HeldSaleItem(
     val productName: String,
     val quantity: Double,
     val priceUsd: Double,
-    val isTaxExempt: Boolean = false
+    val isTaxExempt: Boolean = false,
+    // Garantia del renglon cuando se deja la venta en espera. Valor 0 = sin garantia.
+    val garantiaValor: Int = 0,
+    val garantiaUnidad: String = ""
 )

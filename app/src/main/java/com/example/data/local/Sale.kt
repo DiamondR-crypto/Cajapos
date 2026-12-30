@@ -20,6 +20,12 @@ data class Sale(
     val paymentCashUsd: Double,
     val paymentMobileBs: Double,
     val paymentCardBs: Double,
+    /** Cobrado por Biopago (debito con huella por el punto). Va aparte del punto comun. */
+    val paymentBiopagoBs: Double = 0.0,
+    /** Efectivo en bolivares. Va aparte del efectivo en divisas, que se registra en dolares. */
+    val paymentCashBs: Double = 0.0,
+    /** Divisas electronicas: dolares que entran por transferencia o zinli, no en efectivo. */
+    val paymentDivisasElectronicasUsd: Double = 0.0,
     val paymentCreditUsd: Double = 0.0,
     val paymentCasheaUsd: Double = 0.0,
     val isCreditPaid: Boolean = false,
@@ -57,6 +63,27 @@ data class Sale(
     val fiscalControlRange: String = "",
     @ColumnInfo(defaultValue = "''")
     val fiscalConsultUrl: String = "",
+
+    /** Nota de credito emitida contra esta factura: numero de documento y numero de control. */
+    val notaCreditoNumero: String = "",
+    val notaCreditoControl: String = "",
+    /** Nota de debito emitida contra esta factura. */
+    val notaDebitoNumero: String = "",
+    val notaDebitoControl: String = "",
+
+    /** Retencion de IVA registrada en la imprenta sobre esta factura. */
+    val retencionIvaComprobante: String = "",
+    val retencionIvaFecha: String = "",
+    val retencionIvaBase: Double = 0.0,
+    val retencionIvaTotal: Double = 0.0,
+    val retencionIvaRetenido: Double = 0.0,
+    /** Retencion de ISLR registrada en la imprenta sobre esta factura. */
+    val retencionIslrComprobante: String = "",
+    val retencionIslrFecha: String = "",
+    val retencionIslrRetenido: Double = 0.0,
+    val retencionIslrRifAgente: String = "",
+    val retencionIslrPorcentaje: Double = 0.0,
+    val retencionIslrCodigoOperacion: String = "",
     /** Anulada: la venta queda registrada (no se borra) pero no cuenta en totales ni en caja. */
     @ColumnInfo(defaultValue = "0")
     val anulada: Boolean = false,
@@ -64,6 +91,13 @@ data class Sale(
     val anuladaMotivo: String = "",
     @ColumnInfo(defaultValue = "0")
     val anuladaAt: Long = 0L,
+    /** Verificacion del pago movil contra el API del banco: "", "APROBADO", "NO_ENCONTRADO", "ERROR", "SIN_CONEXION". */
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilEstado: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilReferencia: String = "",
+    @ColumnInfo(defaultValue = "''")
+    val pagoMovilMensaje: String = "",
     /** Cantidades realmente descontadas del inventario por esta venta, como "id:cantidad;id:cantidad". */
     @ColumnInfo(defaultValue = "''")
     val stockDeducido: String = ""

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.CasheaSettlement
 import com.example.data.local.Sale
 import com.example.ui.PosViewModel
@@ -266,7 +267,7 @@ fun CasheaScreen(viewModel: PosViewModel) {
             // Compact Tabs
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Tab(
@@ -371,7 +372,7 @@ fun CasheaScreen(viewModel: PosViewModel) {
                                         .fillMaxWidth()
                                         .clickable { selectedSale = sale },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                    color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
                                 ) {
                                     ResponsiveActionRow(
@@ -467,7 +468,7 @@ fun CasheaScreen(viewModel: PosViewModel) {
     selectedSale?.let { sale ->
         val items by viewModel.getItemsForSale(sale.id).collectAsStateWithLifecycle(initialValue = emptyList())
         TicketDialog(
-            sale = sale,
+            saleInicial = sale,
             items = items,
             viewModel = viewModel,
             onDismiss = { selectedSale = null }
@@ -537,7 +538,7 @@ private fun CasheaSettlementCompactRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
     ) {
         ResponsiveActionRow(
@@ -662,7 +663,10 @@ private fun RegisterCasheaSettlementDialog(
             ) {
                 // Fecha de liquidación
                 OutlinedButton(
-                    onClick = { showDatePicker = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { showDatePicker = true },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -701,7 +705,11 @@ private fun RegisterCasheaSettlementDialog(
                     )
 
                     OutlinedTextField(
-                        value = grossAmountStr,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = grossAmountStr,
                         onValueChange = { grossAmountStr = it },
                         placeholder = { Text("0.00") },
                         prefix = { Text("$ ", fontWeight = FontWeight.Bold) },
@@ -729,14 +737,25 @@ private fun RegisterCasheaSettlementDialog(
                     ) {
                         listOf("4", "5", "8", "10").forEach { pctPreset ->
                             FilterChip(
-                                selected = commissionPctStr == pctPreset,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = commissionPctStr == pctPreset,
                                 onClick = { commissionPctStr = pctPreset },
                                 label = { Text("$pctPreset%", fontSize = 11.sp) }
                             )
                         }
                     }
                     OutlinedTextField(
-                        value = commissionPctStr,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = commissionPctStr,
                         onValueChange = { commissionPctStr = it },
                         placeholder = { Text("Ej: 5.0") },
                         suffix = { Text("%", fontWeight = FontWeight.Bold) },
@@ -751,7 +770,11 @@ private fun RegisterCasheaSettlementDialog(
                 }
 
                 OutlinedTextField(
-                    value = notesStr,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = notesStr,
                     onValueChange = { notesStr = it },
                     label = { Text("Referencia / Nota (opcional)") },
                     singleLine = true,

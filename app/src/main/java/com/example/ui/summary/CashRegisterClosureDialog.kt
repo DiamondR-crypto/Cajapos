@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -48,6 +49,9 @@ fun CashRegisterClosureDialog(
     val totalMobileBs = sales.sumOf { it.paymentMobileBs }
     val totalCardBs = sales.sumOf { it.paymentCardBs }
     val totalCasheaUsd = sales.sumOf { it.paymentCasheaUsd }
+    val totalCashBs = sales.sumOf { it.paymentCashBs }
+    val totalBiopagoBs = sales.sumOf { it.paymentBiopagoBs }
+    val totalDivisasElectronicasUsd = sales.sumOf { it.paymentDivisasElectronicasUsd }
 
     val generalTotalUsd = sales.sumOf { it.totalUsd }
     val generalTotalBs = sales.sumOf { it.totalBs }
@@ -143,6 +147,18 @@ fun CashRegisterClosureDialog(
                             Text("Cashea ($ USD):", style = MaterialTheme.typography.bodySmall)
                             Text("\$${String.format(Locale.US, "%.2f", totalCasheaUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Efectivo Bolívares (Bs):", style = MaterialTheme.typography.bodySmall)
+                            Text("Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Biopago (Bs):", style = MaterialTheme.typography.bodySmall)
+                            Text("Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Divisas Electrónicas ($):", style = MaterialTheme.typography.bodySmall)
+                            Text("\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
 
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
@@ -228,7 +244,11 @@ fun CashRegisterClosureDialog(
                             Text("\$${String.format(Locale.US, "%.2f", totalCashUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(
-                            value = efectivoContadoTexto,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = efectivoContadoTexto,
                             onValueChange = { efectivoContadoTexto = it },
                             label = { Text("Contado físicamente ($)") },
                             singleLine = true,

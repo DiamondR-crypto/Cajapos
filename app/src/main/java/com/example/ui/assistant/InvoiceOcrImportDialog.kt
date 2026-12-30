@@ -37,13 +37,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Product
 import com.example.ui.PosViewModel
+import com.example.ui.components.AvisoFotoNoTomadaDialog
 import com.example.ui.components.KeyboardAwareAlertDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.ResponsivePair
 import com.example.ui.components.bringIntoViewOnFocus
+import com.example.utils.CamposFactura
+import com.example.utils.ConfianzaCampo
 import com.example.utils.ExtractedInvoiceItem
 import com.example.utils.InvoiceCurrency
 import com.example.utils.InvoiceReadStatus
@@ -77,12 +81,15 @@ fun InvoiceOcrImportDialog(
     var isReparsing by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
+    var avisoCamaraFallida by remember { mutableStateOf(false) }
     var readStatus by remember { mutableStateOf(InvoiceReadStatus.AI_OK) }
     var doubts by remember { mutableStateOf<List<String>>(emptyList()) }
     var scannedInvoiceTotal by remember { mutableStateOf(0.0) }
     var scannedIvaAmount by remember { mutableStateOf(0.0) }
+    var confianzaCampos by remember { mutableStateOf<Map<String, ConfianzaCampo>>(emptyMap()) }
 
     var supplierName by remember { mutableStateOf("") }
+    var supplierRif by remember { mutableStateOf("") }
     var invoiceNumber by remember { mutableStateOf("") }
     var totalAmountText by remember { mutableStateOf("") }
     var isTotalManuallyEdited by remember { mutableStateOf(false) }
@@ -176,7 +183,12 @@ fun InvoiceOcrImportDialog(
 
     fun applyParsedResult(parsed: ParsedInvoiceOcrResult) {
         supplierName = parsed.supplierName
+        supplierRif = parsed.supplierRif
         invoiceNumber = parsed.invoiceNumber
+        // La tasa que manda es la impresa en la factura: es la del dia de emision, no la de hoy.
+        if (parsed.detectedExchangeRate > 0.0) {
+            exchangeRateText = fmt2(parsed.detectedExchangeRate)
+        }
         selectedCurrency = parsed.detectedCurrency
         applyIva = parsed.hasDetectedIva
         ivaPercentText = if (parsed.detectedIvaPercent > 0.0) {
@@ -193,12 +205,15 @@ fun InvoiceOcrImportDialog(
         doubts = parsed.doubts
         scannedInvoiceTotal = parsed.totalAmountUsd
         scannedIvaAmount = parsed.detectedIvaAmount
+        confianzaCampos = parsed.confianza
         if (parsed.readStatus != InvoiceReadStatus.AI_OK) {
             scanError = parsed.readMessage
             showRawOcrText = parsed.rawText.isNotBlank()
         }
-        isTotalManuallyEdited = false
         val initialTotal = if (parsed.totalAmountUsd > 0.0) parsed.totalAmountUsd else parsed.items.sumOf { it.invoiceLineTotal }
+        // Si el total vino impreso en la factura, manda ese: no se pisa con el calculado al
+        // cambiar renglones o IVA. Si hay diferencia, la pantalla ya lo avisa.
+        isTotalManuallyEdited = initialTotal > 0.0
         totalAmountText = if (initialTotal > 0.0) fmt2(initialTotal) else ""
     }
 
@@ -237,6 +252,9 @@ fun InvoiceOcrImportDialog(
         val uri = pendingCameraUri
         if (success && uri != null) {
             processImageUri(uri)
+        } else {
+            // La camara del sistema no devolvio la foto: se avisa y se ofrece la galeria.
+            avisoCamaraFallida = true
         }
     }
 
@@ -251,6 +269,8 @@ fun InvoiceOcrImportDialog(
             pendingCameraUri = uri
             takePictureLauncher.launch(uri)
         } catch (e: Exception) {
+            // Sin app de camara que responda o sin permiso para escribir el archivo.
+            avisoCamaraFallida = true
             Toast.makeText(
                 context,
                 "No se pudo abrir la cámara: ${e.localizedMessage ?: "Error"}",
@@ -326,11 +346,42 @@ fun InvoiceOcrImportDialog(
         }
     }
 
+    fun dudoso(campo: String): Boolean = confianzaCampos[campo]?.revisar == true
+
+    val camposParaRevisar = remember(confianzaCampos) {
+        listOf(
+            CamposFactura.PROVEEDOR,
+            CamposFactura.RIF,
+            CamposFactura.NUMERO,
+            CamposFactura.TOTAL,
+            CamposFactura.SUBTOTAL,
+            CamposFactura.TASA,
+            CamposFactura.RENGLONES
+        ).mapNotNull { campo -> confianzaCampos[campo]?.let { campo to it } }
+            .filter { (_, info) -> info.revisar }
+    }
+
     val newItemsMissingPriceCount = remember(convertedItemsUsd) {
         convertedItemsUsd.count { !it.isExistingProduct && it.name.isNotBlank() && it.salePriceUsd <= 0.0 }
     }
 
     val currencySymbol = if (selectedCurrency == InvoiceCurrency.VES) "Bs." else "$"
+
+    if (avisoCamaraFallida) {
+        AvisoFotoNoTomadaDialog(
+            onReintentar = {
+                avisoCamaraFallida = false
+                handleTakePhotoClick()
+            },
+            onGaleria = {
+                avisoCamaraFallida = false
+                galleryPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { avisoCamaraFallida = false }
+        )
+    }
 
     KeyboardAwareDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -367,7 +418,7 @@ fun InvoiceOcrImportDialog(
                     )
                     Column {
                         Text(
-                            "Escanear Factura (OCR)",
+                            "Escanear Factura (en la nube)",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
@@ -484,7 +535,7 @@ fun InvoiceOcrImportDialog(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 if (isScanning) {
                                                     Text(
-                                                        "Reconociendo texto de factura...",
+                                                        "Leyendo la factura en la nube...",
                                                         color = Color(0xFF38BDF8),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 13.sp
@@ -505,8 +556,13 @@ fun InvoiceOcrImportDialog(
                                                             }
                                                             InvoiceReadStatus.AI_FAILED -> "Sin lectura automática"
                                                             InvoiceReadStatus.LOCAL_REVIEW -> "Leído por texto: revisa cada renglón"
+                                                            InvoiceReadStatus.SIN_CONEXION -> "Sin internet: no se puede leer la factura"
                                                         },
-                                                        color = if (readStatus == InvoiceReadStatus.AI_OK) Color(0xFF34D399) else Color(0xFFFBBF24),
+                                                        color = when (readStatus) {
+                                                            InvoiceReadStatus.AI_OK -> Color(0xFF34D399)
+                                                            InvoiceReadStatus.SIN_CONEXION -> Color(0xFFF87171)
+                                                            else -> Color(0xFFFBBF24)
+                                                        },
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 12.5.sp
                                                     )
@@ -605,7 +661,10 @@ fun InvoiceOcrImportDialog(
                                                     colors = darkFieldColors()
                                                 )
                                                 OutlinedButton(
-                                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = MaterialTheme.campoFondo
+                                                    ),
+                                                                                                        onClick = {
                                                         if (rawOcrText.isBlank() || isReparsing) return@OutlinedButton
                                                         isReparsing = true
                                                         scanError = null
@@ -638,7 +697,10 @@ fun InvoiceOcrImportDialog(
                                                     }
                                                 }
                                                 OutlinedButton(
-                                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = MaterialTheme.campoFondo
+                                                    ),
+                                                                                                        onClick = {
                                                         if (rawOcrText.isBlank() || isReparsing || isScanning) return@OutlinedButton
                                                         isReparsing = true
                                                         scanError = null
@@ -831,7 +893,21 @@ fun InvoiceOcrImportDialog(
                                             .bringIntoViewOnFocus()
                                             .testTag("invoice_ocr_supplier_input"),
                                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                                        colors = darkFieldColors()
+                                        colors = darkFieldColors(dudoso = dudoso(CamposFactura.PROVEEDOR))
+                                    )
+
+                                    OutlinedTextField(
+                                        value = supplierRif,
+                                        onValueChange = { supplierRif = it },
+                                        label = { Text("RIF del proveedor", fontSize = 11.5.sp) },
+                                        placeholder = { Text("J-29693692-7", color = Color(0xFF64748B)) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .bringIntoViewOnFocus()
+                                            .testTag("invoice_ocr_supplier_rif_input"),
+                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                                        colors = darkFieldColors(dudoso = dudoso(CamposFactura.RIF))
                                     )
 
                                     ResponsivePair(
@@ -847,7 +923,7 @@ fun InvoiceOcrImportDialog(
                                                 modifier = mod
                                                     .bringIntoViewOnFocus()
                                                     .testTag("invoice_ocr_number_input"),
-                                                colors = darkFieldColors()
+                                                colors = darkFieldColors(dudoso = dudoso(CamposFactura.NUMERO))
                                             )
                                         },
                                         second = { mod ->
@@ -866,7 +942,7 @@ fun InvoiceOcrImportDialog(
                                                     .bringIntoViewOnFocus()
                                                     .testTag("invoice_ocr_total_input"),
                                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                colors = darkFieldColors()
+                                                colors = darkFieldColors(dudoso = dudoso(CamposFactura.TOTAL))
                                             )
                                         }
                                     )
@@ -1236,6 +1312,34 @@ fun InvoiceOcrImportDialog(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (camposParaRevisar.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF78350F).copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        "Revisa estos datos antes de cargar:",
+                                        color = Color(0xFFFBBF24),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    camposParaRevisar.forEach { (campo, info) ->
+                                        Text(
+                                            "• ${nombreCampo(campo)}: ${info.motivo}",
+                                            color = Color(0xFFFDE68A),
+                                            fontSize = 10.5.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (newItemsMissingPriceCount > 0) {
                             Text(
                                 text = "⚠️ Hay $newItemsMissingPriceCount producto(s) nuevo(s) sin Precio de Venta. Toca 'Fijar P. Venta' al lado de cada uno.",
@@ -1252,7 +1356,10 @@ fun InvoiceOcrImportDialog(
                             secondWeight = 0.64f,
                             first = { mod ->
                                 OutlinedButton(
-                                    onClick = { if (!isSaving) onDismiss() },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { if (!isSaving) onDismiss() },
                                     enabled = !isSaving,
                                     modifier = mod.defaultMinSize(minHeight = 48.dp),
                                     shape = RoundedCornerShape(12.dp)
@@ -1275,6 +1382,7 @@ fun InvoiceOcrImportDialog(
                                         }
                                         viewModel.importScannedPurchaseInvoice(
                                             supplierName = supplierName,
+                                            supplierRif = supplierRif,
                                             invoiceNumber = invoiceNumber,
                                             totalAmountUsd = effectiveGrandTotalUsd,
                                             items = convertedItemsUsd,
@@ -1830,15 +1938,29 @@ private fun SetSalePriceDialog(
 }
 
 @Composable
-private fun darkFieldColors() = OutlinedTextFieldDefaults.colors(
+private fun darkFieldColors(dudoso: Boolean = false) = OutlinedTextFieldDefaults.colors(
+    // Fondo propio y solido: el campo no depende del color del dialogo.
+    focusedContainerColor = Color(0xFF1E293B),
+    unfocusedContainerColor = Color(0xFF1E293B),
     focusedTextColor = Color.White,
     unfocusedTextColor = Color.White,
-    focusedBorderColor = Color(0xFF38BDF8),
-    unfocusedBorderColor = Color(0xFF475569),
-    focusedLabelColor = Color(0xFF38BDF8),
-    unfocusedLabelColor = Color(0xFF94A3B8),
+    focusedBorderColor = if (dudoso) Color(0xFFF59E0B) else Color(0xFF38BDF8),
+    unfocusedBorderColor = if (dudoso) Color(0xFFF59E0B) else Color(0xFF475569),
+    focusedLabelColor = if (dudoso) Color(0xFFFBBF24) else Color(0xFF38BDF8),
+    unfocusedLabelColor = if (dudoso) Color(0xFFFBBF24) else Color(0xFF94A3B8),
     cursorColor = Color(0xFF38BDF8)
 )
+
+private fun nombreCampo(campo: String): String = when (campo) {
+    CamposFactura.PROVEEDOR -> "Proveedor"
+    CamposFactura.RIF -> "RIF del proveedor"
+    CamposFactura.NUMERO -> "N° de factura"
+    CamposFactura.TOTAL -> "Total"
+    CamposFactura.SUBTOTAL -> "Subtotal"
+    CamposFactura.TASA -> "Tasa BCV"
+    CamposFactura.RENGLONES -> "Renglones"
+    else -> campo
+}
 
 private fun fmt2(value: Double): String = String.format(Locale.US, "%.2f", value)
 

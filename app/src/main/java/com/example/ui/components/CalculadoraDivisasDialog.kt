@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -171,7 +173,11 @@ fun CalculadoraDivisasDialog(
             }
 
             OutlinedTextField(
-                value = dolares,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = dolares,
                 onValueChange = { texto ->
                     dolares = soloNumero(texto)
                     editando = "USD"
@@ -187,7 +193,11 @@ fun CalculadoraDivisasDialog(
             )
 
             OutlinedTextField(
-                value = bolivares,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = bolivares,
                 onValueChange = { texto ->
                     bolivares = soloNumero(texto)
                     editando = "VES"

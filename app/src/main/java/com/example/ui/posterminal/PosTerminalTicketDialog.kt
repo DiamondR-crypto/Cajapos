@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PosTerminalRecord
 import com.example.ui.PosViewModel
+import com.example.ui.components.AvisoFotoNoTomadaDialog
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.ResponsivePair
 import com.example.ui.components.bringIntoViewOnFocus
@@ -57,6 +59,7 @@ fun PosTerminalTicketDialog(
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var avisoCamaraFallida by remember { mutableStateOf(false) }
     var isScanning by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var usedGeminiVision by remember { mutableStateOf(false) }
@@ -136,7 +139,12 @@ fun PosTerminalTicketDialog(
         contract = ActivityResultContracts.TakePicture()
     ) { success: Boolean ->
         val uri = pendingCameraUri
-        if (success && uri != null) processImageUri(uri)
+        if (success && uri != null) {
+            processImageUri(uri)
+        } else {
+            // La camara del sistema no devolvio la foto: se avisa y se ofrece la galeria.
+            avisoCamaraFallida = true
+        }
     }
 
     fun launchCameraCapture() {
@@ -146,6 +154,7 @@ fun PosTerminalTicketDialog(
             pendingCameraUri = uri
             takePictureLauncher.launch(uri)
         } catch (e: Exception) {
+            avisoCamaraFallida = true
             Toast.makeText(context, "No se pudo abrir la cámara: ${e.localizedMessage ?: "Error"}", Toast.LENGTH_LONG).show()
         }
     }
@@ -166,6 +175,22 @@ fun PosTerminalTicketDialog(
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    if (avisoCamaraFallida) {
+        AvisoFotoNoTomadaDialog(
+            onReintentar = {
+                avisoCamaraFallida = false
+                handleTakePhotoClick()
+            },
+            onGaleria = {
+                avisoCamaraFallida = false
+                galleryLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onDismiss = { avisoCamaraFallida = false }
+        )
     }
 
     KeyboardAwareDialog(
@@ -248,7 +273,10 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             enabled = !isScanning,
@@ -369,7 +397,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = totalAmountText,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = totalAmountText,
                             onValueChange = { totalAmountText = it },
                             label = { Text("Monto Total *") },
                             placeholder = { Text("Ej: 450.00") },
@@ -385,13 +417,27 @@ fun PosTerminalTicketDialog(
                             Text("Moneda", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 FilterChip(
-                                    selected = currency == "VES",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currency == "VES",
                                     onClick = { currency = "VES" },
                                     label = { Text("Bs. (VES)", fontWeight = FontWeight.Bold) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                                 )
                                 FilterChip(
-                                    selected = currency == "USD",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currency == "USD",
                                     onClick = { currency = "USD" },
                                     label = { Text("USD ($)", fontWeight = FontWeight.Bold) },
                                     modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
@@ -408,7 +454,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = transactionDateTime,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = transactionDateTime,
                             onValueChange = { transactionDateTime = it },
                             label = { Text("Fecha y Hora") },
                             placeholder = { Text("dd/MM/yyyy HH:mm") },
@@ -420,7 +470,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = maskedCardNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = maskedCardNumber,
                             onValueChange = { maskedCardNumber = it },
                             label = { Text("Tarjeta Enmascarada") },
                             placeholder = { Text("Ej: **** 4521") },
@@ -439,7 +493,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = receiptNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = receiptNumber,
                             onValueChange = { receiptNumber = it },
                             label = { Text("Nro. de Recibo") },
                             leadingIcon = { Icon(Icons.Filled.Receipt, contentDescription = null) },
@@ -450,7 +508,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = referenceNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = referenceNumber,
                             onValueChange = { referenceNumber = it },
                             label = { Text("Nro. de Referencia") },
                             leadingIcon = { Icon(Icons.Filled.Tag, contentDescription = null) },
@@ -467,7 +529,11 @@ fun PosTerminalTicketDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = approvalNumber,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = approvalNumber,
                             onValueChange = { approvalNumber = it },
                             label = { Text("Nro. de Aprobación") },
                             leadingIcon = { Icon(Icons.Filled.Verified, contentDescription = null) },
@@ -478,7 +544,11 @@ fun PosTerminalTicketDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = bankOrTerminal,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = bankOrTerminal,
                             onValueChange = { bankOrTerminal = it },
                             label = { Text("Banco / Terminal") },
                             placeholder = { Text("Ej: Banesco • Term 01") },
@@ -499,14 +569,25 @@ fun PosTerminalTicketDialog(
                 ) {
                     listOf("COMPRA", "COMPRA DÉBITO", "COMPRA CRÉDITO", "ANULACIÓN", "DEVOLUCIÓN").forEach { op ->
                         FilterChip(
-                            selected = operationType.equals(op, ignoreCase = true),
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = operationType.equals(op, ignoreCase = true),
                             onClick = { operationType = op },
                             label = { Text(op, fontSize = 11.sp) }
                         )
                     }
                 }
                 OutlinedTextField(
-                    value = operationType,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = operationType,
                     onValueChange = { operationType = it },
                     label = { Text("Tipo de Operación (editable)") },
                     singleLine = true,
@@ -515,7 +596,11 @@ fun PosTerminalTicketDialog(
                 )
 
                 OutlinedTextField(
-                    value = notes,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Observaciones / Lote (opcional)") },
                     maxLines = 2,
@@ -539,7 +624,11 @@ fun PosTerminalTicketDialog(
                     AnimatedVisibility(visible = showRawOcr) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(
-                                value = rawOcrText,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = rawOcrText,
                                 onValueChange = { rawOcrText = it },
                                 label = { Text("Texto OCR sin procesar") },
                                 minLines = 3,
@@ -548,7 +637,10 @@ fun PosTerminalTicketDialog(
                                 modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                             )
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     scope.launch {
                                         isScanning = true
                                         val reparsed = viewModel.reparsePosTicketText(rawOcrText)

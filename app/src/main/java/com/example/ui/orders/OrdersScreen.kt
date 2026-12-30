@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.*
 import com.example.ui.PosViewModel
 import java.text.SimpleDateFormat
@@ -192,7 +193,11 @@ fun OrdersScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
-                    value = searchQuery,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Buscar por # o cliente...") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -228,7 +233,14 @@ fun OrdersScreen(
                         OrderFilter.CANCELADO -> orders.count { it.status == OrderStatus.CANCELADO }
                     }
                     FilterChip(
-                        selected = selectedFilter == filter,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
                         label = { Text("${filter.label} ($count)", fontSize = 12.sp) },
                         modifier = Modifier
@@ -521,7 +533,11 @@ fun OrdersScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Esta acción no modifica el stock porque el pedido está por cobrar.")
                     OutlinedTextField(
-                        value = cancelReason,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = cancelReason,
                         onValueChange = { cancelReason = it.take(300) },
                         label = { Text("Motivo de cancelación") },
                         singleLine = true,
@@ -680,7 +696,10 @@ private fun OrderCard(
                     }
                     if (canCharge && order.paymentStatus == OrderPaymentStatus.POR_COBRAR && order.status != OrderStatus.CANCELADO) {
                         OutlinedButton(
-                            onClick = onCharge,
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = onCharge,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) { Text("Cobrar", fontSize = 12.sp) }
                     }
@@ -741,28 +760,44 @@ private fun CreateManualOrderDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
-                    value = customerName,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = customerName,
                     onValueChange = { customerName = it },
                     label = { Text("Cliente") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = tableLabel,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = tableLabel,
                     onValueChange = { tableLabel = it },
                     label = { Text("Mesa o ubicación (opcional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = notes,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = notes,
                     onValueChange = { notes = it.take(500) },
                     label = { Text("Notas (opcional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = query,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = query,
                     onValueChange = { query = it },
                     label = { Text("Buscar producto") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

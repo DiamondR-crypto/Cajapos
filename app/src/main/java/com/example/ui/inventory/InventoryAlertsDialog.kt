@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Product
 import com.example.ui.NotificationType
 import com.example.ui.SystemNotification
@@ -490,7 +491,10 @@ fun InventoryAlertsDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onGoToInventory != null) {
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             onDismiss()
                             onGoToInventory()
                         },

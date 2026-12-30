@@ -19,7 +19,10 @@ data class ComboComponent(
 @Entity(tableName = "products")
 data class Product(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    /** SKU: el identificador del producto en el negocio. */
     val code: String,
+    /** Codigo de barras: solo para buscar y escanear. Puede estar vacio. */
+    val barcode: String = "",
     val name: String,
     val category: String,
     val priceUsd: Double,

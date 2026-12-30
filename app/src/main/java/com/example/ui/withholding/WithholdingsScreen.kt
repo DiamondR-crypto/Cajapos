@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Sale
 import com.example.ui.PosViewModel
@@ -353,7 +354,11 @@ fun CustomerWithholdingCard(sale: Sale, viewModel: PosViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Ingresa el número de comprobante entregado por el cliente (${sale.customerName}):")
                     OutlinedTextField(
-                        value = voucherNum,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = voucherNum,
                         onValueChange = { voucherNum = it },
                         label = { Text("N° Comprobante SENIAT *") },
                         placeholder = { Text("Ej: 2026090001234") },

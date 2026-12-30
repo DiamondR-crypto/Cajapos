@@ -15,7 +15,10 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :id LIMIT 1")
     suspend fun getProductById(id: Int): Product?
 
-    @Query("SELECT * FROM products WHERE name LIKE '%' || :query || '%'")
+    @Query(
+        "SELECT * FROM products WHERE name LIKE '%' || :query || '%' " +
+            "OR code LIKE '%' || :query || '%' OR barcode LIKE '%' || :query || '%'"
+    )
     fun searchProducts(query: String): Flow<List<Product>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -45,7 +45,10 @@ data class UserLicenseRecord(
     val accessPanelRoles: String? = null,
     val documentsPanelEnabled: Boolean? = null,
     val documentsPanelLabel: String? = null,
-    val documentsPanelRoles: String? = null
+    val documentsPanelRoles: String? = null,
+    val invoiceScannerEnabled: Boolean? = null,
+    val invoiceScannerLabel: String? = null,
+    val invoiceScannerRoles: String? = null
 ) {
     fun resolvedAssistantMode(): String {
         val raw = assistantMode?.trim()?.uppercase()
@@ -91,6 +94,13 @@ data class UserLicenseRecord(
 
     /** Tope de productos publicados en el catálogo. 0 = sin límite. */
     fun resolvedCatalogProductLimit(): Int = (catalogProductLimit ?: 0).coerceAtLeast(0)
+
+    /** Escáner de facturas por licencia. Apagado si la licencia no lo habilita. */
+    fun resolvedInvoiceScannerEnabled(): Boolean = invoiceScannerEnabled ?: false
+    fun resolvedInvoiceScannerLabel(): String =
+        invoiceScannerLabel?.trim()?.take(40)?.takeIf { it.isNotBlank() } ?: "Escanear factura"
+    fun resolvedInvoiceScannerRoles(): String =
+        invoiceScannerRoles?.trim()?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
 
     fun isCurrentlyValid(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (active == false) return false

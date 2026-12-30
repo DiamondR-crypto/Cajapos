@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.CasheaSettlement
 import com.example.data.local.Expense
 import com.example.data.local.PurchaseInvoice
@@ -93,12 +94,18 @@ fun SummaryScreen(viewModel: PosViewModel) {
     val totalCardBs = filteredSales.sumOf { it.paymentCardBs }
     val totalCreditUsd = filteredSales.sumOf { it.paymentCreditUsd }
     val totalCasheaUsd = filteredSales.sumOf { it.paymentCasheaUsd }
+    val totalCashBs = filteredSales.sumOf { it.paymentCashBs }
+    val totalBiopagoBs = filteredSales.sumOf { it.paymentBiopagoBs }
+    val totalDivisasElectronicasUsd = filteredSales.sumOf { it.paymentDivisasElectronicasUsd }
 
     val countCashUsd = filteredSales.count { it.paymentCashUsd > 0.001 }
     val countMobileBs = filteredSales.count { it.paymentMobileBs > 0.001 }
     val countCardBs = filteredSales.count { it.paymentCardBs > 0.001 }
     val countCreditUsd = filteredSales.count { it.paymentCreditUsd > 0.001 }
     val countCasheaUsd = filteredSales.count { it.paymentCasheaUsd > 0.001 }
+    val countCashBs = filteredSales.count { it.paymentCashBs > 0.001 }
+    val countBiopagoBs = filteredSales.count { it.paymentBiopagoBs > 0.001 }
+    val countDivisasElectronicasUsd = filteredSales.count { it.paymentDivisasElectronicasUsd > 0.001 }
 
     val totalBaseTaxableUsd = filteredSales.sumOf { it.baseTaxableUsd }
     val totalBaseExemptUsd = filteredSales.sumOf { it.baseExemptUsd }
@@ -196,7 +203,7 @@ fun SummaryScreen(viewModel: PosViewModel) {
             // Compact Tabs
             PrimaryTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Tab(
@@ -242,6 +249,12 @@ fun SummaryScreen(viewModel: PosViewModel) {
                     countCreditUsd = countCreditUsd,
                     totalCasheaUsd = totalCasheaUsd,
                     countCasheaUsd = countCasheaUsd,
+                    totalCashBs = totalCashBs,
+                    countCashBs = countCashBs,
+                    totalBiopagoBs = totalBiopagoBs,
+                    countBiopagoBs = countBiopagoBs,
+                    totalDivisasElectronicasUsd = totalDivisasElectronicasUsd,
+                    countDivisasElectronicasUsd = countDivisasElectronicasUsd,
                     totalBaseTaxableUsd = totalBaseTaxableUsd,
                     totalBaseExemptUsd = totalBaseExemptUsd,
                     totalDiscountUsd = totalDiscountUsd,
@@ -346,6 +359,12 @@ fun GeneralSummaryTab(
     countCreditUsd: Int,
     totalCasheaUsd: Double,
     countCasheaUsd: Int,
+    totalCashBs: Double,
+    countCashBs: Int,
+    totalBiopagoBs: Double,
+    countBiopagoBs: Int,
+    totalDivisasElectronicasUsd: Double,
+    countDivisasElectronicasUsd: Int,
     totalBaseTaxableUsd: Double,
     totalBaseExemptUsd: Double,
     totalDiscountUsd: Double,
@@ -509,7 +528,10 @@ fun GeneralSummaryTab(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onOpenClosure,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onOpenClosure,
                         modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
@@ -546,7 +568,10 @@ fun GeneralSummaryTab(
             } else {
                 ResponsiveFlowGroup(horizontalSpacing = 6.dp, verticalSpacing = 6.dp) {
                     OutlinedButton(
-                        onClick = onOpenClosure,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onOpenClosure,
                         modifier = Modifier.minimumInteractiveComponentSize(),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -635,6 +660,49 @@ fun GeneralSummaryTab(
                 )
             }
         )
+        ResponsivePair(
+            breakpoint = 310.dp,
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+            first = { mod ->
+                SummaryCard(
+                    title = "Efectivo Bs",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalCashBs / effectiveRate)} USD",
+                    count = countCashBs,
+                    icon = Icons.Filled.Payments,
+                    modifier = mod
+                )
+            },
+            second = { mod ->
+                SummaryCard(
+                    title = "Biopago",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalBiopagoBs / effectiveRate)} USD",
+                    count = countBiopagoBs,
+                    icon = Icons.Filled.Fingerprint,
+                    modifier = mod
+                )
+            }
+        )
+        if (totalDivisasElectronicasUsd > 0.001) {
+            ResponsivePair(
+                breakpoint = 310.dp,
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+                first = { mod ->
+                    SummaryCard(
+                        title = "Divisas Electrónicas",
+                        amount = "\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}",
+                        subAmount = "Bs. ${String.format(Locale.US, "%.0f", totalDivisasElectronicasUsd * effectiveRate)}",
+                        count = countDivisasElectronicasUsd,
+                        icon = Icons.Filled.AccountBalance,
+                        modifier = mod
+                    )
+                },
+                second = { _ -> }
+            )
+        }
         SummaryCard(
             title = "Ventas a Crédito (\$ USD)",
             amount = "\$${String.format(Locale.US, "%.2f", totalCreditUsd)}",
@@ -646,7 +714,7 @@ fun GeneralSummaryTab(
 
         // Compact Fiscal SENIAT Surface
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -736,7 +804,7 @@ fun DetailedSummaryTab(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -761,7 +829,7 @@ fun DetailedSummaryTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -790,7 +858,7 @@ fun DetailedSummaryTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -906,7 +974,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -932,7 +1000,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -959,7 +1027,7 @@ fun RetentionsAndInvoicesTab(
         }
 
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxWidth()
@@ -996,7 +1064,7 @@ fun SummaryCard(
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = modifier

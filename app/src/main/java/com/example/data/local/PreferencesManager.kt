@@ -3,9 +3,105 @@ package com.example.data.local
 import android.content.Context
 import android.content.SharedPreferences
 
-class PreferencesManager(context: Context) {
+class PreferencesManager(
+    context: Context,
+    cifradorSecretos: SecretosCifrados.Cifrador = SecretosCifrados.CifradorKeystore()
+) {
     val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
+
+    /** Clave de Gemini, API key del pago movil y clave de la imprenta: cifradas, nunca en texto plano. */
+    private val secretos = SecretosCifrados(context, cifradorSecretos)
+
+    /**
+     * Lee un secreto. Si viene de una version anterior en texto plano, lo cifra, borra el texto
+     * plano y devuelve el valor: la migracion pasa sola la primera vez que se usa.
+     */
+    private fun leerSecreto(nombre: String): String {
+        val cifrado = secretos.leer(nombre)
+        if (cifrado.isNotBlank()) return cifrado
+        val plano = prefs.getString(nombre, null)
+        if (plano.isNullOrBlank()) return ""
+        secretos.guardar(nombre, plano)
+        prefs.edit().remove(nombre).apply()
+        return plano
+    }
+
+    private fun guardarSecreto(nombre: String, valor: String) {
+        secretos.guardar(nombre, valor)
+        // Aunque el valor venga de una version anterior, no queda copia en texto plano.
+        if (prefs.contains(nombre)) prefs.edit().remove(nombre).apply()
+    }
+
+    // --- Actualizaciones ---
+    /** Ultima version minima que fijo el panel de licencias (texto tal cual vino). */
+    var versionMinimaRemota: String
+        get() = prefs.getString("versionMinimaRemota", "") ?: ""
+        set(value) = prefs.edit().putString("versionMinimaRemota", value.trim().take(40)).apply()
+
+    /** Cuando el panel publico ese minimo (UTC, en ms). De aca corre el margen de gracia. */
+    var versionMinimaPublicadaEn: Long
+        get() = prefs.getLong("versionMinimaPublicadaEn", 0L)
+        set(value) = prefs.edit().putLong("versionMinimaPublicadaEn", value).apply()
+
+    /** Dias de gracia que fija el panel (0 a 90). */
+    var versionMinimaDiasGracia: Int
+        get() = prefs.getInt("versionMinimaDiasGracia", 7)
+        set(value) = prefs.edit().putInt("versionMinimaDiasGracia", value.coerceIn(0, 90)).apply()
+
+    /** Ultima lectura buena de app_config. Si es 0, la app nunca pudo leer el minimo. */
+    var versionMinimaConsultadaEn: Long
+        get() = prefs.getLong("versionMinimaConsultadaEn", 0L)
+        set(value) = prefs.edit().putLong("versionMinimaConsultadaEn", value).apply()
+
+    /** Ultima vez que se busco una version nueva, con exito o sin el. */
+    var ultimaRevisionActualizaciones: Long
+        get() = prefs.getLong("ultimaRevisionActualizaciones", 0L)
+        set(value) = prefs.edit().putLong("ultimaRevisionActualizaciones", value).apply()
+
+    /** Resultado de la ultima busqueda, en texto, para mostrarlo en Ajustes. */
+    var ultimoResultadoActualizaciones: String
+        get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
+        set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()
+
+    // Metodos de pago del cobro. Todos prendidos de fabrica: quien ya venia cobrando no
+    // encuentra nada apagado, y quien no usa uno lo apaga una vez.
+    var pagoDivisasHabilitado: Boolean
+        get() = prefs.getBoolean("pagoDivisasHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoDivisasHabilitado", value).apply()
+
+    var pagoPuntoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoPuntoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoPuntoHabilitado", value).apply()
+
+    var pagoPagoMovilHabilitado: Boolean
+        get() = prefs.getBoolean("pagoPagoMovilHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoPagoMovilHabilitado", value).apply()
+
+    var pagoEfectivoBsHabilitado: Boolean
+        get() = prefs.getBoolean("pagoEfectivoBsHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoEfectivoBsHabilitado", value).apply()
+
+    var pagoDivisasElectronicasHabilitado: Boolean
+        get() = prefs.getBoolean("pagoDivisasElectronicasHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoDivisasElectronicasHabilitado", value).apply()
+
+    var pagoBiopagoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoBiopagoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoBiopagoHabilitado", value).apply()
+
+    var pagoCasheaHabilitado: Boolean
+        get() = prefs.getBoolean("pagoCasheaHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoCasheaHabilitado", value).apply()
+
+    var pagoCreditoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoCreditoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoCreditoHabilitado", value).apply()
+
+    /** Ofrecer garantia al cobrar: si esta apagado, el cobro no muestra nada de garantia. */
+    var ofrecerGarantia: Boolean
+        get() = prefs.getBoolean("ofrecerGarantia", false)
+        set(value) = prefs.edit().putBoolean("ofrecerGarantia", value).apply()
 
     /** Interfaz ligera: apaga las animaciones propias de la app en telefonos flojos. */
     var sinAnimaciones: Boolean
@@ -347,45 +443,19 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("catalogRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
         set(value) = prefs.edit().putString("catalogRoles", value.trim().take(100).ifBlank { "ADMIN,SUPERVISOR" }).apply()
 
-    // --- MODO KIOSCO (PUNTO DE VENTA DEDICADO) ---
+    // --- ESCANER DE FACTURAS (LICENCIA) ---
 
-    /** Interruptor general del modo kiosco. Apagado por defecto: nada queda forzado. */
-    var kioskEnabled: Boolean
-        get() = prefs.getBoolean("kioskEnabled", false)
-        set(value) = prefs.edit().putBoolean("kioskEnabled", value).apply()
+    var invoiceScannerEnabled: Boolean
+        get() = prefs.getBoolean("invoiceScannerEnabled", false)
+        set(value) = prefs.edit().putBoolean("invoiceScannerEnabled", value).apply()
 
-    // --- PANTALLA DE ACCESOS (LICENCIA) ---
+    var invoiceScannerLabel: String
+        get() = prefs.getString("invoiceScannerLabel", "Escanear factura")?.takeIf { it.isNotBlank() } ?: "Escanear factura"
+        set(value) = prefs.edit().putString("invoiceScannerLabel", value.trim().take(40).ifBlank { "Escanear factura" }).apply()
 
-    var accessPanelEnabled: Boolean
-        get() = prefs.getBoolean("accessPanelEnabled", false)
-        set(value) = prefs.edit().putBoolean("accessPanelEnabled", value).apply()
-
-    var accessPanelLabel: String
-        get() = prefs.getString("accessPanelLabel", "Accesos")?.takeIf { it.isNotBlank() } ?: "Accesos"
-        set(value) = prefs.edit().putString("accessPanelLabel", value.trim().take(40).ifBlank { "Accesos" }).apply()
-
-    var accessPanelRoles: String
-        get() = prefs.getString("accessPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
-        set(value) = prefs.edit().putString("accessPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
-
-    // --- DOCUMENTOS (LICENCIA) ---
-
-    var documentsPanelEnabled: Boolean
-        get() = prefs.getBoolean("documentsPanelEnabled", false)
-        set(value) = prefs.edit().putBoolean("documentsPanelEnabled", value).apply()
-
-    var documentsPanelLabel: String
-        get() = prefs.getString("documentsPanelLabel", "Documentos")?.takeIf { it.isNotBlank() } ?: "Documentos"
-        set(value) = prefs.edit().putString("documentsPanelLabel", value.trim().take(40).ifBlank { "Documentos" }).apply()
-
-    var documentsPanelRoles: String
-        get() = prefs.getString("documentsPanelRoles", "ADMIN,SUPERVISOR,CASHIER")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR,CASHIER"
-        set(value) = prefs.edit().putString("documentsPanelRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR,CASHIER" }).apply()
-
-    /** Si al abrir la app se pide fijar la pantalla (pinning del sistema). */
-    var kioskPinOnStart: Boolean
-        get() = prefs.getBoolean("kioskPinOnStart", false)
-        set(value) = prefs.edit().putBoolean("kioskPinOnStart", value).apply()
+    var invoiceScannerRoles: String
+        get() = prefs.getString("invoiceScannerRoles", "ADMIN,SUPERVISOR")?.takeIf { it.isNotBlank() } ?: "ADMIN,SUPERVISOR"
+        set(value) = prefs.edit().putString("invoiceScannerRoles", value.trim().ifBlank { "ADMIN,SUPERVISOR" }).apply()
 
     var catalogoNegocioId: String
         get() = prefs.getString("catalogoNegocioId", "") ?: ""
@@ -469,21 +539,76 @@ class PreferencesManager(context: Context) {
         get() = prefs.getString("imprentaFallbackEmail", "") ?: ""
         set(value) = prefs.edit().putString("imprentaFallbackEmail", value).apply()
 
+    /** Numero de documento desde el que se quiere intentar emitir. Vacio = desde UltimoDocumento. */
+    var imprentaNumeroDesde: String
+        get() = prefs.getString("imprentaNumeroDesde", "") ?: ""
+        set(value) = prefs.edit().putString("imprentaNumeroDesde", value.trim().take(20)).apply()
+
+    /**
+     * Si el numero de arranque lo cargo el usuario a mano. Mientras sea false, el campo sigue
+     * solo al ultimo documento que informa la imprenta.
+     */
+    var imprentaNumeroDesdeManual: Boolean
+        get() = prefs.getBoolean("imprentaNumeroDesdeManual", false)
+        set(value) = prefs.edit().putBoolean("imprentaNumeroDesdeManual", value).apply()
+
+    /** Codigo de sucursal con el que se emite. Va en el payload de Emision, campo sucursal. */
+    var imprentaSucursal: String
+        get() = prefs.getString("imprentaSucursal", "0001") ?: "0001"
+        set(value) = prefs.edit().putString("imprentaSucursal", value.trim().take(10)).apply()
+
     var imprentaDigitalUser: String
         get() = prefs.getString("imprentaDigitalUser", "") ?: ""
         set(value) = prefs.edit().putString("imprentaDigitalUser", value).apply()
 
     var imprentaDigitalPassword: String
-        get() = prefs.getString("imprentaDigitalPassword", "") ?: ""
-        set(value) = prefs.edit().putString("imprentaDigitalPassword", value).apply()
+        get() = leerSecreto("imprentaDigitalPassword")
+        set(value) = guardarSecreto("imprentaDigitalPassword", value)
 
     var imprentaDigitalToken: String
-        get() = prefs.getString("imprentaDigitalToken", "") ?: ""
-        set(value) = prefs.edit().putString("imprentaDigitalToken", value).apply()
+        get() = leerSecreto("imprentaDigitalToken")
+        set(value) = guardarSecreto("imprentaDigitalToken", value)
 
     /** Hay configuracion de imprenta escrita en este dispositivo que vale la pena respaldar en la cuenta. */
     fun hasLocalImprentaSettings(): Boolean =
         imprentaDigitalBaseUrl.isNotBlank() || imprentaDigitalUser.isNotBlank() || imprentaDigitalPassword.isNotBlank()
+
+    // --- PANEL FLOTANTE DEL ASISTENTE (tablet) ---
+    // -1 significa "todavia no se movio": se abre a la derecha, centrado.
+
+    var assistantPanelX: Float
+        get() = prefs.getFloat("assistantPanelX", -1f)
+        set(value) = prefs.edit().putFloat("assistantPanelX", value).apply()
+
+    var assistantPanelY: Float
+        get() = prefs.getFloat("assistantPanelY", -1f)
+        set(value) = prefs.edit().putFloat("assistantPanelY", value).apply()
+
+    // --- VERIFICACION DE PAGO MOVIL (API Conciliacion del BDV) ---
+    // Opcional y por cliente: apagada por defecto y sin valores cargados.
+
+    var isPagoMovilVerificacionEnabled: Boolean
+        get() = prefs.getBoolean("pagoMovilVerificacionEnabled", false)
+        set(value) = prefs.edit().putBoolean("pagoMovilVerificacionEnabled", value).apply()
+
+    /** URL completa del servicio, por ejemplo https://host:444/getMovement */
+    var pagoMovilEndpoint: String
+        get() = prefs.getString("pagoMovilEndpoint", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilEndpoint", value).apply()
+
+    var pagoMovilApiKey: String
+        get() = leerSecreto("pagoMovilApiKey")
+        set(value) = guardarSecreto("pagoMovilApiKey", value)
+
+    /** Telefono del comercio (el que recibe el pago movil). */
+    var pagoMovilTelefonoDestino: String
+        get() = prefs.getString("pagoMovilTelefonoDestino", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilTelefonoDestino", value).apply()
+
+    /** Codigo del banco de origen por defecto (0102 = Banco de Venezuela). */
+    var pagoMovilBanco: String
+        get() = prefs.getString("pagoMovilBanco", "") ?: ""
+        set(value) = prefs.edit().putString("pagoMovilBanco", value).apply()
 
     /** Una escritura local de la configuracion quedo pendiente de subir a la cuenta. */
     var imprentaSettingsPendingPush: Boolean
@@ -537,8 +662,8 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString("aiLearningMemoryJson", value).apply()
 
     var geminiCustomApiKey: String
-        get() = prefs.getString("geminiCustomApiKey", "") ?: ""
-        set(value) = prefs.edit().putString("geminiCustomApiKey", value).apply()
+        get() = leerSecreto("geminiCustomApiKey")
+        set(value) = guardarSecreto("geminiCustomApiKey", value)
 
     var geminiSelectedModel: String
         get() {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Customer
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -39,10 +40,38 @@ fun CustomersScreen(viewModel: PosViewModel) {
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
     var deletingCustomer by remember { mutableStateOf<Customer?>(null) }
     var selectedFilterType by remember { mutableStateOf("TODOS") }
+    var busqueda by remember { mutableStateOf("") }
 
-    val filteredCustomers = remember(customers, selectedFilterType) {
-        if (selectedFilterType == "TODOS") customers
-        else customers.filter { it.clientType == selectedFilterType }
+    // Busqueda sin acentos ni mayusculas: "maria" encuentra a "María" y "jose" a "José".
+    fun normalizar(texto: String): String = java.text.Normalizer
+        .normalize(texto, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase()
+        .trim()
+
+    val filteredCustomers = remember(customers, selectedFilterType, busqueda) {
+        val porTipo = when (selectedFilterType) {
+            "TODOS" -> customers
+            "V" -> customers.filter {
+                it.clientType == "PERSONA_NATURAL" && it.documentId.trim().uppercase().startsWith("V")
+            }
+            "E" -> customers.filter {
+                it.clientType == "PERSONA_NATURAL" && it.documentId.trim().uppercase().startsWith("E")
+            }
+            "J" -> customers.filter { it.clientType == "PERSONA_JURIDICA" }
+            "G" -> customers.filter { it.clientType == "GOBIERNO" }
+            else -> customers
+        }
+        val texto = normalizar(busqueda)
+        if (texto.isBlank()) {
+            porTipo
+        } else {
+            porTipo.filter { cliente ->
+                normalizar(cliente.name).contains(texto) ||
+                    normalizar(cliente.documentId).contains(texto) ||
+                    normalizar(cliente.phone).contains(texto)
+            }
+        }
     }
 
     Scaffold(
@@ -95,32 +124,69 @@ fun CustomersScreen(viewModel: PosViewModel) {
                 }
             }
 
-            // Category Filter Chips
-            FlowRow(
+            // Busqueda + selector de tipo, en una sola fila
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedFilterType == "TODOS",
-                    onClick = { selectedFilterType = "TODOS" },
-                    label = { Text("Todos los Clientes") }
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                    value = busqueda,
+                    onValueChange = { busqueda = it },
+                    placeholder = { Text("Buscar por nombre, cédula o RIF, teléfono…", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (busqueda.isNotEmpty()) {
+                            IconButton(onClick = { busqueda = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
                 )
-                FilterChip(
-                    selected = selectedFilterType == "PERSONA_NATURAL",
-                    onClick = { selectedFilterType = "PERSONA_NATURAL" },
-                    label = { Text("Natural (V/E)") }
-                )
-                FilterChip(
-                    selected = selectedFilterType == "PERSONA_JURIDICA",
-                    onClick = { selectedFilterType = "PERSONA_JURIDICA" },
-                    label = { Text("Jurídica (J)") }
-                )
-                FilterChip(
-                    selected = selectedFilterType == "GOBIERNO",
-                    onClick = { selectedFilterType = "GOBIERNO" },
-                    label = { Text("Gobierno (G)") }
-                )
+
+                var menuTipo by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = { menuTipo = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                    ) {
+                        Text(if (selectedFilterType == "TODOS") "Todos" else selectedFilterType, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Tipo de cliente", modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(
+                        expanded = menuTipo,
+                        onDismissRequest = { menuTipo = false },
+                        containerColor = MaterialTheme.campoFondo
+                    ) {
+                        listOf(
+                            "TODOS" to "Todos",
+                            "V" to "V — Natural",
+                            "E" to "E — Extranjero",
+                            "J" to "J — Jurídico",
+                            "G" to "G — Gobierno"
+                        ).forEach { (valor, etiqueta) ->
+                            DropdownMenuItem(
+                                text = { Text(etiqueta) },
+                                onClick = {
+                                    selectedFilterType = valor
+                                    menuTipo = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -153,7 +219,9 @@ fun CustomersScreen(viewModel: PosViewModel) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 80.dp),
+                    // Espacio suficiente para que la ultima tarjeta se pueda scrollear por
+                    // encima del boton flotante y no le tape Editar / Eliminar.
+                    contentPadding = PaddingValues(bottom = 130.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -236,35 +304,55 @@ fun EditCustomerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre o razón social") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = documentId,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = documentId,
                     onValueChange = { documentId = it },
                     label = { Text("Cédula / RIF") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = phone,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = phone,
                     onValueChange = { phone = it },
                     label = { Text("Teléfono") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = email,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = email,
                     onValueChange = { email = it },
                     label = { Text("Correo (factura digital)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
                 )
                 OutlinedTextField(
-                    value = address,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = address,
                     onValueChange = { address = it },
                     label = { Text("Dirección") },
                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
@@ -283,7 +371,11 @@ fun EditCustomerDialog(
                 if (isWithholdingAgent) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = ivaPerc,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = ivaPerc,
                             onValueChange = { ivaPerc = it },
                             label = { Text("Retención IVA %") },
                             singleLine = true,
@@ -291,7 +383,11 @@ fun EditCustomerDialog(
                             modifier = Modifier.weight(1f).bringIntoViewOnFocus()
                         )
                         OutlinedTextField(
-                            value = islrPerc,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = islrPerc,
                             onValueChange = { islrPerc = it },
                             label = { Text("Retención ISLR %") },
                             singleLine = true,
@@ -516,17 +612,38 @@ fun AddCustomerDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
-                        selected = clientType == "PERSONA_NATURAL",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "PERSONA_NATURAL",
                         onClick = { clientType = "PERSONA_NATURAL" },
                         label = { Text("Natural (V/E)", fontSize = 11.sp) }
                     )
                     FilterChip(
-                        selected = clientType == "PERSONA_JURIDICA",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "PERSONA_JURIDICA",
                         onClick = { clientType = "PERSONA_JURIDICA" },
                         label = { Text("Jurídica (J)", fontSize = 11.sp) }
                     )
                     FilterChip(
-                        selected = clientType == "GOBIERNO",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = clientType == "GOBIERNO",
                         onClick = { clientType = "GOBIERNO" },
                         label = { Text("Gobierno (G)", fontSize = 11.sp) }
                     )
@@ -534,7 +651,11 @@ fun AddCustomerDialog(
 
                 // Customer Name
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre Completo o Razón Social *") },
                     placeholder = { Text("Ej: Comercializadora Los Andes C.A.") },
@@ -554,7 +675,10 @@ fun AddCustomerDialog(
 
                     Box(modifier = Modifier.width(84.dp)) {
                         OutlinedButton(
-                            onClick = { expandedPrefix = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { expandedPrefix = true },
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
@@ -578,7 +702,11 @@ fun AddCustomerDialog(
                     }
 
                     OutlinedTextField(
-                        value = documentNumber,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = documentNumber,
                         onValueChange = { documentNumber = it.filter { char -> char.isDigit() } },
                         label = { Text("Número Cédula / RIF *") },
                         placeholder = { Text("12345678") },
@@ -595,7 +723,11 @@ fun AddCustomerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
-                        value = email,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = email,
                         onValueChange = { email = it },
                         label = { Text("Correo (Factura Digital)") },
                         placeholder = { Text("cliente@ejemplo.com") },
@@ -607,7 +739,10 @@ fun AddCustomerDialog(
                     )
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             // El boton N/A usa el correo de respaldo del negocio (Ajustes), no el de la cuenta.
                             val defaultEmail = imprentaFallbackEmail.ifBlank { viewModel.getEffectiveAccountEmail() }
                             email = defaultEmail
@@ -626,7 +761,11 @@ fun AddCustomerDialog(
 
                 // Phone & Address
                 OutlinedTextField(
-                    value = phone,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = phone,
                     onValueChange = { phone = it },
                     label = { Text("Teléfono de Contacto") },
                     placeholder = { Text("Ej: 0414-1234567") },
@@ -636,7 +775,11 @@ fun AddCustomerDialog(
                 )
 
                 OutlinedTextField(
-                    value = address,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = address,
                     onValueChange = { address = it },
                     label = { Text("Dirección Fiscal SENIAT") },
                     placeholder = { Text("Ej: Av. Principal, Edif. Centro, Local 1") },
@@ -677,12 +820,26 @@ fun AddCustomerDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FilterChip(
-                                    selected = ivaRetentionPercentage == "75",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = ivaRetentionPercentage == "75",
                                     onClick = { ivaRetentionPercentage = "75" },
                                     label = { Text("75% IVA (Estándar)") }
                                 )
                                 FilterChip(
-                                    selected = ivaRetentionPercentage == "100",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = ivaRetentionPercentage == "100",
                                     onClick = { ivaRetentionPercentage = "100" },
                                     label = { Text("100% IVA (Especial/Gob)") }
                                 )
@@ -696,7 +853,14 @@ fun AddCustomerDialog(
                             ) {
                                 listOf("0.0", "1.0", "2.0", "3.0", "5.0").forEach { perc ->
                                     FilterChip(
-                                        selected = islrRetentionPercentage == perc,
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = islrRetentionPercentage == perc,
                                         onClick = { islrRetentionPercentage = perc },
                                         label = { Text("${perc.replace(".0", "")}% ISLR", fontSize = 11.sp) }
                                     )

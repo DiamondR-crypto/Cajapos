@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.campoFondo
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -177,17 +180,18 @@ fun DateRangeFilterBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+            // Una sola fila deslizable: en dos renglones se comia media pantalla.
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showAllOption) {
                     CompactDatePresetChip(
@@ -239,17 +243,6 @@ fun DateRangeFilterBar(
                 )
             }
 
-            if (state.preset != DateFilterPreset.ALL) {
-                Text(
-                    text = "Período activo: ${state.label}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
-            }
         }
     }
 
@@ -337,7 +330,14 @@ private fun CompactDatePresetChip(
     testTag: String
 ) {
     FilterChip(
-        selected = selected,
+colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.campoFondo,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+                selected = selected,
         onClick = onClick,
         leadingIcon = if (icon != null) {
             {

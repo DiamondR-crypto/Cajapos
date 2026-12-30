@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.campoFondo
 import com.example.data.remote.CatalogoLogic
 import com.example.data.remote.NegocioCatalogo
 import com.example.data.repository.CatalogoRepository
@@ -167,7 +168,10 @@ fun CatalogConnectScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     clipboard.setText(AnnotatedString(url))
                                     Toast.makeText(context, "Enlace copiado", Toast.LENGTH_SHORT).show()
                                 },
@@ -235,7 +239,10 @@ fun CatalogConnectScreen(
                             }
                         }
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 scope.launch {
                                     repository.desconectar()
                                     connectedNegocio = null
@@ -271,7 +278,10 @@ fun CatalogConnectScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = {
                                         scope.launch {
                                             repository.desconectar()
                                             askHasExistingCatalog = false
@@ -303,7 +313,10 @@ fun CatalogConnectScreen(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
-                                    onClick = { toldToUseOwnerAccount = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { toldToUseOwnerAccount = true },
                                     enabled = !isLoading,
                                     modifier = Modifier
                                         .weight(1f)
@@ -348,7 +361,11 @@ fun CatalogConnectScreen(
                         }
                     } else {
                         OutlinedTextField(
-                            value = email,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = email,
                             onValueChange = {
                                 email = it
                                 errorMsg = null
@@ -367,7 +384,11 @@ fun CatalogConnectScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
                         OutlinedTextField(
-                            value = password,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = password,
                             onValueChange = {
                                 password = it
                                 errorMsg = null

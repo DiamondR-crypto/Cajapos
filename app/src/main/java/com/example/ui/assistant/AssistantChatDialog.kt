@@ -47,9 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.ui.PosViewModel
+import com.example.ui.components.AsistenteDialogAdaptativo
 import com.example.ui.components.KeyboardAwareDialog
 import com.example.ui.components.QuoteTicketDialog
 import com.example.ui.components.ResponsiveActionRow
@@ -232,6 +234,11 @@ fun AssistantChatDialog(
     // Escaner de facturas y demas funciones que llaman a la IA: solo si la licencia incluye IA
     // (nivel TEXT o LIVE). Con una licencia "Solo local" el chat abre, pero sin estos accesos.
     val canUseAiFeatures = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
+
+    // El escaner de facturas es un interruptor aparte de la licencia: apagado, no aparece ni se
+    // puede invocar, y no se abre la camara para facturas.
+    val invoiceScannerEnabled by viewModel.invoiceScannerEnabled.collectAsStateWithLifecycle()
+    val puedeEscanearFacturas = canUseAiFeatures && invoiceScannerEnabled && viewModel.puedeEscanearFacturas()
     val canShowLiveControl = assistantModeState.effectiveLevel == AssistantLevel.LIVE
     val canShowDictationButton = assistantModeState.effectiveLevel.isAtLeast(AssistantLevel.TEXT)
     val usageBadge = assistantModeState.usageBadgeText()
@@ -247,19 +254,26 @@ fun AssistantChatDialog(
     val isLiveUiVisible = canShowLiveControl && (isGeminiLiveActive ||
         geminiLiveStatus != GeminiLiveStatus.DISCONNECTED)
 
-    KeyboardAwareDialog(
+    AsistenteDialogAdaptativo(
         onDismissRequest = onDismiss,
-        maxWidth = 620.dp,
+        anchoMax = 620.dp,
         shape = RoundedCornerShape(24.dp),
         containerColor = Color(0xFF0F172A),
         tonalElevation = 16.dp,
         border = BorderStroke(1.dp, Color(0xFF334155)),
-        horizontalPadding = 10.dp,
-        verticalPadding = 10.dp,
-        modifier = Modifier.fillMaxHeight(0.92f)
+        posicionInicial = androidx.compose.ui.geometry.Offset(
+            viewModel.prefs.assistantPanelX,
+            viewModel.prefs.assistantPanelY
+        ),
+        onPosicionCambia = { punto ->
+            viewModel.prefs.assistantPanelX = punto.x
+            viewModel.prefs.assistantPanelY = punto.y
+        }
     ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            // El panel no se achicaba con el teclado y el renglon de escritura quedaba tapado.
+            // Con el inset del teclado, la conversacion y el campo suben y quedan a la vista.
+            modifier = Modifier.fillMaxSize().imePadding()
         ) {
             // Header
             Box(
@@ -277,8 +291,9 @@ fun AssistantChatDialog(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 ResponsiveActionRow(
-                    breakpoint = 460.dp,
-                    verticalSpacing = 6.dp,
+                    // Un solo renglon: el encabezado le robaba alto a la conversacion.
+                    breakpoint = 200.dp,
+                    verticalSpacing = 2.dp,
                     stackedActionAlignment = Alignment.End,
                     content = {
                         Row(
@@ -309,38 +324,13 @@ fun AssistantChatDialog(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Oli - Asistente Comercial IA",
+                                    "Oli",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(5.dp),
-                                        color = Color(0xFF3B82F6).copy(alpha = 0.25f)
-                                    ) {
-                                        Text(
-                                            text = currentUser?.role ?: "ADMIN",
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF93C5FD)
-                                        )
-                                    }
-                                    Text(
-                                        text = headerModeText,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = if (isLiveUiVisible) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isLiveUiVisible) Color(0xFF34D399) else Color(0xFF94A3B8),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     },
@@ -366,8 +356,8 @@ fun AssistantChatDialog(
                                             RoundedCornerShape(20.dp)
                                         )
                                         .clickable { handleToggleGeminiLive() }
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .padding(start = 10.dp, end = 4.dp)
+                                        .defaultMinSize(minWidth = 36.dp, minHeight = 32.dp)
+                                        .padding(start = 8.dp, end = 2.dp)
                                         .testTag("assistant_gemini_live_toggle")
                                 ) {
                                     if (isLiveUiVisible) {
@@ -389,8 +379,8 @@ fun AssistantChatDialog(
                                         checked = isLiveUiVisible,
                                         onCheckedChange = null,
                                         modifier = Modifier.graphicsLayer {
-                                            scaleX = 0.72f
-                                            scaleY = 0.72f
+                                            scaleX = 0.58f
+                                            scaleY = 0.58f
                                         },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = Color.White,
@@ -406,29 +396,38 @@ fun AssistantChatDialog(
                             IconButton(
                                 onClick = { showAssistantCapabilitiesDialog = true },
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .size(32.dp)
                                     .testTag("assistant_help_button"),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF93C5FD))
                             ) {
                                 Icon(
                                     Icons.Filled.Info,
-                                    contentDescription = "Funciones del asistente"
+                                    contentDescription = "Funciones del asistente",
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
 
                             IconButton(
                                 onClick = { viewModel.clearAssistantChat() },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                modifier = Modifier.size(32.dp),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF94A3B8))
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar Chat")
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = "Reiniciar Chat",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                modifier = Modifier.size(32.dp),
                                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF94A3B8))
                             ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Cerrar",
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -529,7 +528,7 @@ fun AssistantChatDialog(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (canUseAiFeatures) {
+                        if (puedeEscanearFacturas) {
                             item {
                                 SuggestionChip(
                                     text = "📸 Escanear Factura",
@@ -648,7 +647,7 @@ fun AssistantChatDialog(
                         val compactInputBar = maxWidth < 460.dp
 
                         val ocrButton: @Composable () -> Unit = {
-                            if (canUseAiFeatures) IconButton(
+                            if (puedeEscanearFacturas) IconButton(
                                 onClick = { showInvoiceOcrDialog = true },
                                 modifier = Modifier
                                     .size(48.dp)
@@ -855,7 +854,7 @@ fun AssistantChatDialog(
             )
         }
 
-        if (showInvoiceOcrDialog && canUseAiFeatures) {
+        if (showInvoiceOcrDialog && puedeEscanearFacturas) {
             InvoiceOcrImportDialog(
                 viewModel = viewModel,
                 onDismiss = { showInvoiceOcrDialog = false }
@@ -869,7 +868,7 @@ fun AssistantChatDialog(
                 onTryCommand = { exampleCmd ->
                     showAssistantCapabilitiesDialog = false
                     if (exampleCmd == "__OPEN_INVOICE_OCR__") {
-                        if (canUseAiFeatures) showInvoiceOcrDialog = true
+                        if (puedeEscanearFacturas) showInvoiceOcrDialog = true
                     } else {
                         viewModel.sendAssistantMessage(exampleCmd)
                     }
@@ -1457,6 +1456,9 @@ private fun EditPendingProductDialog(
             }
 
             val fieldColors = OutlinedTextFieldDefaults.colors(
+                // Fondo propio y solido: el campo no depende del color del dialogo.
+                focusedContainerColor = Color(0xFF1E293B),
+                unfocusedContainerColor = Color(0xFF1E293B),
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
                 focusedBorderColor = Color(0xFF38BDF8),
@@ -1607,7 +1609,14 @@ private fun EditPendingProductDialog(
                 ) {
                     if (configuredMinProfitPercent != null && configuredMinProfitPercent > 0.0) {
                         FilterChip(
-                            selected = kotlin.math.abs(profitPctVal - configuredMinProfitPercent) < 0.1,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = kotlin.math.abs(profitPctVal - configuredMinProfitPercent) < 0.1,
                             onClick = { applyProfitPercent(configuredMinProfitPercent) },
                             enabled = costVal > 0.0,
                             label = { Text("+${configuredMinProfitPercent.toInt()}% (Mín.)", fontSize = 11.sp) }
@@ -1615,7 +1624,14 @@ private fun EditPendingProductDialog(
                     }
                     listOf(20, 30, 40, 50, 100).forEach { pct ->
                         FilterChip(
-                            selected = kotlin.math.abs(profitPctVal - pct) < 0.1,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = kotlin.math.abs(profitPctVal - pct) < 0.1,
                             onClick = { applyProfitPercent(pct.toDouble()) },
                             enabled = costVal > 0.0,
                             label = { Text("+$pct%", fontSize = 11.sp) }
@@ -1722,7 +1738,10 @@ private fun EditPendingProductDialog(
                 breakpoint = 320.dp,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismiss,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismiss,
                         modifier = mod.defaultMinSize(minHeight = 48.dp),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -1873,6 +1892,9 @@ private fun EditPendingQuoteDialog(
     var items by remember { mutableStateOf(initialAction.items) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
+        // Fondo propio y solido: el campo no depende del color del dialogo.
+        focusedContainerColor = Color(0xFF1E293B),
+        unfocusedContainerColor = Color(0xFF1E293B),
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
         focusedBorderColor = Color(0xFF38BDF8),
@@ -2077,7 +2099,10 @@ private fun EditPendingQuoteDialog(
                 breakpoint = 320.dp,
                 first = { mod ->
                     OutlinedButton(
-                        onClick = onDismiss,
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = onDismiss,
                         modifier = mod.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text("Cancelar", color = Color(0xFF94A3B8))

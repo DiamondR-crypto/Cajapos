@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import com.example.utils.Garantia
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -32,6 +33,15 @@ object TicketUtils {
      * - 58 mm: 384 px de ancho (portátil / BLE Fun Print / mini)
      * - 80 mm: 576 px de ancho (mostrador / USB / POS estándar)
      */
+    /** Cantidad como se lee en un ticket: 1x, 2x, 1.5x (nunca 1.0x). */
+    private fun cantidadTicket(cantidad: Double): String {
+        return if (cantidad == cantidad.toInt().toDouble()) {
+            cantidad.toInt().toString()
+        } else {
+            String.format(Locale.US, "%.2f", cantidad).trimEnd('0').trimEnd('.')
+        }
+    }
+
     fun generateTicketBitmap(
         context: Context,
         prefs: PreferencesManager,
@@ -102,12 +112,13 @@ object TicketUtils {
 
         // Document Info
         paint.textAlign = Paint.Align.LEFT
-        val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+        // Con segundos: dos ventas en el mismo minuto tienen que poder distinguirse.
+        val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
         canvas.drawText("Fecha: ${sdf.format(Date(sale.timestamp))}", xLeft, y, paint)
         y += if (is80mm) 22f else 18f
 
         paint.isFakeBoldText = true
-        canvas.drawText("Factura N°: ${sale.id}", xLeft, y, paint)
+        canvas.drawText("Ticket N°: ${sale.id}", xLeft, y, paint)
         paint.isFakeBoldText = false
         y += if (is80mm) 22f else 18f
 
@@ -139,13 +150,20 @@ object TicketUtils {
         // Product Items Detail (Strictly in Bolívares)
         for (item in items) {
             val exemptTag = if (item.isTaxExempt) " (E)" else ""
-            val line = "${item.quantity}x ${item.productName}$exemptTag"
+            val line = "${cantidadTicket(item.quantity)}x ${item.productName}$exemptTag"
             canvas.drawText(line, xLeft, y, paint)
             paint.textAlign = Paint.Align.RIGHT
             val itemTotalBs = item.priceUsd * rate * item.quantity
             canvas.drawText(String.format("Bs. %.2f", itemTotalBs), xRight, y, paint)
             paint.textAlign = Paint.Align.LEFT
             y += if (is80mm) 24f else 19f
+
+            // Garantia del renglon, debajo del producto. Si no tiene, no se imprime nada.
+            val garantia = Garantia.textoImpreso(item.garantiaValor, item.garantiaUnidad, item.garantiaVencimiento)
+            if (garantia != null) {
+                canvas.drawText(garantia, xLeft + 10f, y, paint)
+                y += if (is80mm) 22f else 18f
+            }
         }
 
         y += if (is80mm) 8f else 6f
@@ -199,7 +217,7 @@ object TicketUtils {
 
         paint.textSize = if (is80mm) 20f else 16f
         paint.isFakeBoldText = true
-        canvas.drawText("TOTAL FACTURA: Bs. ${String.format("%.2f", totalBsCalculated)}", xRight, y, paint)
+        canvas.drawText("TOTAL: Bs. ${String.format("%.2f", totalBsCalculated)}", xRight, y, paint)
         y += if (is80mm) 28f else 24f
 
         paint.isFakeBoldText = false
@@ -209,12 +227,25 @@ object TicketUtils {
             canvas.drawText("Efectivo Recibido: Bs. ${String.format("%.2f", cashBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
+        if (sale.paymentCashBs > 0) {
+            canvas.drawText("Efectivo Bs: Bs. ${String.format("%.2f", sale.paymentCashBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
         if (sale.paymentMobileBs > 0) {
             canvas.drawText("Pago Móvil: Bs. ${String.format("%.2f", sale.paymentMobileBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
         if (sale.paymentCardBs > 0) {
             canvas.drawText("Punto / Tarjeta: Bs. ${String.format("%.2f", sale.paymentCardBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
+        if (sale.paymentBiopagoBs > 0) {
+            canvas.drawText("Biopago: Bs. ${String.format("%.2f", sale.paymentBiopagoBs)}", xRight, y, paint)
+            y += if (is80mm) 22f else 18f
+        }
+        if (sale.paymentDivisasElectronicasUsd > 0.001) {
+            val divisasElecBs = sale.paymentDivisasElectronicasUsd * rate
+            canvas.drawText("Divisas Electrónicas: Bs. ${String.format("%.2f", divisasElecBs)}", xRight, y, paint)
             y += if (is80mm) 22f else 18f
         }
         if (sale.paymentCasheaUsd > 0.001) {
@@ -243,7 +274,9 @@ object TicketUtils {
         paint.textSize = if (is80mm) 16f else 13f
         canvas.drawText("¡Gracias por su compra!", xCenter, y, paint)
 
-        return Bitmap.createBitmap(bitmap, 0, 0, width, (y + 35).toInt())
+        // Espacio en blanco al final: sin esto el ticket siguiente arranca pegado y el corte
+        // se come la primera linea.
+        return Bitmap.createBitmap(bitmap, 0, 0, width, (y + 90).toInt())
     }
 
     /**

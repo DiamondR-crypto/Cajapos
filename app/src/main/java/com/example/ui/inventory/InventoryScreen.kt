@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.assistant.AssistantLevel
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -131,7 +132,7 @@ fun InventoryScreen(viewModel: PosViewModel) {
 
             val matchesSearch = query.isBlank() ||
                 product.name.contains(query, ignoreCase = true) ||
-                product.code.contains(query, ignoreCase = true) ||
+                com.example.utils.ProductCodes.normalize(product.code).contains(com.example.utils.ProductCodes.normalize(query)) ||
                 (trimmedInvoice.isNotEmpty() && trimmedInvoice.contains(query, ignoreCase = true)) ||
                 (supplier?.name?.contains(query, ignoreCase = true) == true) ||
                 (supplier?.documentId?.contains(query, ignoreCase = true) == true)
@@ -175,52 +176,6 @@ fun InventoryScreen(viewModel: PosViewModel) {
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            // Aviso de stock bajo compacto: el botón sirve de filtro al tocarlo
-            if (lowStockAlertProducts.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = showOnlyLowStockAlerts,
-                        onClick = { showOnlyLowStockAlerts = !showOnlyLowStockAlerts },
-                        label = {
-                            Text(
-                                "Stock bajo (${lowStockAlertProducts.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (showOnlyLowStockAlerts) Icons.Filled.FilterAltOff else Icons.Filled.FilterAlt,
-                                contentDescription = null,
-                                tint = if (showOnlyLowStockAlerts) MaterialTheme.colorScheme.primary else Color(0xFFDC2626),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .testTag("inventory_low_stock_banner")
-                    )
-                    IconButton(
-                        onClick = { showAlertsDialog = true },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.NotificationsActive,
-                            contentDescription = "Ver alertas de stock",
-                            tint = Color(0xFFDC2626),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-
             // Actions bar (Export/Import buttons)
             FlowRow(
                 modifier = Modifier
@@ -241,79 +196,82 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     Text("Cargar CSV", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
 
-                OutlinedButton(
-                    onClick = { showImportExportDialog = true },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Icon(Icons.Filled.ImportExport, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Exportar / Respaldos", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = { showInventoryPdfDialog = true },
-                    enabled = sortedAndFilteredProducts.isNotEmpty(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (sortedAndFilteredProducts.isNotEmpty()) Color(0xFFDC2626).copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_export_pdf_button")
-                ) {
-                    Icon(Icons.Filled.PictureAsPdf, contentDescription = "Exportar inventario en PDF", modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Exportar PDF", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-
                 var isOrganizingInventory by remember { mutableStateOf(false) }
                 var organizingProgressText by remember { mutableStateOf("Organizando IA...") }
+                var menuAcciones by remember { mutableStateOf(false) }
 
-                if (canUseAiFeatures) {
-                OutlinedButton(
-                    onClick = {
-                        if (!canEdit) {
-                            Toast.makeText(context, "Se requiere rol de Administrador o Supervisor", Toast.LENGTH_SHORT).show()
-                            return@OutlinedButton
-                        }
-                        isOrganizingInventory = true
-                        organizingProgressText = "Organizando IA..."
-                        viewModel.smartOrganizeInventory(
-                            onProgress = { progressMsg ->
-                                organizingProgressText = progressMsg
-                            },
-                            onResult = { success, msg ->
-                                isOrganizingInventory = false
-                                organizingProgressText = "Organizando IA..."
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                // Las acciones secundarias van en un menu: en botones sueltos se comian tres
+                // renglones de alto.
+                Box {
+                    IconButton(
+                        onClick = { menuAcciones = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("inventory_actions_menu")
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "Más acciones",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuAcciones,
+                        onDismissRequest = { menuAcciones = false },
+                        containerColor = MaterialTheme.campoFondo
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Exportar / Respaldos") },
+                            leadingIcon = { Icon(Icons.Filled.ImportExport, contentDescription = null) },
+                            onClick = {
+                                menuAcciones = false
+                                showImportExportDialog = true
                             }
                         )
-                    },
-                    enabled = !isOrganizingInventory && products.isNotEmpty(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF6366F1)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("smart_organize_inventory_button")
-                ) {
-                    if (isOrganizingInventory) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF6366F1))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(organizingProgressText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Organización inteligente con IA", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Organización IA", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        DropdownMenuItem(
+                            text = { Text("Exportar PDF") },
+                            leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                            enabled = sortedAndFilteredProducts.isNotEmpty(),
+                            onClick = {
+                                menuAcciones = false
+                                showInventoryPdfDialog = true
+                            }
+                        )
+                        if (canUseAiFeatures) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (isOrganizingInventory) organizingProgressText else "Organización IA")
+                                },
+                                leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                                enabled = !isOrganizingInventory && products.isNotEmpty(),
+                                onClick = {
+                                    menuAcciones = false
+                                    if (!canEdit) {
+                                        Toast.makeText(context, "Se requiere rol de Administrador o Supervisor", Toast.LENGTH_SHORT).show()
+                                        return@DropdownMenuItem
+                                    }
+                                    isOrganizingInventory = true
+                                    organizingProgressText = "Organizando IA..."
+                                    viewModel.smartOrganizeInventory(
+                                        onProgress = { progressMsg -> organizingProgressText = progressMsg },
+                                        onResult = { _, msg ->
+                                            isOrganizingInventory = false
+                                            organizingProgressText = "Organizando IA..."
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Ver alertas de stock") },
+                            leadingIcon = { Icon(Icons.Filled.NotificationsActive, contentDescription = null) },
+                            onClick = {
+                                menuAcciones = false
+                                showAlertsDialog = true
+                            }
+                        )
                     }
-                }
                 }
             }
 
@@ -324,6 +282,11 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     if (it.isBlank()) appliedQuery = ""
                 },
                 label = { Text("Buscar por nombre, código, factura o proveedor...") },
+                // Fondo propio: el campo no puede quedar transparente sobre el fondo de la pantalla.
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -367,7 +330,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 ) {
                     item {
                         FilterChip(
-                            selected = selectedCategory == null,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == null,
                             onClick = { selectedCategory = null },
                             label = { Text("Todas las cat.") }
                         )
@@ -375,7 +345,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     if (lowStockAlertProducts.isNotEmpty() || showOnlyLowStockAlerts) {
                         item {
                             FilterChip(
-                                selected = showOnlyLowStockAlerts,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = showOnlyLowStockAlerts,
                                 onClick = { showOnlyLowStockAlerts = !showOnlyLowStockAlerts },
                                 label = { Text("Stock Mínimo (${lowStockAlertProducts.size})") },
                                 leadingIcon = {
@@ -391,7 +368,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     }
                     items(categories) { cat ->
                         FilterChip(
-                            selected = selectedCategory == cat,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat) }
                         )
@@ -415,42 +399,84 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "NAME_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "NAME_ASC",
                         onClick = { sortOption = "NAME_ASC" },
                         label = { Text("Nombre (A-Z)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "NAME_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "NAME_DESC",
                         onClick = { sortOption = "NAME_DESC" },
                         label = { Text("Nombre (Z-A)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "PRICE_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "PRICE_DESC",
                         onClick = { sortOption = "PRICE_DESC" },
                         label = { Text("Precio ($ Mayor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "PRICE_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "PRICE_ASC",
                         onClick = { sortOption = "PRICE_ASC" },
                         label = { Text("Precio ($ Menor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "STOCK_DESC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "STOCK_DESC",
                         onClick = { sortOption = "STOCK_DESC" },
                         label = { Text("Stock (Mayor)") }
                     )
                 }
                 item {
                     FilterChip(
-                        selected = sortOption == "STOCK_ASC",
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = sortOption == "STOCK_ASC",
                         onClick = { sortOption = "STOCK_ASC" },
                         label = { Text("Stock (Menor)") }
                     )
@@ -513,9 +539,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
             isMinProfitMarginEnabled = isMinProfitMarginEnabled,
             minProfitMarginPercent = minProfitMarginPercent,
             onDismiss = { showAddDialog = false },
-            onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
+            onOpenExistingProduct = { existente ->
+                showAddDialog = false
+                editingProduct = existente
+            },
+            onConfirm = { code, barcode, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 val added = viewModel.addProduct(
                     code = code,
+                    barcode = barcode,
                     name = name,
                     category = cat,
                     priceUsd = price,
@@ -683,10 +714,12 @@ fun InventoryScreen(viewModel: PosViewModel) {
             isMinProfitMarginEnabled = isMinProfitMarginEnabled,
             minProfitMarginPercent = minProfitMarginPercent,
             onDismiss = { editingProduct = null },
-            onConfirm = { code, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
+            onOpenExistingProduct = { existente -> editingProduct = existente },
+            onConfirm = { code, barcode, name, cat, price, stock, costPrice, invoiceNum, isTaxExempt, hasCommission, commissionPercentage, commissionAmountUsd, isRecipe, isCombo, comboItemsJson, aisleNumber, aisleQty, depotQty, counterQty, allowDecimal, priceModifiable, wholesalePrice, minStockAlertQty, isLowStockAlertEnabled ->
                 viewModel.updateProduct(
                     prod.copy(
                         code = code,
+                        barcode = barcode,
                         name = name,
                         category = cat,
                         priceUsd = price,
@@ -739,7 +772,7 @@ fun ProductItem(
             .fillMaxWidth()
             .clickable(enabled = canEdit) { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
         shape = RoundedCornerShape(14.dp)
     ) {
@@ -1167,8 +1200,11 @@ fun ProductFormDialog(
     isMinProfitMarginEnabled: Boolean = false,
     minProfitMarginPercent: Double = 0.0,
     onDismiss: () -> Unit,
+    /** Cuando el codigo escaneado ya es de un producto, se abre ese producto. */
+    onOpenExistingProduct: ((Product) -> Unit)? = null,
     onConfirm: (
         code: String,
+        barcode: String,
         name: String,
         category: String,
         price: Double,
@@ -1194,6 +1230,10 @@ fun ProductFormDialog(
     ) -> Unit
 ) {
     var code by remember { mutableStateOf(initialProduct?.code ?: "") }
+    var barcode by remember { mutableStateOf(initialProduct?.barcode ?: "") }
+    var showBarcodeScanner by remember { mutableStateOf(false) }
+    var scannedExistingProduct by remember { mutableStateOf<Product?>(null) }
+    val scanContext = androidx.compose.ui.platform.LocalContext.current
     var name by remember { mutableStateOf(initialProduct?.name ?: "") }
     var category by remember { mutableStateOf(initialProduct?.category ?: "") }
     var isRecipe by remember { mutableStateOf(initialProduct?.isRecipe ?: false) }
@@ -1366,7 +1406,14 @@ fun ProductFormDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
-                        selected = !isRecipe && !isCombo,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = !isRecipe && !isCombo,
                         onClick = {
                             isRecipe = false
                             isCombo = false
@@ -1375,7 +1422,14 @@ fun ProductFormDialog(
                         leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     FilterChip(
-                        selected = isRecipe,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = isRecipe,
                         onClick = {
                             isRecipe = true
                             isCombo = false
@@ -1384,7 +1438,14 @@ fun ProductFormDialog(
                         leadingIcon = { Icon(Icons.Filled.RestaurantMenu, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
                     FilterChip(
-                        selected = isCombo,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = isCombo,
                         onClick = {
                             isRecipe = false
                             isCombo = true
@@ -1395,7 +1456,11 @@ fun ProductFormDialog(
                 }
 
                 OutlinedTextField(
-                    value = name,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre del Producto *") },
                     leadingIcon = { Icon(Icons.Filled.ShoppingBag, contentDescription = null) },
@@ -1409,7 +1474,11 @@ fun ProductFormDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = code,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = code,
                             onValueChange = { code = it },
                             label = { Text("Código / SKU") },
                             placeholder = { Text("Opcional") },
@@ -1420,7 +1489,11 @@ fun ProductFormDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = category,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = category,
                             onValueChange = { category = it },
                             label = { Text("Categoría") },
                             leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
@@ -1429,6 +1502,90 @@ fun ProductFormDialog(
                         )
                     }
                 )
+
+                // El codigo de barras es aparte del SKU: el lector escribe aca y el SKU queda como
+                // referencia interna del comercio.
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                    value = barcode,
+                    onValueChange = { barcode = it },
+                    label = { Text("Código de barras") },
+                    placeholder = { Text("Se lee con la cámara o se escribe") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showBarcodeScanner = true },
+                            modifier = Modifier.testTag("boton_escanear_codigo")
+                        ) {
+                            Icon(
+                                Icons.Filled.PhotoCamera,
+                                contentDescription = "Escanear código de barras",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                )
+
+                if (showBarcodeScanner) {
+                    BarcodeScanDialog(
+                        onDismiss = { showBarcodeScanner = false },
+                        onCode = { leido ->
+                            showBarcodeScanner = false
+                            val limpio = com.example.utils.ProductCodes.clean(leido)
+                            val existente = allProducts.firstOrNull {
+                                com.example.utils.ProductCodes.sameCode(it.barcode, leido) ||
+                                    com.example.utils.ProductCodes.sameCode(it.code, leido)
+                            }
+                            if (existente != null) {
+                                scannedExistingProduct = existente
+                            } else if (limpio.isNotBlank()) {
+                                barcode = limpio
+                                android.widget.Toast.makeText(
+                                    scanContext,
+                                    "Código cargado: " + limpio,
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                }
+
+                scannedExistingProduct?.let { existente ->
+                    AlertDialog(
+                        onDismissRequest = { scannedExistingProduct = null },
+                        icon = { Icon(Icons.Filled.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        title = { Text("Ese código ya es de un producto", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                existente.name + " · existencia " +
+                                    (if (existente.stock % 1.0 == 0.0) existente.stock.toInt().toString()
+                                    else String.format("%.2f", existente.stock))
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    val prod = existente
+                                    scannedExistingProduct = null
+                                    if (onOpenExistingProduct != null) onOpenExistingProduct.invoke(prod) else code = prod.code
+                                },
+                                modifier = Modifier.testTag("abrir_producto_escaneado")
+                            ) { Text("Abrir ese producto") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                code = existente.code
+                                scannedExistingProduct = null
+                            }) { Text("Usar el código") }
+                        }
+                    )
+                }
 
                 if (isCombo) {
                     // COMBO BUILDER SECTION
@@ -1465,7 +1622,11 @@ fun ProductFormDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 OutlinedTextField(
-                                    value = selectedComponentProduct?.name ?: componentSearchQuery,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = selectedComponentProduct?.name ?: componentSearchQuery,
                                     onValueChange = {
                                         componentSearchQuery = it
                                         selectedComponentProduct = null
@@ -1509,7 +1670,11 @@ fun ProductFormDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedTextField(
-                                    value = componentQtyStr,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = componentQtyStr,
                                     onValueChange = { componentQtyStr = it },
                                     label = { Text("Cant. en combo") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1608,7 +1773,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = {
                                     salePriceStr = it
                                     isSalePriceManuallyEdited = it.isNotBlank()
@@ -1622,7 +1791,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -1640,7 +1813,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = {
                                     salePriceStr = it
                                     isSalePriceManuallyEdited = it.isNotBlank()
@@ -1654,7 +1831,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -1672,7 +1853,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = costPriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = costPriceStr,
                                 onValueChange = { costPriceStr = it },
                                 label = { Text("Precio Costo ($)") },
                                 leadingIcon = { Icon(Icons.Filled.MoneyOff, contentDescription = null) },
@@ -1683,7 +1868,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = stockStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = stockStr,
                                 onValueChange = { stockStr = it },
                                 label = { Text("Existencias / Stock inicial") },
                                 leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
@@ -1866,7 +2055,11 @@ fun ProductFormDialog(
                         verticalSpacing = 8.dp,
                         first = { mod ->
                             OutlinedTextField(
-                                value = salePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = salePriceStr,
                                 onValueChange = { salePriceStr = it },
                                 label = { Text("Precio de Venta ($) *") },
                                 leadingIcon = { Icon(Icons.Filled.AttachMoney, contentDescription = null) },
@@ -1877,7 +2070,11 @@ fun ProductFormDialog(
                         },
                         second = { mod ->
                             OutlinedTextField(
-                                value = wholesalePriceStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = wholesalePriceStr,
                                 onValueChange = { wholesalePriceStr = it },
                                 label = { Text("Precio al Mayor ($)") },
                                 placeholder = { Text("Opcional") },
@@ -1958,7 +2155,11 @@ fun ProductFormDialog(
                             AnimatedVisibility(visible = isLowStockAlertEnabled) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
-                                        value = minStockAlertStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = minStockAlertStr,
                                         onValueChange = { minStockAlertStr = it },
                                         label = { Text("Cantidad mínima antes de alertar") },
                                         placeholder = { Text("Ej: 5") },
@@ -2051,7 +2252,11 @@ fun ProductFormDialog(
                         AnimatedVisibility(visible = enableLocationSection) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                                 OutlinedTextField(
-                                    value = aisleNumber,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = aisleNumber,
                                     onValueChange = { aisleNumber = it },
                                     label = { Text("Número de Pasillo") },
                                     leadingIcon = { Icon(Icons.Filled.Place, contentDescription = null) },
@@ -2063,7 +2268,11 @@ fun ProductFormDialog(
                                     verticalSpacing = 8.dp,
                                     first = { mod ->
                                         OutlinedTextField(
-                                            value = aisleQuantityStr,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.campoFondo,
+                                                unfocusedContainerColor = MaterialTheme.campoFondo
+                                            ),
+                                                                                        value = aisleQuantityStr,
                                             onValueChange = { aisleQuantityStr = it },
                                             label = { Text("Stock Pasillo") },
                                             modifier = mod.bringIntoViewOnFocus(),
@@ -2072,7 +2281,11 @@ fun ProductFormDialog(
                                     },
                                     second = { mod ->
                                         OutlinedTextField(
-                                            value = depotQuantityStr,
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = MaterialTheme.campoFondo,
+                                                unfocusedContainerColor = MaterialTheme.campoFondo
+                                            ),
+                                                                                        value = depotQuantityStr,
                                             onValueChange = { depotQuantityStr = it },
                                             label = { Text("Stock Depósito") },
                                             modifier = mod.bringIntoViewOnFocus(),
@@ -2081,7 +2294,11 @@ fun ProductFormDialog(
                                     }
                                 )
                                 OutlinedTextField(
-                                    value = counterQuantityStr,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = counterQuantityStr,
                                     onValueChange = { counterQuantityStr = it },
                                     label = { Text("Stock Mostrador") },
                                     modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
@@ -2132,7 +2349,11 @@ fun ProductFormDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     OutlinedTextField(
-                                        value = invoiceNumber,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = invoiceNumber,
                                         onValueChange = {
                                             invoiceNumber = it
                                             isInvoiceDropdownExpanded = true
@@ -2301,13 +2522,27 @@ fun ProductFormDialog(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     FilterChip(
-                                        selected = commissionMode == "PERCENT",
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = commissionMode == "PERCENT",
                                         onClick = { commissionMode = "PERCENT" },
                                         label = { Text("% Porcentaje") },
                                         leadingIcon = { Icon(Icons.Filled.Percent, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                     )
                                     FilterChip(
-                                        selected = commissionMode == "FIXED",
+colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.campoFondo,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                                                                selected = commissionMode == "FIXED",
                                         onClick = { commissionMode = "FIXED" },
                                         label = { Text("\$ Monto Fijo") },
                                         leadingIcon = { Icon(Icons.Filled.AttachMoney, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -2316,7 +2551,11 @@ fun ProductFormDialog(
 
                                 if (commissionMode == "PERCENT") {
                                     OutlinedTextField(
-                                        value = commissionPercentageStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = commissionPercentageStr,
                                         onValueChange = { commissionPercentageStr = it },
                                         label = { Text("Porcentaje de Comisión (%)") },
                                         placeholder = { Text("Ej: 5.0") },
@@ -2340,7 +2579,11 @@ fun ProductFormDialog(
                                     }
                                 } else {
                                     OutlinedTextField(
-                                        value = commissionAmountStr,
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = MaterialTheme.campoFondo,
+                                            unfocusedContainerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                value = commissionAmountStr,
                                         onValueChange = { commissionAmountStr = it },
                                         label = { Text("Monto de Comisión (\$ USD por unidad)") },
                                         placeholder = { Text("Ej: 1.00") },
@@ -2468,6 +2711,7 @@ fun ProductFormDialog(
 
                                 onConfirm(
                                     code.trim(),
+                                    barcode.trim(),
                                     name.trim(),
                                     category.trim(),
                                     salePrice,

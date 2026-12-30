@@ -28,8 +28,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
+import com.example.ui.MetodosPagoHabilitados
 import com.example.ui.PosViewModel
 import com.example.ui.SEARCH_MODE_BUTTON
 import com.example.ui.SEARCH_MODE_LIVE
@@ -105,6 +107,8 @@ fun SettingsScreen(viewModel: PosViewModel) {
     }
 
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val metodosPago by viewModel.metodosPago.collectAsStateWithLifecycle()
+    val ofrecerGarantia by viewModel.ofrecerGarantia.collectAsStateWithLifecycle()
     val isCashRegisterCommissionEnabled by viewModel.isCashRegisterCommissionEnabled.collectAsStateWithLifecycle()
     val commissionEnabledRegisters by viewModel.commissionEnabledRegisters.collectAsStateWithLifecycle()
     val isMinProfitMarginEnabled by viewModel.isMinProfitMarginEnabled.collectAsStateWithLifecycle()
@@ -198,6 +202,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val imprentaFallbackEmail by viewModel.imprentaFallbackEmail.collectAsStateWithLifecycle()
     var inputImprentaFallbackEmail by remember(imprentaFallbackEmail) { mutableStateOf(imprentaFallbackEmail) }
     var isTestingImprenta by remember { mutableStateOf(false) }
+    var pagoMovilEnabled by remember { mutableStateOf(viewModel.prefs.isPagoMovilVerificacionEnabled) }
+    var inputPagoMovilEndpoint by remember { mutableStateOf(viewModel.prefs.pagoMovilEndpoint) }
+    var inputPagoMovilApiKey by remember { mutableStateOf(viewModel.prefs.pagoMovilApiKey) }
+    var inputPagoMovilTelefono by remember { mutableStateOf(viewModel.prefs.pagoMovilTelefonoDestino) }
+    var inputPagoMovilBanco by remember { mutableStateOf(viewModel.prefs.pagoMovilBanco) }
+    var probandoPagoMovil by remember { mutableStateOf(false) }
+    var pagoMovilPrueba by remember { mutableStateOf<String?>(null) }
     val isGoogleAuthLoading by viewModel.isGoogleAuthLoading.collectAsStateWithLifecycle()
     val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val lastFirebaseBackupTimestamp by viewModel.lastFirebaseBackupTimestamp.collectAsStateWithLifecycle()
@@ -266,12 +277,21 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
     // Secciones plegables: solo una abierta a la vez. Se recuerda la ultima usada
     // y la primera (Busqueda) queda abierta por defecto para no ver la pantalla vacia.
-    var openSection by remember {
-        mutableStateOf(viewModel.prefs.settingsOpenSection.ifBlank { "SEARCH" })
+    // Cada seccion se abre y se cierra por su cuenta: abrir una no cierra las demas.
+    var openSections by remember {
+        mutableStateOf(
+            viewModel.prefs.settingsOpenSection
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toSet()
+                .ifEmpty { setOf("SEARCH") }
+        )
     }
+    fun abierta(key: String): Boolean = key in openSections
     val toggleSection: (String) -> Unit = { key ->
-        openSection = if (openSection == key) "" else key
-        viewModel.prefs.settingsOpenSection = openSection
+        openSections = if (key in openSections) openSections - key else openSections + key
+        viewModel.prefs.settingsOpenSection = openSections.joinToString(",")
     }
 
     pendingEncryptedReplaceUri?.let { uri ->
@@ -376,7 +396,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
         val isFirebaseGoogleActive = !googleAuthUserEmail.isNullOrBlank()
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 1.5.dp,
                 if (isFirebaseGoogleActive) Color(0xFF0284C7).copy(alpha = 0.55f)
@@ -564,7 +584,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
 
                     OutlinedButton(
-                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = {
                             if (!isFirebaseGoogleActive) {
                                 Toast.makeText(context, "Primero conecta tu cuenta de Google.", Toast.LENGTH_SHORT).show()
                             } else if (supabaseOnly) {
@@ -609,10 +632,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // --- BÚSQUEDA DE PRODUCTOS ---
         SettingsSectionHeader(
             title = "Búsqueda de productos",
-            expanded = openSection == "SEARCH",
+            expanded = abierta("SEARCH"),
             onToggle = { toggleSection("SEARCH") }
         )
-        if (openSection == "SEARCH") {
+        if (abierta("SEARCH")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -674,10 +697,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // --- VISUAL THEME SECTION ---
         SettingsSectionHeader(
             title = "Apariencia y Tema Visual",
-            expanded = openSection == "THEME",
+            expanded = abierta("THEME"),
             onToggle = { toggleSection("THEME") }
         )
-        if (openSection == "THEME") {
+        if (abierta("THEME")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -762,10 +785,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
         // --- LICENSE SECTION ---
         SettingsSectionHeader(
             title = "Licencia del Sistema y Capacidades",
-            expanded = openSection == "LICENSE",
+            expanded = abierta("LICENSE"),
             onToggle = { toggleSection("LICENSE") }
         )
-        if (openSection == "LICENSE") {
+        if (abierta("LICENSE")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -858,7 +881,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 OutlinedButton(
-                    onClick = { showTermsDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = { showTermsDialog = true },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     shape = RoundedCornerShape(10.dp)
                 ) {
@@ -904,16 +930,16 @@ fun SettingsScreen(viewModel: PosViewModel) {
         }
         SettingsSectionHeader(
             title = "Registro Único de la Empresa (Datos Fiscales)",
-            expanded = openSection == "COMPANY",
+            expanded = abierta("COMPANY"),
             onToggle = { toggleSection("COMPANY") }
         )
-        if (openSection == "COMPANY") {
+        if (abierta("COMPANY")) {
 
         if (!isCompanyRegistered) {
             // Company Registration Form - Immutable Once Created (No Google Sign-In required)
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -935,7 +961,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     }
 
                     OutlinedTextField(
-                        value = regName,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regName,
                         onValueChange = { regName = it; regError = "" },
                         label = { Text("Nombre de la Empresa (Registro Único)") },
                         placeholder = { Text("Ej. Inversiones Comerciales C.A.") },
@@ -946,7 +976,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regRif,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regRif,
                         onValueChange = { regRif = it.uppercase(); regError = "" },
                         label = { Text("RIF / Documento Fiscal (Registro Único)") },
                         placeholder = { Text("Ej. J-12345678-9") },
@@ -957,7 +991,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regPhone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regPhone,
                         onValueChange = { regPhone = it },
                         label = { Text("Número de Teléfono (Modificable)") },
                         placeholder = { Text("Ej. 0414-1234567") },
@@ -968,7 +1006,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = regAddress,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = regAddress,
                         onValueChange = { regAddress = it },
                         label = { Text("Dirección de la Empresa (Modificable)") },
                         placeholder = { Text("Ej. Av. Bolívar, Local 12") },
@@ -1012,7 +1054,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
             // Company is Already Registered: Name and RIF are strictly immutable, Phone and Address are editable
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.35f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1064,7 +1106,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editName,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editName,
                         onValueChange = { editName = it },
                         label = { Text("Nombre de la Empresa") },
                         leadingIcon = { Icon(Icons.Filled.Business, contentDescription = null) },
@@ -1075,7 +1121,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editRif,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editRif,
                         onValueChange = { editRif = it.uppercase() },
                         label = { Text("RIF / Documento Fiscal") },
                         leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
@@ -1095,7 +1145,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editPhone,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editPhone,
                         onValueChange = { editPhone = it },
                         label = { Text("Teléfono de Contacto") },
                         leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
@@ -1106,7 +1160,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editAddress,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editAddress,
                         onValueChange = { editAddress = it },
                         label = { Text("Dirección") },
                         leadingIcon = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
@@ -1116,7 +1174,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     )
 
                     OutlinedTextField(
-                        value = editCashRegisterNumber,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editCashRegisterNumber,
                         onValueChange = { editCashRegisterNumber = it },
                         label = { Text("Número o Nombre de Caja / Terminal") },
                         supportingText = { Text("Se imprimirá en el ticket (ej: 01, Caja 1, Caja Principal)") },
@@ -1151,7 +1213,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
         // --- COMPANY LOGO UPLOAD SECTION ---
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
             shape = RoundedCornerShape(16.dp)
         ) {
@@ -1263,14 +1325,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
         if (isAdmin || currentUser?.role == "SUPERVISOR") {
             SettingsSectionHeader(
                 title = "Ganancia Mínima Automática (Opcional)",
-                expanded = openSection == "PROFIT",
+                expanded = abierta("PROFIT"),
                 onToggle = { toggleSection("PROFIT") }
             )
-            if (openSection == "PROFIT") {
+            if (abierta("PROFIT")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(
                     1.dp,
                     if (editMinProfitMarginEnabled) Color(0xFF10B981).copy(alpha = 0.4f)
@@ -1328,7 +1390,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                             OutlinedTextField(
-                                value = editMinProfitMarginPercentStr,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = editMinProfitMarginPercentStr,
                                 onValueChange = { editMinProfitMarginPercentStr = it },
                                 label = { Text("Porcentaje de Ganancia Fija Mínima (%)") },
                                 placeholder = { Text("Ej: 30") },
@@ -1467,14 +1533,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
         if (currentUser?.role == "ADMIN" || currentUser?.role == "SUPERVISOR") {
             SettingsSectionHeader(
                 title = "Configuración de Comisiones de Venta",
-                expanded = openSection == "COMMISSIONS",
+                expanded = abierta("COMMISSIONS"),
                 onToggle = { toggleSection("COMMISSIONS") }
             )
-            if (openSection == "COMMISSIONS") {
+            if (abierta("COMMISSIONS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.3f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1507,7 +1573,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
                     OutlinedTextField(
-                        value = editCommissionEnabledRegisters,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = editCommissionEnabledRegisters,
                         onValueChange = { editCommissionEnabledRegisters = it },
                         label = { Text("Cajas Autorizadas para Comisiones") },
                         placeholder = { Text("Ej: 01, 02, Caja 1 (Dejar vacío para habilitar todas)") },
@@ -1546,15 +1616,15 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             SettingsSectionHeader(
                 title = "Impresoras Térmicas y Facturación (Bluetooth / USB)",
-                expanded = openSection == "PRINTERS",
+                expanded = abierta("PRINTERS"),
                 onToggle = { toggleSection("PRINTERS") }
             )
-            if (openSection == "PRINTERS") {
+            if (abierta("PRINTERS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isPrinterConfigured) MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                    containerColor = if (isPrinterConfigured) MaterialTheme.colorScheme.surface
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ),
                 border = BorderStroke(
@@ -1680,13 +1750,27 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         action = {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
-                                    selected = currentPrinterPaperWidth == "58mm",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currentPrinterPaperWidth == "58mm",
                                     onClick = { viewModel.setPrinterPaperWidth("58mm") },
                                     label = { Text("58 mm", fontSize = 11.sp) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 )
                                 FilterChip(
-                                    selected = currentPrinterPaperWidth == "80mm",
+colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.campoFondo,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                                                        selected = currentPrinterPaperWidth == "80mm",
                                     onClick = { viewModel.setPrinterPaperWidth("80mm") },
                                     label = { Text("80 mm", fontSize = 11.sp) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -1731,7 +1815,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             }
 
                             OutlinedButton(
-                                onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.campoFondo
+                                ),
+                                                                onClick = {
                                     viewModel.printFiscalTestTicket(
                                         context = context,
                                         onStatus = { },
@@ -1778,14 +1865,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             SettingsSectionHeader(
                 title = "Descuento por pago en divisas",
-                expanded = openSection == "DIVISAS",
+                expanded = abierta("DIVISAS"),
                 onToggle = { toggleSection("DIVISAS") }
             )
-            if (openSection == "DIVISAS") {
+            if (abierta("DIVISAS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1795,7 +1882,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
-                        value = divisasDraft,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = divisasDraft,
                         onValueChange = { divisasDraft = it },
                         label = { Text("Porcentaje (%)") },
                         singleLine = true,
@@ -1809,7 +1900,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Text("Guardar")
                         }
                         OutlinedButton(onClick = {
-                            divisasDraft = "0"
+                                                        divisasDraft = "0"
                             viewModel.setDivisasDiscountPct(0.0)
                         }) {
                             Text("Sin descuento")
@@ -1820,15 +1911,151 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
             }
             SettingsSectionHeader(
-                title = "Asistente Conversacional (Oli)",
-                expanded = openSection == "ASSISTANT",
-                onToggle = { toggleSection("ASSISTANT") }
+                title = "Métodos de pago del cobro",
+                expanded = abierta("PAGOS"),
+                onToggle = { toggleSection("PAGOS") }
             )
-            if (openSection == "ASSISTANT") {
+            if (abierta("PAGOS")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "En el cobro solo aparecen los métodos que estén prendidos. Si apagás uno, esa venta no se puede cobrar por ahí y las ventas viejas que lo usaron se siguen viendo igual en el historial y en los reportes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilaMetodoPago(
+                        titulo = "Efectivo en divisas",
+                        detalle = "Pago en dólares en efectivo. Lleva el 3% de IGTF y el descuento por divisas si está configurado.",
+                        activo = metodosPago.divisas,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.DIVISAS, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Efectivo Bs",
+                        detalle = "Billetes en bolívares. Va aparte del efectivo en divisas.",
+                        activo = metodosPago.efectivoBs,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.EFECTIVO_BS, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Punto de venta / tarjeta",
+                        detalle = "Cobro con el punto de venta en bolívares.",
+                        activo = metodosPago.punto,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.PUNTO, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Biopago",
+                        detalle = "Débito con huella por el punto de venta, en bolívares. Va aparte del punto común.",
+                        activo = metodosPago.biopago,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.BIOPAGO, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Divisas electrónicas",
+                        detalle = "Dólares que entran por transferencia o zinli, no en efectivo.",
+                        activo = metodosPago.divisasElectronicas,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.DIVISAS_ELECTRONICAS, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Pago móvil",
+                        detalle = "Transferencia por pago móvil en bolívares, con la verificación del banco si está configurada.",
+                        activo = metodosPago.pagoMovil,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.PAGO_MOVIL, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Cashea",
+                        detalle = "Pago con Cashea en dólares. Apagalo si tu negocio no trabaja con Cashea.",
+                        activo = metodosPago.cashea,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.CASHEA, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Crédito / cuenta por cobrar",
+                        detalle = "Venta a crédito: queda pendiente de cobro con su fecha de vencimiento.",
+                        activo = metodosPago.credito,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.CREDITO, it) }
+                    )
+                }
+            }
+
+            }
+            SettingsSectionHeader(
+                title = "Garantía de productos",
+                expanded = abierta("GARANTIA"),
+                onToggle = { toggleSection("GARANTIA") }
+            )
+            if (abierta("GARANTIA")) {
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Filled.Verified,
+                                contentDescription = null,
+                                tint = if (ofrecerGarantia) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (ofrecerGarantia) "Ofrecer garantía (Activada)" else "Ofrecer garantía (Desactivada)",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (ofrecerGarantia) Color(0xFF059669) else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Con esto activo, al cobrar cada producto lleva su casilla de garantía y la duración. " +
+                                        "Apagado, el cobro queda como está y no se imprime nada de garantía.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = ofrecerGarantia,
+                            onCheckedChange = {
+                                viewModel.setOfrecerGarantia(it)
+                                Toast.makeText(
+                                    context,
+                                    if (it) "Garantía activada: aparece en el cobro" else "Garantía desactivada",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+                    Text(
+                        "La garantía sale impresa en el ticket térmico y en el PDF de la factura, con la duración y la fecha de vencimiento. " +
+                            "El vencimiento se cuenta desde el momento de la venta.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            }
+            SettingsSectionHeader(
+                title = "Asistente Conversacional (Oli)",
+                expanded = abierta("ASSISTANT"),
+                onToggle = { toggleSection("ASSISTANT") }
+            )
+            if (abierta("ASSISTANT")) {
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, Color(0xFF6366F1).copy(alpha = 0.35f))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1916,7 +2143,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 color = MaterialTheme.colorScheme.primary
                             )
                             OutlinedTextField(
-                                value = apiKeyDraft,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = apiKeyDraft,
                                 onValueChange = { apiKeyDraft = it; apiKeySaved = false },
                                 label = { Text("Clave de API") },
                                 placeholder = { Text("AIza...") },
@@ -1931,7 +2162,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                     Text("Guardar clave")
                                 }
                                 OutlinedButton(onClick = {
-                                    apiKeyDraft = ""
+                                                                        apiKeyDraft = ""
                                     viewModel.setGeminiCustomApiKey("")
                                     apiKeySaved = true
                                 }) {
@@ -2037,7 +2268,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 }
 
                                 OutlinedButton(
-                                    onClick = { isLearningRulesExpanded = !isLearningRulesExpanded },
+colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        onClick = { isLearningRulesExpanded = !isLearningRulesExpanded },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("ai_learning_rules_dropdown"),
@@ -2300,14 +2534,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
         // --- IMPRENTA DIGITAL API (FACTURACIÓN FISCAL PRINCIPAL) ---
         SettingsSectionHeader(
             title = "Imprenta Digital API (Facturación Fiscal Principal)",
-            expanded = openSection == "IMPRENTA",
+            expanded = abierta("IMPRENTA"),
             onToggle = { toggleSection("IMPRENTA") }
         )
-        if (openSection == "IMPRENTA") {
+        if (abierta("IMPRENTA")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isImprentaDigitalEnabled) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
             shape = RoundedCornerShape(16.dp)
         ) {
@@ -2359,7 +2593,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 }
 
                 OutlinedTextField(
-                    value = inputImprentaUrl,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaUrl,
                     onValueChange = { inputImprentaUrl = it },
                     label = { Text("URL Base API (Base URL)") },
                     placeholder = { Text("https://mi-imprenta.com/api") },
@@ -2370,7 +2608,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaUser,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaUser,
                     onValueChange = { inputImprentaUser = it },
                     label = { Text("Usuario API") },
                     placeholder = { Text("usuario_api") },
@@ -2381,7 +2623,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaPass,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaPass,
                     onValueChange = { inputImprentaPass = it },
                     label = { Text("Clave API (Contraseña)") },
                     placeholder = { Text("********") },
@@ -2392,7 +2638,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
 
                 OutlinedTextField(
-                    value = inputImprentaFallbackEmail,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputImprentaFallbackEmail,
                     onValueChange = { inputImprentaFallbackEmail = it },
                     label = { Text("Correo de respaldo del negocio") },
                     placeholder = { Text("facturacion@minegocio.com") },
@@ -2403,6 +2653,75 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 )
                 Text(
                     "Se usa cuando el cliente no tiene correo. La imprenta manda la copia del documento a ese correo.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Numeracion y sucursal: se guardan en la configuracion de la cuenta.
+                var numeroDesdeDraft by remember { mutableStateOf(viewModel.prefs.imprentaNumeroDesde) }
+                // Si el usuario no lo cargo a mano, el campo sigue solo al ultimo documento que
+                // informa la imprenta y se refresca al abrir la pantalla y despues de cada emision.
+                val numeroDesdeState by viewModel.numeroDesde.collectAsStateWithLifecycle()
+                val numeroDesdeManual by viewModel.numeroDesdeManual.collectAsStateWithLifecycle()
+                LaunchedEffect(numeroDesdeState) { numeroDesdeDraft = numeroDesdeState }
+                var sucursalDraft by remember { mutableStateOf(viewModel.prefs.imprentaSucursal) }
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = numeroDesdeDraft,
+                            onValueChange = {
+                                numeroDesdeDraft = it.filter { c -> c.isDigit() }.take(12)
+                                viewModel.setImprentaNumeroDesde(numeroDesdeDraft)
+                            },
+                            label = { Text("Número desde el que intentar") },
+                            placeholder = { Text("Vacío: sigue a la imprenta") },
+                            supportingText = {
+                                val origen by viewModel.origenNumeroDesde.collectAsStateWithLifecycle()
+                                Text(
+                                    when {
+                                        numeroDesdeManual || origen == com.example.ui.ORIGEN_MANUAL ->
+                                            "Origen: lo cargaste vos. Después de emitir vuelve a seguir a la imprenta."
+                                        origen == com.example.ui.ORIGEN_CAJA ->
+                                            "Origen: el último documento emitido desde esta caja (era mayor que el de la imprenta)."
+                                        else -> "Origen: lo informó la imprenta."
+                                    },
+                                    fontSize = 10.sp
+                                )
+                            },
+                            singleLine = true,
+                            modifier = mod.bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    },
+                    second = { mod ->
+                        OutlinedTextField(
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                            value = sucursalDraft,
+                            onValueChange = {
+                                sucursalDraft = it.take(10)
+                                viewModel.setImprentaSucursal(sucursalDraft)
+                            },
+                            label = { Text("Código de sucursal") },
+                            placeholder = { Text("0001") },
+                            singleLine = true,
+                            modifier = mod.bringIntoViewOnFocus(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                )
+                Text(
+                    "El número de arranque se usa solo si es mayor que el último documento que emitió la imprenta. " +
+                        "La sucursal viaja en el campo sucursal de la emisión.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2432,7 +2751,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
                                 isTestingImprenta = true
                                 viewModel.testImprentaDigitalAuth { success, msg ->
                                     isTestingImprenta = false
@@ -2449,12 +2771,71 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 Icon(Icons.Filled.Verified, contentDescription = null, tint = Color(0xFF059669))
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Probar Token API")
+                            Text("Probar conexión")
                         }
                     }
                 )
 
                 val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
+
+                // El ultimo numero de control que entrego la imprenta, tal cual quedo guardado en
+                // la venta. La consulta previa se saco: devolvia numeros de documento y confundia.
+                val ultimaEmitida = remember(salesForImprenta) {
+                    salesForImprenta
+                        .filter { it.fiscalControlNumber.isNotBlank() }
+                        .maxByOrNull { it.fiscalAssignedAt.ifBlank { it.timestamp.toString() } }
+                }
+                // El ultimo numero ya no se configura a mano: lo informa la imprenta. Se refresca
+                // al abrir esta pantalla y despues de cada emision confirmada.
+                val ultimoImprenta by viewModel.ultimoNumeroImprenta.collectAsStateWithLifecycle()
+                LaunchedEffect(isImprentaDigitalEnabled) {
+                    if (isImprentaDigitalEnabled) viewModel.refrescarUltimoNumeroImprenta()
+                }
+                val errorUltimo by viewModel.errorUltimoNumero.collectAsStateWithLifecycle()
+                if (errorUltimo.isNotBlank()) {
+                    Text(
+                        "No se pudo consultar la imprenta: $errorUltimo. El número del campo queda como estaba.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Text(
+                    if (ultimoImprenta.isNotBlank())
+                        "Último documento conocido: $ultimoImprenta (el mayor entre la imprenta y esta caja)."
+                    else if (ultimaEmitida != null)
+                        "Último documento emitido desde esta caja: ${ultimaEmitida.fiscalDocNumber}."
+                    else
+                        "Último documento conocido: todavía sin dato. Se actualiza al abrir esta pantalla.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // El contador compartido puede quedar adelante de la imprenta (pruebas, reservas
+                // sin usar). Este boton lo vuelve a dejar en el numero configurado arriba.
+                OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                    onClick = {
+                        viewModel.reiniciarContadorFiscal { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reiniciar contador compartido")
+                }
+
+                // Motivo visible de las pendientes: sin esto, una factura trabada no decia nada.
+                val motivoPendiente = remember(salesForImprenta) {
+                    salesForImprenta
+                        .filter { (it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA") && it.fiscalErrorMessage.isNotBlank() }
+                        .maxByOrNull { it.timestamp }
+                        ?.fiscalErrorMessage
+                }
                 val pendingFiscalInvoicesCount = remember(salesForImprenta) {
                     salesForImprenta.count { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" }
                 }
@@ -2502,6 +2883,13 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (pendingFiscalInvoicesCount > 0 && !motivoPendiente.isNullOrBlank()) {
+                                        Text(
+                                            "Último motivo: ${motivoPendiente.take(160)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                             }
 
@@ -2527,21 +2915,211 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         }
                     }
                 }
+
+                // Detalle del ultimo reintento: que paso con cada factura, sin tener que adivinar.
+                val detalleReintento by viewModel.detalleReintentoFiscal.collectAsStateWithLifecycle()
+                if (detalleReintento.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Resultado del último reintento:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        detalleReintento.forEach { linea ->
+                            Text(
+                                "• $linea",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (linea.contains("Motivo:")) MaterialTheme.colorScheme.error
+                                else Color(0xFF166534)
+                            )
+                        }
+                    }
+                }
             }
         }
 
+
         // --- SUPABASE REALTIME SYNC, OUTBOX & SOLO MODE SECTION ---
+        }
+
+        // --- VERIFICACION DE PAGO MOVIL (API CONCILIACION BDV) ---
+        SettingsSectionHeader(
+            title = "Verificación de pago móvil (BDV)",
+            expanded = abierta("PAGOMOVIL"),
+            onToggle = { toggleSection("PAGOMOVIL") }
+        )
+        if (abierta("PAGOMOVIL")) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Phone,
+                        contentDescription = null,
+                        tint = if (pagoMovilEnabled) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(
+                            if (pagoMovilEnabled) "Verificación de pago móvil (activa)" else "Verificación de pago móvil (desactivada)",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            "Opcional. Al facturar con pago móvil, la app puede consultar el API de Conciliación del banco y confirmar el pago antes de cerrar la venta.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = pagoMovilEnabled,
+                        onCheckedChange = {
+                            pagoMovilEnabled = it
+                            viewModel.setPagoMovilVerificacion(it)
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilEndpoint,
+                    onValueChange = { inputPagoMovilEndpoint = it },
+                    label = { Text("Endpoint del servicio") },
+                    placeholder = { Text("https://host:444/getMovement") },
+                    leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilApiKey,
+                    onValueChange = { inputPagoMovilApiKey = it },
+                    label = { Text("API Key (header X-API-Key)") },
+                    placeholder = { Text("La que entrega el banco") },
+                    leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilTelefono,
+                    onValueChange = { inputPagoMovilTelefono = it },
+                    label = { Text("Teléfono destino (el del comercio)") },
+                    placeholder = { Text("04127141363") },
+                    leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = inputPagoMovilBanco,
+                    onValueChange = { inputPagoMovilBanco = it },
+                    label = { Text("Código de banco de origen") },
+                    placeholder = { Text("0102 (Banco de Venezuela)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ResponsivePair(
+                    breakpoint = 380.dp,
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = 10.dp,
+                    first = { mod ->
+                        Button(
+                            onClick = {
+                                viewModel.guardarConfigPagoMovil(
+                                    inputPagoMovilEndpoint,
+                                    inputPagoMovilApiKey,
+                                    inputPagoMovilTelefono,
+                                    inputPagoMovilBanco
+                                ) { ok, msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    if (ok) {
+                                        inputPagoMovilEndpoint = viewModel.prefs.pagoMovilEndpoint
+                                        inputPagoMovilApiKey = viewModel.prefs.pagoMovilApiKey
+                                    }
+                                }
+                            },
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Filled.Save, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Guardar Config")
+                        }
+                    },
+                    second = { mod ->
+                        OutlinedButton(
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = {
+                                probandoPagoMovil = true
+                                pagoMovilPrueba = null
+                                viewModel.probarPagoMovil { ok, msg ->
+                                    probandoPagoMovil = false
+                                    pagoMovilPrueba = (if (ok) "OK: " else "ERROR: ") + msg
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            enabled = !probandoPagoMovil,
+                            modifier = mod.defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (probandoPagoMovil) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Verified, contentDescription = null, tint = Color(0xFF059669))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text("Probar conexión")
+                        }
+                    }
+                )
+
+                pagoMovilPrueba?.let { texto ->
+                    Text(
+                        texto,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (texto.startsWith("OK")) Color(0xFF047857) else Color(0xFFB91C1C)
+                    )
+                }
+                Text(
+                    "El manual del banco publica el ambiente de calidad como http://IP:444, pero el servicio contesta por https en ese mismo puerto: la app prueba el endpoint tal cual y, si no llega, reintenta con el otro esquema. Si la consulta falla o no hay internet, la venta NO se bloquea: se avisa que no se pudo verificar.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         }
         SettingsSectionHeader(
             title = "Sincronización Supabase y Respaldos",
-            expanded = openSection == "SUPABASE",
+            expanded = abierta("SUPABASE"),
             onToggle = { toggleSection("SUPABASE") }
         )
-        if (openSection == "SUPABASE") {
+        if (abierta("SUPABASE")) {
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 1.dp,
                 if (isSupabaseSessionActive) Color(0xFF059669).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
@@ -2736,7 +3314,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = { showChangePasswordDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { showChangePasswordDialog = true },
                             modifier = mod.defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
@@ -2752,7 +3333,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                 // No aparece en cuentas que entran con Google: esas no tienen contraseña en Supabase.
                 if (puedeCambiarClaveNube) {
                     OutlinedButton(
-                        onClick = { showCambiarClaveNubeDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.campoFondo
+                        ),
+                                                onClick = { showCambiarClaveNubeDialog = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -2784,7 +3368,10 @@ fun SettingsScreen(viewModel: PosViewModel) {
                     },
                     second = { mod ->
                         OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json")) },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { importLauncher.launch(arrayOf("application/json")) },
                             modifier = mod.defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -2802,14 +3389,14 @@ fun SettingsScreen(viewModel: PosViewModel) {
         if (isAdmin) {
             SettingsSectionHeader(
                 title = "Exportación Segura de Datos Encriptados (Perfil Administrador)",
-                expanded = openSection == "EXPORT",
+                expanded = abierta("EXPORT"),
                 onToggle = { toggleSection("EXPORT") }
             )
-            if (openSection == "EXPORT") {
+            if (abierta("EXPORT")) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, Color(0xFF6366F1).copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -2895,7 +3482,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
-                                value = nuevaClaveRespaldo,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = nuevaClaveRespaldo,
                                 onValueChange = { nuevaClaveRespaldo = it },
                                 label = { Text("Nueva contraseña de respaldo") },
                                 singleLine = true,
@@ -2961,6 +3552,9 @@ fun SettingsScreen(viewModel: PosViewModel) {
         // --- INTERFAZ LIGERA ---
         com.example.ui.update.InterfazLigeraCard(viewModel = viewModel)
 
+        // --- ACTUALIZACIONES ---
+        com.example.ui.update.ActualizacionesCard(viewModel = viewModel)
+
         // --- VERSION & SYSTEM STATUS CARD ---
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -2981,7 +3575,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Versión 1.0.1 BETA • Base de Datos v18",
+                            "Versión ${com.example.BuildConfig.VERSION_NAME} • Base de Datos v18",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3055,7 +3649,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
                     if (useCustomPassphrase) {
                         OutlinedTextField(
-                            value = encryptedPassphrase,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = encryptedPassphrase,
                             onValueChange = { encryptedPassphrase = it },
                             label = { Text("Clave / Passphrase personal") },
                             placeholder = { Text("Ej. MiClaveSegura2026") },
@@ -3131,12 +3729,26 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
-                            selected = importAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = importAppendMode,
                             onClick = { importAppendMode = true },
                             label = { Text("Anexar / Sumar") }
                         )
                         FilterChip(
-                            selected = !importAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = !importAppendMode,
                             onClick = { importAppendMode = false },
                             label = { Text("Sobrescribir Todo") }
                         )
@@ -3165,7 +3777,11 @@ fun SettingsScreen(viewModel: PosViewModel) {
 
                     if (useCustomPassphrase) {
                         OutlinedTextField(
-                            value = encryptedPassphrase,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = encryptedPassphrase,
                             onValueChange = { encryptedPassphrase = it },
                             label = { Text("Clave / Passphrase") },
                             singleLine = true,
@@ -3322,12 +3938,26 @@ fun SettingsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
-                            selected = !googleRestoreAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = !googleRestoreAppendMode,
                             onClick = { googleRestoreAppendMode = false },
                             label = { Text("Sincronizar Exacto") }
                         )
                         FilterChip(
-                            selected = googleRestoreAppendMode,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = googleRestoreAppendMode,
                             onClick = { googleRestoreAppendMode = true },
                             label = { Text("Fusionar Nuevos") }
                         )
@@ -3504,5 +4134,35 @@ private fun SettingsSectionHeader(
                 tint = MaterialTheme.colorScheme.primary
             )
         }
+    }
+}
+
+/** Una fila de la lista de métodos de pago: nombre, para qué sirve y su interruptor. */
+@Composable
+private fun FilaMetodoPago(
+    titulo: String,
+    detalle: String,
+    activo: Boolean,
+    onCambio: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                titulo,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                detalle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = activo, onCheckedChange = onCambio)
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.ui.theme.campoFondo
 import com.example.R
 import com.example.data.local.User
 import com.example.ui.components.AboutAppDialog
@@ -100,7 +101,7 @@ fun LoginScreen(viewModel: PosViewModel) {
                     .fillMaxWidth()
                     .padding(20.dp),
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                 tonalElevation = 14.dp,
                 shadowElevation = 28.dp
@@ -258,7 +259,10 @@ private fun UserSelectionStep(
             },
             action = {
                 OutlinedButton(
-                    onClick = onAboutClick,
+colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                                        onClick = onAboutClick,
                     shape = RoundedCornerShape(20.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
@@ -473,7 +477,11 @@ private fun UserSelectionStep(
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
-            value = emailNegocio,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = emailNegocio,
             onValueChange = { emailNegocio = it },
             label = { Text("Correo del negocio") },
             placeholder = { Text("correo@tunegocio.com") },
@@ -483,7 +491,11 @@ private fun UserSelectionStep(
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedTextField(
-            value = claveNegocio,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = claveNegocio,
             onValueChange = { claveNegocio = it },
             label = { Text("Contraseña del negocio") },
             singleLine = true,
@@ -571,7 +583,10 @@ private fun UserSelectionStep(
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedButton(
-            onClick = onManualLoginClick,
+colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.campoFondo
+            ),
+                        onClick = onManualLoginClick,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp)
         ) {
@@ -663,7 +678,11 @@ private fun PinInputStep(
         Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
-            value = pin,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = pin,
             onValueChange = onPinChange,
             label = { Text("PIN o Clave de acceso") },
             placeholder = { Text("Ingrese su PIN") },
@@ -762,7 +781,11 @@ private fun ManualLoginStep(
         Spacer(modifier = Modifier.height(20.dp))
 
         OutlinedTextField(
-            value = username,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = username,
             onValueChange = onUsernameChange,
             label = { Text("Usuario") },
             placeholder = { Text("Nombre de usuario") },
@@ -775,7 +798,11 @@ private fun ManualLoginStep(
         Spacer(modifier = Modifier.height(14.dp))
 
         OutlinedTextField(
-            value = pin,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = pin,
             onValueChange = onPinChange,
             label = { Text("Contraseña / PIN") },
             placeholder = { Text("Clave de acceso") },

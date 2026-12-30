@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -197,7 +201,8 @@ fun KeyboardAwareDialog(
     border: BorderStroke? = null,
     dismissOnClickOutside: Boolean = true,
     horizontalPadding: Dp = 14.dp,
-    verticalPadding: Dp = 12.dp,
+    // Margen con el borde de la pantalla: las ventanas terminan un poco mas arriba.
+    verticalPadding: Dp = 18.dp,
     content: @Composable () -> Unit
 ) {
     Dialog(
@@ -213,7 +218,12 @@ fun KeyboardAwareDialog(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
+                // Inset del sistema con un minimo propio: cuando la ventana del dialogo no
+                // recibe los insets, los botones igual quedan separados del borde y de la barra
+                // de navegacion.
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.union(WindowInsets(bottom = 16.dp))
+                )
                 .imePadding()
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             contentAlignment = Alignment.Center
@@ -234,8 +244,10 @@ fun KeyboardAwareDialog(
                 tonalElevation = tonalElevation,
                 border = border,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    // widthIn va antes de fillMaxWidth: al reves, el ancho ya quedo
+                    // fijo y el maximo no limita nada (el dialogo se estiraba en tablet).
                     .widthIn(max = maxWidth)
+                    .fillMaxWidth()
                     .heightIn(max = maxHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -345,7 +357,7 @@ fun KeyboardAwareAlertDialog(
  * y los botones del formulario quedan detras del teclado.
  */
 @Composable
-private fun DialogImeResizeEffect() {
+internal fun DialogImeResizeEffect() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.parent as? DialogWindowProvider)?.window

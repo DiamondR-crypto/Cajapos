@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 private val DarkGlassColorScheme = darkColorScheme(
     primary = WinPrimary,
@@ -40,6 +41,21 @@ private val LightGlassColorScheme = lightColorScheme(
     error = WinError,
     onError = Color.White
 )
+
+/**
+ * Fondo de los campos de texto y de las barras de busqueda.
+ *
+ * Es opaco y no depende del fondo de la pantalla: asi el campo se ve igual de claro en los dos
+ * temas y no se pierde cuando la pantalla tiene un degradado o un color parecido.
+ */
+val MaterialTheme.campoFondo: Color
+    @Composable
+    get() = if (colorScheme.surface.luminance() > 0.5f) Color(0xFFF1F5F9) else Color(0xFF2A3B58)
+
+/** Borde de los campos: siempre visible sobre [campoFondo]. */
+val MaterialTheme.campoBorde: Color
+    @Composable
+    get() = if (colorScheme.surface.luminance() > 0.5f) Color(0xFF94A3B8) else Color(0xFF5B6B87)
 
 @Composable
 fun MyApplicationTheme(

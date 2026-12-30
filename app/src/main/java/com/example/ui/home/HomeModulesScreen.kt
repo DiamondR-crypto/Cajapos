@@ -114,7 +114,7 @@ fun HomeModulesScreen(
             item {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(
                         1.dp,
                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -267,7 +267,7 @@ fun HomeModulesScreen(
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                        containerColor = MaterialTheme.colorScheme.surface
                     ),
                     border = BorderStroke(
                         width = if (isExpanded) 1.5.dp else 1.dp,

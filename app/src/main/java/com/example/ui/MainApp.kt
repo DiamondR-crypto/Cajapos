@@ -17,10 +17,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,6 +52,7 @@ import com.example.ui.assistant.AssistantChatDialog
 import com.example.ui.components.CalculadoraDivisasDialog
 import com.example.ui.cashea.CasheaScreen
 import com.example.ui.customers.CustomersScreen
+import com.example.ui.theme.campoFondo
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.delivery.DeliveryNotesScreen
 import com.example.ui.expenses.ExpensesScreen
@@ -106,6 +111,10 @@ fun MainApp(viewModel: PosViewModel) {
             }
         )
     }
+
+    // Version minima que fija el panel de licencias: si la app quedo por debajo y el margen ya
+    // se cumplio, no deja seguir hasta actualizar. Si el chequeo fallo, no bloquea nunca.
+    com.example.ui.update.BloqueoPorVersionDialog(viewModel = viewModel)
 
     val isDeviceLimitBlocked by viewModel.isDeviceLimitBlocked.collectAsStateWithLifecycle()
     val maxDevices by viewModel.maxDevices.collectAsStateWithLifecycle()
@@ -179,6 +188,8 @@ fun MainApp(viewModel: PosViewModel) {
     val navController = rememberNavController()
     var showAssistantChat by remember { mutableStateOf(false) }
     var showStockAlertsDialog by remember { mutableStateOf(false) }
+    // Calculadora de dolares: solo consulta, no toca el cobro. Acceso rapido en la barra.
+    var showCalculadoraDivisas by remember { mutableStateOf(false) }
     var autoAlertBannerProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
     var isSidebarVisible by remember { mutableStateOf(false) } // Default hidden to give maximum screen space
     var isSidebarExpanded by remember { mutableStateOf(true) }
@@ -369,6 +380,10 @@ fun MainApp(viewModel: PosViewModel) {
         else -> items.find { it.route == currentRoute }?.title ?: "NOMA Suite"
     }
 
+    // Aviso de version nueva (no bloquea): se puede cerrar y seguir trabajando.
+    val hayVersionNueva by viewModel.hayVersionNueva.collectAsStateWithLifecycle()
+    var avisoVersionCerrado by remember { mutableStateOf(false) }
+
     val sinAnimaciones by viewModel.sinAnimaciones.collectAsStateWithLifecycle()
 
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
@@ -382,6 +397,20 @@ fun MainApp(viewModel: PosViewModel) {
             .fillMaxSize()
             .background(appBackgroundColor)
     ) {
+        if (hayVersionNueva && !avisoVersionCerrado) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
+                    .padding(bottom = 14.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                com.example.ui.update.AvisoVersionNueva(
+                    viewModel = viewModel,
+                    onDismiss = { avisoVersionCerrado = true }
+                )
+            }
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             // Fully Hidable & Collapsible Hierarchical Navigation Rail
             AnimatedVisibility(
@@ -393,7 +422,7 @@ fun MainApp(viewModel: PosViewModel) {
                     modifier = Modifier
                         .widthIn(min = if (isSidebarExpanded) 232.dp else 74.dp, max = if (isSidebarExpanded) 244.dp else 78.dp)
                         .fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     header = {
                         Column(
@@ -879,38 +908,30 @@ fun MainApp(viewModel: PosViewModel) {
                                     }
                                 }
 
-                                // Backup Mode status pill
+                                // Estado de la nube: solo el icono, sin texto, para no gastar ancho.
+                                // El color y el icono dicen el estado: verde conectado, rojo sin
+                                // conexion, y el nombre queda en la descripcion para lectores de pantalla.
                                 val isCloudSyncActive = backupMode == "SUPABASE" || backupMode == "GOOGLE_CLOUD"
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (isCloudSyncActive)
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    else
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(end = 16.dp)
+                                val nombreNube = when (backupMode) {
+                                    "SUPABASE" -> "Nube Supabase"
+                                    "GOOGLE_CLOUD" -> "Nube Google"
+                                    else -> "Offline"
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.campoFondo)
+                                        .semantics { contentDescription = "Estado de la nube: $nombreNube" },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            if (isCloudSyncActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
-                                            contentDescription = null,
-                                            tint = if (isCloudSyncActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = when (backupMode) {
-                                                "SUPABASE" -> "Nube Supabase"
-                                                "GOOGLE_CLOUD" -> "Nube Google"
-                                                else -> "Offline"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                                    Icon(
+                                        if (isCloudSyncActive) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (isCloudSyncActive) Color(0xFF059669) else Color(0xFFDC2626),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         )

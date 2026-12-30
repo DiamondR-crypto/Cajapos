@@ -16,5 +16,9 @@ data class SaleItem(
     val quantity: Double,
     val priceUsd: Double,
     val isTaxExempt: Boolean = false,
-    val commissionUsd: Double = 0.0
+    val commissionUsd: Double = 0.0,
+    // Garantia ofrecida en este renglon. Valor 0 = sin garantia.
+    val garantiaValor: Int = 0,
+    val garantiaUnidad: String = "",
+    val garantiaVencimiento: Long = 0L
 )

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Sale
 import com.example.ui.PosViewModel
@@ -193,7 +194,14 @@ fun DebtsAndRemindersDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
-                    selected = filterStatus == "PENDING",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "PENDING",
                     onClick = { filterStatus = "PENDING" },
                     label = { Text("Pendientes", fontSize = 11.5.sp) },
                     leadingIcon = {
@@ -201,7 +209,14 @@ fun DebtsAndRemindersDialog(
                     }
                 )
                 FilterChip(
-                    selected = filterStatus == "PAID",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "PAID",
                     onClick = { filterStatus = "PAID" },
                     label = { Text("Pagadas / Saldadas", fontSize = 11.5.sp) },
                     leadingIcon = {
@@ -209,7 +224,14 @@ fun DebtsAndRemindersDialog(
                     }
                 )
                 FilterChip(
-                    selected = filterStatus == "ALL",
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = filterStatus == "ALL",
                     onClick = { filterStatus = "ALL" },
                     label = { Text("Ver Todas", fontSize = 11.5.sp) }
                 )
@@ -653,7 +675,10 @@ fun DebtsAndRemindersDialog(
                                             horizontalArrangement = Arrangement.End
                                         ) {
                                             OutlinedButton(
-                                                onClick = { selectedInvoiceForPayment = invoice },
+colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = MaterialTheme.campoFondo
+                                                ),
+                                                                                                onClick = { selectedInvoiceForPayment = invoice },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                                 shape = RoundedCornerShape(8.dp)
@@ -721,7 +746,11 @@ fun DebtsAndRemindersDialog(
                     )
 
                     OutlinedTextField(
-                        value = paymentAmountInput,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = paymentAmountInput,
                         onValueChange = { paymentAmountInput = it },
                         label = { Text("Monto a Abonar / Cobrar (\$ USD)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -739,7 +768,14 @@ fun DebtsAndRemindersDialog(
                     ) {
                         listOf("Efectivo USD", "Pago Móvil", "Transferencia / Punto").forEach { m ->
                             FilterChip(
-                                selected = paymentMethod == m,
+colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.campoFondo,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                                                selected = paymentMethod == m,
                                 onClick = { paymentMethod = m },
                                 label = { Text(m, fontSize = 11.5.sp) }
                             )
@@ -747,7 +783,11 @@ fun DebtsAndRemindersDialog(
                     }
 
                     OutlinedTextField(
-                        value = paymentNotes,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = paymentNotes,
                         onValueChange = { paymentNotes = it },
                         label = { Text("Referencia o Nota de Cobro (Opcional)") },
                         placeholder = { Text("Ej: Ref Pago Móvil #1234") },
@@ -846,7 +886,11 @@ fun DebtsAndRemindersDialog(
                     }
 
                     OutlinedTextField(
-                        value = invoiceNotes,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.campoFondo,
+                            unfocusedContainerColor = MaterialTheme.campoFondo
+                        ),
+                                                value = invoiceNotes,
                         onValueChange = { invoiceNotes = it },
                         label = { Text("Notas de pago / Referencia bancaria") },
                         placeholder = { Text("Ej: Pagado vía transferencia banco Banesco...") },

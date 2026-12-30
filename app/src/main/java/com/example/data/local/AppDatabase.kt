@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 38,
+    version = 43,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -349,6 +349,70 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Notas de credito y de debito emitidas contra una factura. Se guardan el numero y el
+         * numero de control que devuelve la imprenta, para poder mostrarlas y no emitirlas dos veces.
+         */
+        /**
+         * Datos del comprobante de retencion de IVA e ISLR que el cliente aplico sobre la factura.
+         * Columnas nuevas con valor por defecto: no se toca nada existente.
+         */
+        /**
+         * Codigo de barras separado del SKU. Columna nueva con valor por defecto: los productos
+         * que ya existen conservan su codigo como SKU y quedan sin codigo de barras.
+         */
+        val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `products` ADD COLUMN `barcode` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaComprobante` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaFecha` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaBase` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaTotal` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaRetenido` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrComprobante` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrFecha` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrRetenido` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrRifAgente` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrPorcentaje` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIslrCodigoOperacion` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaCreditoNumero` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaCreditoControl` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaDebitoNumero` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `notaDebitoControl` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaUnidad` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sale_items` ADD COLUMN `garantiaVencimiento` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaValor` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `held_sale_items` ADD COLUMN `garantiaUnidad` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `paymentBiopagoBs` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `paymentCashBs` REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `paymentDivisasElectronicasUsd` REAL NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_38_39 = object : Migration(38, 39) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `pagoMovilEstado` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `pagoMovilReferencia` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `sales` ADD COLUMN `pagoMovilMensaje` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_37_38 = object : Migration(37, 38) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `sales` ADD COLUMN `anulada` INTEGER NOT NULL DEFAULT 0")
@@ -380,6 +444,11 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_34_35,
                     MIGRATION_35_36,
                     MIGRATION_36_37,
+                    MIGRATION_38_39,
+                    MIGRATION_42_43,
+                    MIGRATION_41_42,
+                    MIGRATION_40_41,
+                    MIGRATION_39_40,
                     MIGRATION_37_38
                 )
                 // Solo se permite el borrado para bases anteriores a la version 23, que no tienen

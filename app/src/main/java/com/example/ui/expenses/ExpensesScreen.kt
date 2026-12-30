@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Expense
 import com.example.ui.PosViewModel
 import com.example.ui.components.KeyboardAwareAlertDialog
@@ -201,7 +202,14 @@ fun ExpensesScreen(viewModel: PosViewModel) {
                 val categories = listOf("TODOS", "RENTA", "LUZ", "INTERNET", "SUELDOS", "MANTENIMIENTO", "OTROS")
                 categories.forEach { cat ->
                     FilterChip(
-                        selected = selectedCategoryFilter == cat,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedCategoryFilter == cat,
                         onClick = { selectedCategoryFilter = cat },
                         label = { Text(cat, fontSize = 11.5.sp, fontWeight = if (selectedCategoryFilter == cat) FontWeight.Bold else FontWeight.Normal) }
                     )
@@ -479,7 +487,14 @@ fun AddExpenseDialog(
                 ) {
                     categories.forEach { cat ->
                         FilterChip(
-                            selected = selectedCategory == cat,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, fontSize = 11.sp) }
                         )
@@ -488,7 +503,11 @@ fun AddExpenseDialog(
 
                 // Invoice Code / RIF Field
                 OutlinedTextField(
-                    value = invoiceNumberInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = invoiceNumberInput,
                     onValueChange = { invoiceNumberInput = it },
                     label = { Text("N° de Factura / RIF / Código Comprobante") },
                     placeholder = { Text("Ej: FAC-00912 o RIF J-12345678") },
@@ -500,7 +519,11 @@ fun AddExpenseDialog(
 
                 // Amount USD Field with Live Bs. Conversion
                 OutlinedTextField(
-                    value = amountUsdInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = amountUsdInput,
                     onValueChange = { amountUsdInput = it },
                     label = { Text("Monto del Gasto ($ USD)") },
                     placeholder = { Text("0.00") },
@@ -531,7 +554,14 @@ fun AddExpenseDialog(
                 ) {
                     listOf("Efectivo USD", "Pago Móvil", "Transferencia", "Punto").forEach { m ->
                         FilterChip(
-                            selected = paymentMethod == m,
+colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.campoFondo,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                                                        selected = paymentMethod == m,
                             onClick = { paymentMethod = m },
                             label = { Text(m, fontSize = 11.sp) }
                         )
@@ -540,7 +570,11 @@ fun AddExpenseDialog(
 
                 // Description / Notes
                 OutlinedTextField(
-                    value = descriptionInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = descriptionInput,
                     onValueChange = { descriptionInput = it },
                     label = { Text("Descripción o Detalle del Gasto") },
                     placeholder = { Text("Ej: Pago mensual de alquiler local comercial...") },

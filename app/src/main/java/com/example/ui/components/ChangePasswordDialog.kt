@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.ui.PosViewModel
 
 @Composable
@@ -153,7 +154,11 @@ fun ChangePasswordDialog(
 
                 // Current Password Input
                 OutlinedTextField(
-                    value = currentPassword,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = currentPassword,
                     onValueChange = {
                         currentPassword = it
                         errorMessage = ""
@@ -186,7 +191,11 @@ fun ChangePasswordDialog(
 
                 // New Password Input
                 OutlinedTextField(
-                    value = newPassword,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = newPassword,
                     onValueChange = {
                         newPassword = it
                         errorMessage = ""
@@ -219,7 +228,11 @@ fun ChangePasswordDialog(
 
                 // Confirm Password Input
                 OutlinedTextField(
-                    value = confirmPassword,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = confirmPassword,
                     onValueChange = {
                         confirmPassword = it
                         errorMessage = ""
@@ -326,7 +339,10 @@ fun ChangePasswordDialog(
                     secondWeight = 1.4f,
                     first = { mod ->
                         OutlinedButton(
-                            onClick = onDismissRequest,
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = onDismissRequest,
                             enabled = !isLoading,
                             modifier = mod.defaultMinSize(minHeight = 48.dp),
                             shape = RoundedCornerShape(12.dp)

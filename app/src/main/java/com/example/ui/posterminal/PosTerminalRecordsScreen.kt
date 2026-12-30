@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.PosTerminalRecord
 import com.example.ui.PosViewModel
 import com.example.ui.components.DateFilterUtils
@@ -122,7 +123,10 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { showExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.campoFondo
+                            ),
+                                                        onClick = { showExportDialog = true },
                             enabled = filteredRecords.isNotEmpty(),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -160,7 +164,11 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
 
             // Search & Status filter chips
             OutlinedTextField(
-                value = searchQuery,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                                value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Buscar recibo, referencia, aprobación o tarjeta...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -186,7 +194,14 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
                 val filterChips = listOf("TODOS", "APROBADA", "RECHAZADA", "ANULADA", "PENDIENTE")
                 items(filterChips) { st ->
                     FilterChip(
-                        selected = selectedStatusFilter == st,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedStatusFilter == st,
                         onClick = { selectedStatusFilter = st },
                         label = {
                             val labelTxt = when (st) {
@@ -402,7 +417,7 @@ private fun PosSummaryMiniCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
         modifier = modifier
     ) {
@@ -463,7 +478,7 @@ private fun PosTerminalRecordCard(
             .fillMaxWidth()
             .clickable { onEditClick() },
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {

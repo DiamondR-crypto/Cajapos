@@ -30,6 +30,11 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+    // Solo ARM: los telefonos y tablets reales. x86 era para emuladores y pesaba 23 MB.
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+
     val masterEnvProps = Properties()
     listOf(rootProject.file(".env.example"), rootProject.file(".env")).forEach { envFile ->
       if (envFile.exists()) {
@@ -141,10 +146,11 @@ dependencies {
   implementation(platform(libs.androidx.compose.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  // Lector de codigos de barra en la pantalla de productos.
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -179,9 +185,10 @@ dependencies {
   implementation(libs.logback.android)
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.firestore)
+  implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.barcode.scanning)
   implementation(libs.firebase.auth)
   implementation(libs.kotlinx.coroutines.play.services)
-  implementation(libs.mlkit.text.recognition)
   
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)

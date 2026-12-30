@@ -26,6 +26,7 @@ import com.example.data.local.PurchaseInvoice
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.data.local.Sale
+import com.example.utils.Garantia
 import com.example.data.local.SaleItem
 import com.example.data.local.Supplier
 import com.example.ui.components.TicketUtils
@@ -44,6 +45,28 @@ object PdfExportManager {
     private const val RIGHT_MARGIN = PAGE_WIDTH - 34f
     private const val CONTENT_WIDTH = RIGHT_MARGIN - LEFT_MARGIN
     private const val BOTTOM_LIMIT = PAGE_HEIGHT - 38f
+
+    /** Hoja de medicion: mas alta que cualquier documento real de una sola hoja. */
+    private const val ALTO_MEDICION = 12000
+
+    /** Alto minimo de una hoja ajustada, para que un ticket corto no quede como una tirilla. */
+    private const val ALTO_MINIMO = 240
+
+    /** Alto de la hoja unica cuando el documento se dibuja a imagen (pruebas de regresion visual). */
+    private const val ALTO_IMAGEN = 1700
+
+    /**
+     * Escala tipografica unica de los documentos: factura, presupuesto, nota de entrega y reporte.
+     * Todos usan estos tamanos y la misma familia, asi un documento no se ve distinto del otro.
+     */
+    private const val TEXTO_MINI = 7.5f
+    private const val TEXTO_CHICO = 8f
+    private const val TEXTO_BASE = 8.5f
+    private const val TEXTO_MEDIO = 9f
+    private const val TEXTO_DESTACADO = 9.5f
+    private const val TITULO_SECCION = 11f
+    private const val TITULO = 12f
+    private const val TITULO_GRANDE = 14.5f
 
     private val COLOR_NAVY = Color.parseColor("#0F172A")
     private val COLOR_INDIGO = Color.parseColor("#1E3A8A")
@@ -122,25 +145,52 @@ object PdfExportManager {
         }
     }
 
+    /** Un renglon del detalle de pagos: importe en dolares, en bolivares, o un texto suelto. */
+    private class PagoLinea(
+        val etiqueta: String,
+        var usd: Double?,
+        var bs: Double,
+        val libre: String? = null
+    )
+
     private class PagedPdfCanvas(
         private val storeName: String,
         private val runningHeaderTitle: String,
-        private val footerLeftLabel: String
+        private val footerLeftLabel: String,
+        /** Alto de la hoja. Se puede achicar para que el documento termine donde termina el contenido. */
+        private val alturaPagina: Int = PAGE_HEIGHT,
+        /**
+         * Dibuja sobre un bitmap en vez de un PDF. Es el mismo dibujo y el mismo builder: solo
+         * cambia donde se pinta, para poder revisar los documentos como imagen en las pruebas.
+         */
+        private val aImagen: Boolean = false
     ) {
+        /** Limite inferior del contenido en esta hoja. */
+        private val limiteInferior: Float = alturaPagina - 38f
+
         val pdfDocument = PdfDocument()
+        private var bitmap: Bitmap? = if (aImagen) {
+            Bitmap.createBitmap(PAGE_WIDTH, alturaPagina, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).drawColor(Color.WHITE)
+            }
+        } else {
+            null
+        }
         var pageNumber = 1
             private set
-        var currentPage: PdfDocument.Page = pdfDocument.startPage(
-            PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
-        )
+        var currentPage: PdfDocument.Page? = if (aImagen) {
+            null
+        } else {
+            pdfDocument.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create())
+        }
             private set
-        var canvas: Canvas = currentPage.canvas
+        var canvas: Canvas = bitmap?.let { Canvas(it) } ?: currentPage!!.canvas
             private set
         var y: Float = 26f
 
         private val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_MUTED
-            textSize = 8f
+            textSize = TEXTO_CHICO
         }
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_BORDER
@@ -148,19 +198,21 @@ object PdfExportManager {
         }
 
         fun ensureSpace(neededHeight: Float, onNewPage: ((Canvas) -> Unit)? = null): Boolean {
-            if (y + neededHeight <= BOTTOM_LIMIT) return false
+            if (y + neededHeight <= limiteInferior) return false
+            // En modo imagen la hoja es una sola y alta: no se corta el contenido.
+            if (aImagen) return false
             drawFooter()
-            pdfDocument.finishPage(currentPage)
+            currentPage?.let { pdfDocument.finishPage(it) }
             pageNumber++
             currentPage = pdfDocument.startPage(
-                PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+                PdfDocument.PageInfo.Builder(PAGE_WIDTH, alturaPagina, pageNumber).create()
             )
-            canvas = currentPage.canvas
+            canvas = currentPage!!.canvas
 
             // Running header
             val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = COLOR_TEXT_DARK
-                textSize = 8.5f
+                textSize = TEXTO_BASE
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             }
             canvas.drawText(
@@ -175,17 +227,47 @@ object PdfExportManager {
             return true
         }
 
-        fun drawFooter() {
+        /**
+         * Pie de pagina. En la ultima hoja de un documento de una sola pagina no se numera:
+         * "Pagina 1" solo tiene sentido cuando hay mas de una.
+         */
+        fun drawFooter(esUltima: Boolean = false) {
             footerPaint.textAlign = Paint.Align.LEFT
-            canvas.drawText(footerLeftLabel, LEFT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
+            canvas.drawText(footerLeftLabel, LEFT_MARGIN, alturaPagina - 18f, footerPaint)
+            if (esUltima && pageNumber == 1) return
             footerPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText("Página $pageNumber", RIGHT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
+            canvas.drawText("Página $pageNumber", RIGHT_MARGIN, alturaPagina - 18f, footerPaint)
         }
 
+        /** Cierra la hoja de medicion sin escribir nada. */
+        fun descartar() {
+            try {
+                pdfDocument.close()
+            } catch (_: Exception) {
+            }
+            bitmap?.recycle()
+        }
+
+        /** Donde termino el contenido: sirve para saber cuanto ocupa el documento. */
+        val altoContenido: Float get() = y
+
         fun finishAndSave(outputFile: File): File? {
+            if (aImagen) {
+                return try {
+                    drawFooter(esUltima = true)
+                    FileOutputStream(outputFile).use { salida ->
+                        bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, salida)
+                        salida.flush()
+                    }
+                    outputFile
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                }
+            }
             return try {
-                drawFooter()
-                pdfDocument.finishPage(currentPage)
+                drawFooter(esUltima = true)
+                currentPage?.let { pdfDocument.finishPage(it) }
                 FileOutputStream(outputFile).use { fos ->
                     pdfDocument.writeTo(fos)
                     fos.flush()
@@ -203,19 +285,96 @@ object PdfExportManager {
         }
     }
 
-    private fun loadStoreLogo(prefs: PreferencesManager): Bitmap? {
-        val path = prefs.storeLogoPath
-        if (path.isBlank()) return null
-        return try {
-            val file = File(path)
-            if (file.exists()) {
-                BitmapFactory.decodeFile(file.absolutePath)
-            } else null
-        } catch (_: Exception) {
-            null
+    /**
+     * Dibuja el documento dos veces: la primera en una hoja alta para medir cuanto ocupa, la
+     * segunda en una hoja del alto justo. Asi una factura corta no sale con media hoja en blanco.
+     * Si el contenido no entra en una hoja normal, se usa la hoja normal y pagina como siempre.
+     */
+    private fun renderAjustado(
+        outFile: File,
+        construir: (Int) -> PagedPdfCanvas,
+        dibujar: (PagedPdfCanvas) -> Unit,
+        aImagen: Boolean = false
+    ): File? {
+        if (aImagen) {
+            // Igual que el PDF: primero se mide en una hoja alta y despues se dibuja en una hoja
+            // del alto justo, para que la imagen muestre el mismo recorte que el documento real.
+            val medidor = construir(ALTO_IMAGEN)
+            dibujar(medidor)
+            val altoContenido = medidor.altoContenido
+            medidor.descartar()
+            val alto = (altoContenido + 34f).toInt().coerceAtLeast(ALTO_MINIMO)
+            val paged = construir(alto)
+            dibujar(paged)
+            return paged.finishAndSave(outFile)
         }
+        val medidor = construir(ALTO_MEDICION)
+        dibujar(medidor)
+        val altoContenido = medidor.altoContenido
+        medidor.descartar()
+        val alto = if (altoContenido + 34f <= PAGE_HEIGHT) {
+            (altoContenido + 34f).toInt().coerceAtLeast(ALTO_MINIMO)
+        } else {
+            PAGE_HEIGHT
+        }
+        val paged = construir(alto)
+        dibujar(paged)
+        return paged.finishAndSave(outFile)
     }
 
+    private fun loadStoreLogo(prefs: PreferencesManager): Bitmap? {
+        val path = prefs.storeLogoPath
+        if (path.isNotBlank()) {
+            try {
+                val file = File(path)
+                if (file.exists()) {
+                    BitmapFactory.decodeFile(file.absolutePath)?.let { return it }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        // La app tambien guarda el logo como data URL para sincronizarlo entre cajas: si no hay
+        // archivo, se usa ese, para que el documento salga con logo igual.
+        val dataUrl = prefs.storeLogoDataUrl
+        if (dataUrl.startsWith("data:", ignoreCase = true)) {
+            return try {
+                val base64 = dataUrl.substringAfter(",", "")
+                if (base64.isBlank()) null else {
+                    val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
+    }
+
+    /** Momento real de la emision: el que informo la imprenta al asignar, o el de la venta. */
+    private fun fechaDeEmision(sale: Sale): Date {
+        val texto = sale.fiscalAssignedAt.trim()
+        if (texto.isNotEmpty()) {
+            val formatos = listOf(
+                "dd/MM/yyyy hh:mm:ss a", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy hh:mm a",
+                "dd/MM/yyyy HH:mm", "dd/MM/yyyy"
+            )
+            for (formato in formatos) {
+                try {
+                    val sdf = SimpleDateFormat(formato, Locale.getDefault())
+                    sdf.isLenient = true
+                    sdf.parse(texto)?.let { return it }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return Date(sale.timestamp)
+    }
+
+    /**
+     * Encabezado de todos los documentos: logo y datos del emisor a la izquierda, y el bloque del
+     * documento a la derecha. Es el mismo dibujo para factura, presupuesto, nota de entrega y
+     * reportes, para que todos se vean de la misma familia.
+     */
     private fun drawStoreHeaderBanner(
         canvas: Canvas,
         prefs: PreferencesManager,
@@ -224,69 +383,62 @@ object PdfExportManager {
         documentRightSecondary: String
     ): Float {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val bannerTop = 24f
-        val bannerHeight = 76f
-        paint.color = COLOR_NAVY
-        canvas.drawRoundRect(
-            RectF(LEFT_MARGIN, bannerTop, RIGHT_MARGIN, bannerTop + bannerHeight),
-            8f,
-            8f,
-            paint
+        val arriba = 30f
+        val logoBitmap = loadStoreLogo(prefs)
+        val logoAncho = if (logoBitmap != null) 64f else 0f
+        if (logoBitmap != null) {
+            canvas.drawBitmap(
+                logoBitmap, null,
+                RectF(LEFT_MARGIN, arriba, LEFT_MARGIN + logoAncho, arriba + 42f), paint
+            )
+            logoBitmap.recycle()
+        }
+        val textoX = LEFT_MARGIN + if (logoBitmap != null) logoAncho + 14f else 0f
+        val anchoEmisor = RIGHT_MARGIN - 190f - textoX
+
+        paint.textAlign = Paint.Align.LEFT
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TITULO_GRANDE
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        canvas.drawText(
+            ellipsizeText(prefs.storeName.ifBlank { "MI COMERCIO" }, paint, anchoEmisor),
+            textoX, arriba + 12f, paint
         )
 
-        val logoBitmap = loadStoreLogo(prefs)
-        var textStartX = LEFT_MARGIN + 14f
-        if (logoBitmap != null) {
-            val logoSize = 54f
-            val logoRect = RectF(
-                LEFT_MARGIN + 12f,
-                bannerTop + 11f,
-                LEFT_MARGIN + 12f + logoSize,
-                bannerTop + 11f + logoSize
-            )
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            canvas.drawRoundRect(logoRect, 6f, 6f, bgPaint)
-            canvas.drawBitmap(logoBitmap, null, logoRect, null)
-            logoBitmap.recycle()
-            textStartX = LEFT_MARGIN + 12f + logoSize + 12f
-        }
-
-        val storeName = prefs.storeName.ifBlank { "MI COMERCIO POS" }.uppercase(Locale.getDefault())
-        paint.color = Color.WHITE
-        paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 14.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(ellipsizeText(storeName, paint, 285f), textStartX, bannerTop + 23f, paint)
-
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.parseColor("#CBD5E1")
-        val rifStr = "RIF: ${prefs.storeRif.ifBlank { "J-00000000-0" }}"
-        val phoneStr = if (prefs.storePhone.isNotBlank()) " • Telf: ${prefs.storePhone}" else ""
-        canvas.drawText(ellipsizeText("$rifStr$phoneStr", paint, 285f), textStartX, bannerTop + 39f, paint)
+        paint.color = COLOR_TEXT_DARK
+        canvas.drawText("RIF: ${prefs.storeRif.ifBlank { "—" }}", textoX, arriba + 25f, paint)
 
-        if (prefs.storeAddress.isNotBlank()) {
-            canvas.drawText(ellipsizeText(prefs.storeAddress, paint, 285f), textStartX, bannerTop + 52f, paint)
-        }
+        paint.textSize = TEXTO_CHICO
+        val domicilio = createStaticLayout(
+            "Domicilio Fiscal: ${prefs.storeAddress.ifBlank { "—" }}",
+            TextPaint(paint), anchoEmisor.toInt()
+        )
+        canvas.save()
+        canvas.translate(textoX, arriba + 29f)
+        domicilio.draw(canvas)
+        canvas.restore()
+        val emisorY = arriba + 29f + domicilio.height + 2f
+        canvas.drawText("Tel: ${prefs.storePhone.ifBlank { "—" }}", textoX, emisorY + 8f, paint)
 
-        paint.textSize = 8f
-        paint.color = Color.parseColor("#93C5FD")
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(documentTitle, textStartX, bannerTop + 66f, paint)
-
-        // Right-aligned doc identifier
         paint.textAlign = Paint.Align.RIGHT
-        paint.color = Color.WHITE
-        paint.textSize = 12.5f
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(documentRightPrimary, RIGHT_MARGIN - 14f, bannerTop + 32f, paint)
+        canvas.drawText(documentTitle, RIGHT_MARGIN, arriba + 12f, paint)
 
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.parseColor("#E2E8F0")
-        canvas.drawText(documentRightSecondary, RIGHT_MARGIN - 14f, bannerTop + 48f, paint)
+        paint.color = COLOR_TEXT_DARK
+        canvas.drawText(documentRightPrimary, RIGHT_MARGIN, arriba + 26f, paint)
+        canvas.drawText(documentRightSecondary, RIGHT_MARGIN, arriba + 37f, paint)
 
-        return bannerTop + bannerHeight + 10f
+        val abajo = maxOf(emisorY + 14f, arriba + 44f)
+        paint.color = COLOR_BORDER
+        paint.strokeWidth = 0.8f
+        canvas.drawLine(LEFT_MARGIN, abajo, RIGHT_MARGIN, abajo, paint)
+        return abajo + 12f
     }
 
     private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
@@ -324,354 +476,374 @@ object PdfExportManager {
         sale: Sale,
         items: List<SaleItem>,
         customerPhone: String = "",
-        customerAddress: String = ""
+        customerAddress: String = "",
+        /** Dibuja a imagen en vez de PDF, para revisar el documento en las pruebas. */
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sdfDateOnly = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
         val rate = if (sale.rateBcv > 0.001) sale.rateBcv else 1.0
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Factura #${sale.id}",
             footerLeftLabel = if (prefs.isFiscalPrinter) {
                 "Comprobante Fiscal N° ${String.format(Locale.getDefault(), "%08d", sale.id)} • $storeLabel"
             } else {
                 "Documento de Control Interno • No válido como factura fiscal"
-            }
+            },
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
-
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val docBadge = if (prefs.isFiscalPrinter) {
-            "SENIAT • FACTURA FISCAL (${prefs.fiscalPrinterBrand.ifBlank { "FISCAL" }})"
-        } else {
-            "COMPROBANTE DE VENTA • CONTROL INTERNO"
-        }
+        val azulHka = Color.parseColor("#2E75B6")
+        val grisBorde = Color.parseColor("#B6C2CE")
+        val logo = loadStoreLogo(prefs)
+        val hayFiscal = sale.fiscalDocNumber.isNotBlank()
+        val sdfHora = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
+        val totalBs = if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate
 
-        paged.y = drawStoreHeaderBanner(
-            canvas = paged.canvas,
-            prefs = prefs,
-            documentTitle = docBadge,
-            documentRightPrimary = "FACTURA N° #${sale.id}",
-            documentRightSecondary = "Fecha: ${sdfDateTime.format(Date(sale.timestamp))}"
+        // ---------- Encabezado: emisor a la izquierda, bloque del documento a la derecha ----------
+        val arriba = 34f
+        val logoAncho = if (logo != null) 64f else 0f
+        if (logo != null) {
+            paged.canvas.drawBitmap(
+                logo, null,
+                RectF(LEFT_MARGIN, arriba, LEFT_MARGIN + logoAncho, arriba + 42f), paint
+            )
+        }
+        val textoX = LEFT_MARGIN + if (logo != null) logoAncho + 14f else 0f
+        val anchoEmisor = RIGHT_MARGIN - 190f - textoX
+
+        paint.textAlign = Paint.Align.LEFT
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TITULO_GRANDE
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paged.canvas.drawText(ellipsizeText(storeLabel, paint, anchoEmisor), textoX, arriba + 12f, paint)
+
+        paint.textSize = TEXTO_BASE
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        paged.canvas.drawText("RIF: ${prefs.storeRif.ifBlank { "—" }}", textoX, arriba + 25f, paint)
+
+        paint.textSize = TEXTO_CHICO
+        val domicilio = createStaticLayout(
+            "Domicilio Fiscal: ${prefs.storeAddress.ifBlank { "—" }}",
+            TextPaint(paint), anchoEmisor.toInt()
+        )
+        paged.canvas.save()
+        paged.canvas.translate(textoX, arriba + 29f)
+        domicilio.draw(paged.canvas)
+        paged.canvas.restore()
+        var emisorY = arriba + 29f + domicilio.height + 2f
+        paged.canvas.drawText("Tel: ${prefs.storePhone.ifBlank { "—" }}", textoX, emisorY + 8f, paint)
+        emisorY += 19f
+        paged.canvas.drawText(
+            "Cod. Operación: ${sale.cashRegisterNumber.ifBlank { "01" }} • Cajero: ${sale.cashierName.ifBlank { "Cajero" }}",
+            textoX, emisorY, paint
         )
 
-        // Legal Notice strip
-        val noticeBg = if (prefs.isFiscalPrinter) COLOR_EMERALD_BG else COLOR_AMBER_BG
-        val noticeTextCol = if (prefs.isFiscalPrinter) COLOR_EMERALD else COLOR_AMBER
-        paint.color = noticeBg
-        paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, paint)
-        paint.color = noticeTextCol
-        paint.textSize = 8f
+        paint.textAlign = Paint.Align.RIGHT
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TITULO_GRANDE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paint.textAlign = Paint.Align.CENTER
-        val noticeMsg = if (prefs.isFiscalPrinter) {
-            String.format(Locale.getDefault(), "COMPROBANTE FISCAL AUTORIZADO N° %08d • TASA BCV: Bs. %.2f", sale.id, rate)
-        } else {
-            "SOLO PARA USO INTERNO / CONTROL DE VENTAS • NO VÁLIDO COMO FACTURA FISCAL • TASA BCV: Bs. ${String.format(Locale.US, "%.2f", rate)}"
-        }
-        paged.canvas.drawText(noticeMsg, PAGE_WIDTH / 2f, paged.y + 13f, paint)
-        paged.y += 28f
-
-        // Two Metadata Boxes: Document vs Customer
-        val boxGap = 10f
-        val boxW = (CONTENT_WIDTH - boxGap) / 2f
-        val metaH = 68f
-        val leftBox = RectF(LEFT_MARGIN, paged.y, LEFT_MARGIN + boxW, paged.y + metaH)
-        val rightBox = RectF(LEFT_MARGIN + boxW + boxGap, paged.y, RIGHT_MARGIN, paged.y + metaH)
-
-        for (rect in listOf(leftBox, rightBox)) {
-            paint.style = Paint.Style.FILL
-            paint.color = COLOR_ROW_ALT
-            paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.color = COLOR_BORDER
-            paint.strokeWidth = 0.8f
-            paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
-        }
-        paint.style = Paint.Style.FILL
-        paint.textAlign = Paint.Align.LEFT
-
-        // Left Box: Document info
-        val cashierDisplay = sale.cashierName.ifBlank { "Cajero" }
-        val regDisplay = sale.cashRegisterNumber.ifBlank { prefs.cashRegisterNumber.ifBlank { "01" } }
-        paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paged.canvas.drawText("DATOS DE OPERACIÓN", leftBox.left + 10f, leftBox.top + 14f, paint)
+        paged.canvas.drawText(if (hayFiscal) "FACTURA" else "COMPROBANTE", RIGHT_MARGIN, arriba + 12f, paint)
 
         paint.color = COLOR_TEXT_DARK
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paged.canvas.drawText("Comprobante: #${sale.id}", leftBox.left + 10f, leftBox.top + 28f, paint)
-        paged.canvas.drawText("Emisión: ${sdfDateTime.format(Date(sale.timestamp))}", leftBox.left + 10f, leftBox.top + 41f, paint)
-        paged.canvas.drawText("Caja: $regDisplay  •  Cajero(a): $cashierDisplay", leftBox.left + 10f, leftBox.top + 54f, paint)
+        var derechaY = arriba + 26f
+        fun lineaDerecha(texto: String) {
+            paged.canvas.drawText(texto, RIGHT_MARGIN, derechaY, paint)
+            derechaY += 11f
+        }
+        lineaDerecha("N° de Documento: ${if (hayFiscal) sale.fiscalDocNumber else "—"}")
+        val fechaEmision = fechaDeEmision(sale)
+        lineaDerecha("Fecha de Emisión: ${sdfDateOnly.format(fechaEmision)}")
+        lineaDerecha("Hora de Emisión: ${sdfHora.format(fechaEmision)}")
+        lineaDerecha("Fecha de Vencimiento: ${sdfDateOnly.format(fechaEmision)}")
+        lineaDerecha("N° de Control: ${if (hayFiscal) sale.fiscalControlNumber.ifBlank { "—" } else "—"}")
+        lineaDerecha("Fecha de Asignación: ${if (hayFiscal) sale.fiscalAssignedAt.ifBlank { "—" } else "—"}")
 
-        // Right Box: Customer info
-        paint.color = COLOR_INDIGO
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paged.canvas.drawText("DATOS DEL CLIENTE", rightBox.left + 10f, rightBox.top + 14f, paint)
+        paged.y = maxOf(emisorY + 8f, derechaY + 2f)
+        paint.color = grisBorde
+        paint.strokeWidth = 0.8f
+        paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
+        paged.y += 10f
 
-        paint.color = COLOR_TEXT_DARK
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        val custName = sale.customerName.ifBlank { "Consumidor Final" }
-        paged.canvas.drawText(ellipsizeText(custName, paint, boxW - 20f), rightBox.left + 10f, rightBox.top + 28f, paint)
-
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        val custDoc = sale.customerDocument.ifBlank { "V-00000000" }
-        val phonePart = if (customerPhone.isNotBlank()) " • Telf: $customerPhone" else ""
-        paged.canvas.drawText(ellipsizeText("CI/RIF: $custDoc$phonePart", paint, boxW - 20f), rightBox.left + 10f, rightBox.top + 41f, paint)
-        val extraInfo = if (customerAddress.isNotBlank()) customerAddress else "Moneda ref.: Dólar USD / Bolívares Bs."
-        paged.canvas.drawText(ellipsizeText(extraInfo, paint, boxW - 20f), rightBox.left + 10f, rightBox.top + 54f, paint)
-
-        paged.y += metaH + 14f
-
-        // Section: Items Table
-        fun drawItemsHeader(c: Canvas) {
-            val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = COLOR_NAVY
-            c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
-            p.color = Color.WHITE
-            p.textSize = 8.5f
-            p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-
-            p.textAlign = Paint.Align.CENTER
-            c.drawText("Cant.", LEFT_MARGIN + 22f, paged.y + 13f, p)
-            p.textAlign = Paint.Align.LEFT
-            c.drawText("Descripción del Producto", LEFT_MARGIN + 48f, paged.y + 13f, p)
-            p.textAlign = Paint.Align.CENTER
-            c.drawText("Imp.", LEFT_MARGIN + 318f, paged.y + 13f, p)
-            p.textAlign = Paint.Align.RIGHT
-            c.drawText("P. Unit ($)", LEFT_MARGIN + 392f, paged.y + 13f, p)
-            c.drawText("Total ($)", LEFT_MARGIN + 455f, paged.y + 13f, p)
-            c.drawText("Total (Bs.)", RIGHT_MARGIN - 8f, paged.y + 13f, p)
+        // Sin emisión fiscal el documento no puede presentarse como factura.
+        if (!hayFiscal) {
+            val avisoRect = RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f)
+            paint.color = COLOR_AMBER_BG
+            paged.canvas.drawRect(avisoRect, paint)
+            paint.color = COLOR_AMBER
+            paint.textSize = TEXTO_CHICO
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textAlign = Paint.Align.CENTER
+            paged.canvas.drawText(
+                "SOLO PARA USO INTERNO • CONTROL DE VENTAS • NO VÁLIDO COMO FACTURA FISCAL",
+                PAGE_WIDTH / 2f, paged.y + 11f, paint
+            )
             paged.y += 22f
         }
 
-        drawItemsHeader(paged.canvas)
+        // ---------- Datos del receptor ----------
+        val cajaAlto = 56f
+        val cajaRect = RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + cajaAlto)
+        paint.color = grisBorde
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.8f
+        paged.canvas.drawRect(cajaRect, paint)
+        paint.style = Paint.Style.FILL
 
-        val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_TEXT_DARK
-            textSize = 8.5f
+        paint.textAlign = Paint.Align.LEFT
+        paint.color = COLOR_TEXT_DARK
+        paint.textSize = TEXTO_CHICO
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paged.canvas.drawText("Datos de Receptor:", LEFT_MARGIN + 6f, paged.y + 11f, paint)
+
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        val colDerX = LEFT_MARGIN + 262f
+        var filaY = paged.y + 24f
+        paged.canvas.drawText(
+            ellipsizeText("Razón Social: ${sale.customerName.ifBlank { "Consumidor Final" }}", paint, 250f),
+            LEFT_MARGIN + 6f, filaY, paint
+        )
+        paged.canvas.drawText("RIF: ${sale.customerDocument.ifBlank { "—" }}", colDerX, filaY, paint)
+        filaY += 11f
+        paged.canvas.drawText(
+            ellipsizeText("Dirección: ${customerAddress.ifBlank { "No especificada" }}", paint, 250f),
+            LEFT_MARGIN + 6f, filaY, paint
+        )
+        paged.canvas.drawText(
+            ellipsizeText("Correo: ${sale.customerEmail.ifBlank { customerPhone.ifBlank { "—" } }}", paint, 250f),
+            colDerX, filaY, paint
+        )
+        filaY += 11f
+        paged.canvas.drawText("Condición de Pago: ${if (sale.paymentCreditUsd > 0.001) "Crédito" else "Inmediato"}", LEFT_MARGIN + 6f, filaY, paint)
+        paged.canvas.drawText("Teléfono: ${customerPhone.ifBlank { "—" }}", colDerX, filaY, paint)
+
+        paged.y += cajaAlto + 12f
+
+        // ---------- Tabla de renglones ----------
+        val colCodigo = LEFT_MARGIN
+        val colDesc = LEFT_MARGIN + 44f
+        val colCant = LEFT_MARGIN + 236f
+        val colPrecio = LEFT_MARGIN + 296f
+        val colRecargo = LEFT_MARGIN + 344f
+        val colSubtotal = LEFT_MARGIN + 392f
+        val colDescuento = LEFT_MARGIN + 440f
+        val colAlicuota = LEFT_MARGIN + 478f
+
+        fun dibujarEncabezadoTabla(c: Canvas) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = azulHka
+            c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 24f, p)
+            p.color = Color.WHITE
+            p.textSize = TEXTO_MINI
+            p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            p.textAlign = Paint.Align.LEFT
+            c.drawText("Código", colCodigo + 3f, paged.y + 15f, p)
+            c.drawText("Descripción", colDesc + 3f, paged.y + 15f, p)
+            p.textAlign = Paint.Align.RIGHT
+            c.drawText("Cant.", colCant, paged.y + 15f, p)
+            c.drawText("Precio", colPrecio, paged.y + 10f, p)
+            c.drawText("Unitario", colPrecio, paged.y + 19f, p)
+            c.drawText("Recargo", colRecargo, paged.y + 15f, p)
+            c.drawText("SubTotal", colSubtotal, paged.y + 10f, p)
+            c.drawText("Item", colSubtotal, paged.y + 19f, p)
+            c.drawText("Descuento", colDescuento, paged.y + 15f, p)
+            c.drawText("Alícuota", colAlicuota, paged.y + 10f, p)
+            c.drawText("IVA", colAlicuota, paged.y + 19f, p)
+            c.drawText("Total Item", RIGHT_MARGIN - 3f, paged.y + 15f, p)
+            paged.y += 24f
         }
 
-        items.forEachIndexed { index, item ->
-            val descText = item.productName.ifBlank { "Producto" }
-            val descLayout = createStaticLayout(descText, itemTextPaint, 240)
-            val rowH = maxOf(18f, descLayout.height + 8f)
+        dibujarEncabezadoTabla(paged.canvas)
 
-            paged.ensureSpace(rowH + 6f) { newCanvas ->
-                drawItemsHeader(newCanvas)
-            }
-
-            if (index % 2 == 1) {
-                paint.color = COLOR_ROW_ALT
-                paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + rowH, paint)
-            }
-
-            val textBaseline = paged.y + 12f
+        paint.textSize = TEXTO_MINI
+        items.forEach { item ->
+            paged.ensureSpace(18f) { dibujarEncabezadoTabla(it) }
+            val lineaUsd = item.priceUsd * item.quantity
+            val lineaBs = lineaUsd * rate
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paint.textAlign = Paint.Align.CENTER
-            paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, textBaseline, paint)
-
-            // Wrapped description
-            paged.canvas.save()
-            paged.canvas.translate(LEFT_MARGIN + 48f, paged.y + 4f)
-            descLayout.draw(paged.canvas)
-            paged.canvas.restore()
-
-            // Tax flag
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 7.5f
-            if (item.isTaxExempt) {
-                paint.color = COLOR_EMERALD
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                paged.canvas.drawText("Exento", LEFT_MARGIN + 318f, textBaseline, paint)
-            } else {
-                paint.color = COLOR_TEXT_MUTED
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                paged.canvas.drawText("IVA 16%", LEFT_MARGIN + 318f, textBaseline, paint)
-            }
-
-            val lineTotalUsd = item.priceUsd * item.quantity
-            val lineTotalBs = lineTotalUsd * rate
-
-            paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
-            paint.textAlign = Paint.Align.RIGHT
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paged.canvas.drawText(fmtUsd(item.priceUsd), LEFT_MARGIN + 392f, textBaseline, paint)
-            paged.canvas.drawText(fmtUsd(lineTotalUsd), LEFT_MARGIN + 455f, textBaseline, paint)
+            paint.textAlign = Paint.Align.LEFT
+            paged.canvas.drawText(item.productId.toString(), colCodigo + 3f, paged.y + 11f, paint)
+            paged.canvas.drawText(
+                ellipsizeText(item.productName.ifBlank { "Producto" }, paint, 180f),
+                colDesc + 3f, paged.y + 11f, paint
+            )
+            paint.textAlign = Paint.Align.RIGHT
+            paged.canvas.drawText(fmtQty(item.quantity), colCant, paged.y + 11f, paint)
+            paged.canvas.drawText(fmtBs(item.priceUsd), colPrecio, paged.y + 11f, paint)
+            paged.canvas.drawText(fmtBs(0.0), colRecargo, paged.y + 11f, paint)
+            paged.canvas.drawText(fmtBs(lineaBs), colSubtotal, paged.y + 11f, paint)
+            paged.canvas.drawText(fmtBs(0.0), colDescuento, paged.y + 11f, paint)
+            paged.canvas.drawText(if (item.isTaxExempt) "(E)" else "(G)", colAlicuota, paged.y + 11f, paint)
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paged.canvas.drawText(fmtBs(lineTotalBs), RIGHT_MARGIN - 8f, textBaseline, paint)
-
-            paged.y += rowH
-            paint.color = COLOR_HEADER_BG
+            paged.canvas.drawText(fmtBs(lineaBs), RIGHT_MARGIN - 3f, paged.y + 11f, paint)
+            paged.y += 16f
+            paint.color = grisBorde
             paint.strokeWidth = 0.5f
             paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
         }
+        paged.y += 12f
 
-        paged.y += 14f
-        paged.ensureSpace(175f)
+        // ---------- Formas de pago y totales ----------
+        val bloqueY = paged.y
+        val anchoFormas = 190f
+        val xTotUsd = LEFT_MARGIN + anchoFormas + 10f
+        val xTotBs = RIGHT_MARGIN - 168f
 
-        // Bottom Split: Payments (Left) & Fiscal Totals (Right)
-        val splitTop = paged.y
-        val payBoxW = 245f
-        val totBoxX = LEFT_MARGIN + payBoxW + 14f
-        val totBoxW = RIGHT_MARGIN - totBoxX
-
-        // --- Left: Payment Methods Breakdown ---
-        var payY = splitTop
-        paint.color = COLOR_ROW_ALT
-        val payEntries = mutableListOf<Pair<String, String>>()
-        if (sale.paymentCashUsd > 0.001) {
-            payEntries.add("Efectivo USD" to "${fmtUsd(sale.paymentCashUsd)} (${fmtBs(sale.paymentCashUsd * rate)})")
-        }
-        if (sale.paymentMobileBs > 0.001) {
-            payEntries.add("Pago Móvil" to fmtBs(sale.paymentMobileBs))
-        }
-        if (sale.paymentCardBs > 0.001) {
-            payEntries.add("Punto / Tarjeta" to fmtBs(sale.paymentCardBs))
-        }
-        if (sale.paymentCasheaUsd > 0.001) {
-            payEntries.add("Cashea" to "${fmtUsd(sale.paymentCasheaUsd)} (${fmtBs(sale.paymentCasheaUsd * rate)})")
-        }
-        if (sale.paymentCreditUsd > 0.001) {
-            val statusStr = if (sale.isCreditPaid) "PAGADO" else "PENDIENTE"
-            payEntries.add("Crédito ($statusStr)" to fmtUsd(sale.paymentCreditUsd))
-            if (!sale.isCreditPaid) {
-                val pendingUsd = (sale.paymentCreditUsd - sale.creditPaidAmountUsd).coerceAtLeast(0.0)
-                payEntries.add("Saldo Pendiente" to "${fmtUsd(pendingUsd)} (${fmtBs(pendingUsd * rate)})")
-            }
-            if (sale.creditDueDate > 0L) {
-                payEntries.add("Vencimiento Crédito" to sdfDateOnly.format(Date(sale.creditDueDate)))
-            }
-        }
-        if (payEntries.isEmpty()) {
-            payEntries.add("Contado" to fmtBs(if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate))
-        }
-
-        val payBoxH = 28f + (payEntries.size * 15f)
-        val payRect = RectF(LEFT_MARGIN, payY, LEFT_MARGIN + payBoxW, payY + payBoxH)
-        paint.style = Paint.Style.FILL
-        paint.color = COLOR_ROW_ALT
-        paged.canvas.drawRoundRect(payRect, 6f, 6f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.color = COLOR_BORDER
-        paint.strokeWidth = 0.8f
-        paged.canvas.drawRoundRect(payRect, 6f, 6f, paint)
-        paint.style = Paint.Style.FILL
-
-        paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
-        paged.canvas.drawText("DETALLE DE PAGOS RECIBIDOS", LEFT_MARGIN + 10f, payY + 15f, paint)
-        payY += 26f
-
-        payEntries.forEach { (label, valStr) ->
-            paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.textAlign = Paint.Align.LEFT
-            paged.canvas.drawText(label, LEFT_MARGIN + 10f, payY, paint)
-
-            paint.color = COLOR_TEXT_DARK
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paint.textAlign = Paint.Align.RIGHT
-            paged.canvas.drawText(valStr, LEFT_MARGIN + payBoxW - 10f, payY, paint)
-            payY += 15f
-        }
-
-        // --- Right: Fiscal Totals ---
-        var totY = splitTop
-        val baseTaxableBs = sale.baseTaxableUsd * rate
-        val baseExemptBs = sale.baseExemptUsd * rate
-        val discountBs = sale.discountUsd * rate
-        val ivaBs = sale.ivaUsd * rate
-        val igtfBs = if (sale.igtfBs > 0.001) sale.igtfBs else sale.igtfUsd * rate
-        val totalBs = if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate
-
-        fun drawTotalLine(label: String, usdVal: String, bsVal: String, color: Int = COLOR_TEXT_DARK) {
-            paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 8.5f
-            paint.color = COLOR_TEXT_MUTED
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paged.canvas.drawText(label, totBoxX + 4f, totY + 10f, paint)
-
-            paint.textAlign = Paint.Align.RIGHT
-            paint.color = color
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paged.canvas.drawText("$usdVal  |  $bsVal", RIGHT_MARGIN - 4f, totY + 10f, paint)
-            totY += 16f
-        }
-
-        drawTotalLine("Base Gravable (16%):", fmtUsd(sale.baseTaxableUsd), fmtBs(baseTaxableBs))
-        if (sale.baseExemptUsd > 0.001) {
-            drawTotalLine("Monto Exento (0%):", fmtUsd(sale.baseExemptUsd), fmtBs(baseExemptBs), COLOR_EMERALD)
-        }
-        if (sale.discountUsd > 0.001) {
-            drawTotalLine("Descuento (pre-IVA):", "-${fmtUsd(sale.discountUsd)}", "-${fmtBs(discountBs)}", COLOR_RED)
-        }
-        drawTotalLine("IVA (16%):", fmtUsd(sale.ivaUsd), fmtBs(ivaBs), COLOR_INDIGO)
-        if (sale.igtfUsd > 0.001 || igtfBs > 0.001) {
-            drawTotalLine("IGTF (3% Divisas):", fmtUsd(sale.igtfUsd), fmtBs(igtfBs), COLOR_AMBER)
-        }
-        if (sale.retencionIvaUsd > 0.001) {
-            drawTotalLine("Retención IVA:", "-${fmtUsd(sale.retencionIvaUsd)}", "-${fmtBs(sale.retencionIvaUsd * rate)}", COLOR_RED)
-        }
-        if (sale.retencionIslrUsd > 0.001) {
-            drawTotalLine("Retención ISLR:", "-${fmtUsd(sale.retencionIslrUsd)}", "-${fmtBs(sale.retencionIslrUsd * rate)}", COLOR_RED)
-        }
-
-        totY += 4f
-        val grandRect = RectF(totBoxX, totY, RIGHT_MARGIN, totY + 42f)
-        paint.color = COLOR_NAVY
-        paged.canvas.drawRoundRect(grandRect, 6f, 6f, paint)
-
-        paint.color = Color.WHITE
-        paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9.5f
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paged.canvas.drawText("TOTAL FACTURA", totBoxX + 10f, totY + 18f, paint)
+        paged.canvas.drawText("Formas de Pago:", LEFT_MARGIN, bloqueY + 9f, paint)
+        paint.color = azulHka
+        paged.canvas.drawLine(LEFT_MARGIN, bloqueY + 13f, LEFT_MARGIN + anchoFormas, bloqueY + 13f, paint)
 
-        paint.textSize = 8f
+        val filasPago = mutableListOf<Triple<String, Double, String>>()
+        if (sale.paymentCashUsd > 0.001) filasPago.add(Triple("Efectivo Divisas", sale.paymentCashUsd, "USD"))
+        if (sale.paymentMobileBs > 0.001) filasPago.add(Triple("Pago Movil", sale.paymentMobileBs, "VES"))
+        if (sale.paymentCardBs > 0.001) filasPago.add(Triple("Punto de Venta", sale.paymentCardBs, "VES"))
+        if (sale.paymentBiopagoBs > 0.001) filasPago.add(Triple("Biopago", sale.paymentBiopagoBs, "VES"))
+        if (sale.paymentCashBs > 0.001) filasPago.add(Triple("Efectivo Bolivares", sale.paymentCashBs, "VES"))
+        if (sale.paymentDivisasElectronicasUsd > 0.001) filasPago.add(Triple("Divisas Electronicas", sale.paymentDivisasElectronicasUsd, "USD"))
+        if (sale.paymentCasheaUsd > 0.001) filasPago.add(Triple("Cashea", sale.paymentCasheaUsd, "USD"))
+        if (sale.paymentCreditUsd > 0.001) filasPago.add(Triple("Credito", sale.paymentCreditUsd, "USD"))
+        val igtfMostrar = if (sale.igtfBs > 0.001) sale.igtfBs else sale.igtfUsd * rate
+        if (igtfMostrar > 0.001) filasPago.add(Triple("IGTF (3% Divisas)", igtfMostrar, "VES"))
+        if (filasPago.isEmpty()) filasPago.add(Triple("Contado", totalBs, "VES"))
+
+        var pagoY = bloqueY + 28f
+        paint.textSize = TEXTO_MINI
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.parseColor("#CBD5E1")
-        paged.canvas.drawText("Tasa BCV: Bs. ${String.format(Locale.US, "%.2f", rate)}", totBoxX + 10f, totY + 32f, paint)
-
-        paint.textAlign = Paint.Align.RIGHT
-        paint.color = Color.WHITE
-        paint.textSize = 12f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        paged.canvas.drawText(fmtBs(totalBs), RIGHT_MARGIN - 10f, totY + 19f, paint)
-
-        paint.textSize = 9f
-        paint.color = Color.parseColor("#6EE7B7")
-        paged.canvas.drawText("${fmtUsd(sale.totalUsd)} USD", RIGHT_MARGIN - 10f, totY + 33f, paint)
-
-        paged.y = maxOf(payRect.bottom, grandRect.bottom) + 18f
-
-        if (sale.creditNotes.isNotBlank()) {
-            paged.ensureSpace(24f)
+        filasPago.forEach { (descripcion, monto, moneda) ->
+            paint.color = COLOR_TEXT_DARK
             paint.textAlign = Paint.Align.LEFT
-            paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-            paged.canvas.drawText("Notas: ${sale.creditNotes.take(90)}", LEFT_MARGIN, paged.y, paint)
-            paged.y += 14f
+            paged.canvas.drawText(ellipsizeText("Descripción: $descripcion", paint, anchoFormas), LEFT_MARGIN, pagoY, paint)
+            pagoY += 10f
+            paged.canvas.drawText(
+                "Monto: ${String.format(Locale.US, "%.2f", monto)}",
+                LEFT_MARGIN, pagoY, paint
+            )
+            paged.canvas.drawText("Moneda: $moneda", LEFT_MARGIN + 92f, pagoY, paint)
+            pagoY += 14f
         }
 
-        paint.textAlign = Paint.Align.CENTER
-        paint.color = COLOR_TEXT_MUTED
-        paint.textSize = 8.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-        paged.canvas.drawText("¡Gracias por su preferencia!", PAGE_WIDTH / 2f, paged.y + 4f, paint)
+        // Dos columnas de totales: dolares y bolivares, cada una con su Total a Pagar destacado.
+        val subtotalUsd = sale.baseTaxableUsd + sale.baseExemptUsd
+        val subtotalBs = subtotalUsd * rate
+        val descuentoUsd = sale.discountUsd
+        val descuentoBs = descuentoUsd * rate
+        val exentoUsd = sale.baseExemptUsd
+        val exentoBs = exentoUsd * rate
+        val baseUsd = sale.baseTaxableUsd
+        val baseBs = baseUsd * rate
+        val ivaUsd = sale.ivaUsd
+        val ivaBs = ivaUsd * rate
+        val totalUsdDoc = if (sale.totalUsd > 0.001) sale.totalUsd else totalBs / rate
 
+        fun dibujarColumnaTotales(x: Float, ancho: Float, enBolivares: Boolean, totalAPagar: Double) {
+            var y = bloqueY + 4f
+            val filas = listOf(
+                "Subtotal:" to (if (enBolivares) subtotalBs else subtotalUsd),
+                "Descuento:" to (if (enBolivares) descuentoBs else descuentoUsd),
+                "Subtotal - Descuento:" to (if (enBolivares) subtotalBs - descuentoBs else subtotalUsd - descuentoUsd),
+                "Exento:" to (if (enBolivares) exentoBs else exentoUsd),
+                "Base Imponible (G):" to (if (enBolivares) baseBs else baseUsd),
+                "Alícuota I.V.A.:" to (if (enBolivares) ivaBs else ivaUsd),
+                "Total:" to (if (enBolivares) totalBs else totalUsdDoc)
+            )
+            paint.textSize = TEXTO_MINI
+            filas.forEach { (etiqueta, valor) ->
+                paint.color = COLOR_TEXT_DARK
+                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                paint.textAlign = Paint.Align.LEFT
+                paged.canvas.drawText(etiqueta, x + 4f, y + 9f, paint)
+                paint.textAlign = Paint.Align.RIGHT
+                paged.canvas.drawText(String.format(Locale.US, "%.2f", valor), x + ancho - 30f, y + 9f, paint)
+                paint.color = COLOR_TEXT_MUTED
+                paint.textAlign = Paint.Align.RIGHT
+                paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 3f, y + 9f, paint)
+                y += 12f
+            }
+            val barra = RectF(x, y + 3f, x + ancho, y + 21f)
+            paint.color = azulHka
+            paged.canvas.drawRect(barra, paint)
+            paint.color = Color.WHITE
+            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            paint.textSize = TEXTO_CHICO
+            paint.textAlign = Paint.Align.LEFT
+            paged.canvas.drawText("Total a Pagar:", x + 4f, barra.centerY() + 3f, paint)
+            paint.textAlign = Paint.Align.RIGHT
+            paged.canvas.drawText(String.format(Locale.US, "%.2f", totalAPagar), x + ancho - 30f, barra.centerY() + 3f, paint)
+            paint.textSize = TEXTO_MINI
+            paged.canvas.drawText(if (enBolivares) "Bs." else "USD", x + ancho - 3f, barra.centerY() + 3f, paint)
+        }
+
+        dibujarColumnaTotales(xTotUsd, 152f, false, totalUsdDoc)
+        dibujarColumnaTotales(xTotBs, 168f, true, totalBs)
+
+        paged.y = maxOf(pagoY, bloqueY + 4f + 7 * 12f + 24f) + 12f
+
+        // ---------- Tasa, texto legal y pie ----------
+        paint.textAlign = Paint.Align.LEFT
+        paint.color = COLOR_TEXT_DARK
+        paint.textSize = TEXTO_CHICO
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paged.canvas.drawText(
+            "Tasa de Cambio B.C.V. a la fecha de Emisión Bs. ${String.format(Locale.US, "%.4f", rate)}",
+            LEFT_MARGIN, paged.y, paint
+        )
+        paged.y += 8f
+
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        paint.textSize = TEXTO_MINI
+        paint.color = Color.parseColor("#334155")
+        val legal = createStaticLayout(
+            "Este documento se expresa en Bolívares con su equivalente en Dólares Americanos al tipo de cambio " +
+                "corriente del mercado a la fecha de su emisión, según lo establecido en el artículo 13 numeral 14 de " +
+                "la Providencia Administrativa SNAT/2024/000071 en concordancia con el artículo 128 de la Ley del " +
+                "Banco Central de Venezuela (BCV), artículo 25 de la Ley que establece el Impuesto al Valor Agregado " +
+                "(IVA) y 38 del Reglamento General de la Ley que establece el Impuesto al Valor Agregado (RLIVA).",
+            TextPaint(paint), CONTENT_WIDTH.toInt()
+        )
+        paged.canvas.save()
+        paged.canvas.translate(LEFT_MARGIN, paged.y)
+        legal.draw(paged.canvas)
+        paged.canvas.restore()
+        paged.y += legal.height + 8f
+
+        paint.color = Color.parseColor("#1F3864")
+        paint.strokeWidth = 0.8f
+        paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
+        paged.y += 9f
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = Color.parseColor("#1F3864")
+        paint.textSize = TEXTO_CHICO
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        paged.canvas.drawText(
+            if (hayFiscal) "DOCUMENTO EMITIDO SEGÚN INFORMACIÓN FISCAL REGISTRADA"
+            else "DOCUMENTO DE CONTROL INTERNO • NO VÁLIDO COMO FACTURA FISCAL",
+            PAGE_WIDTH / 2f, paged.y, paint
+        )
+        paged.y += 10f
+        paint.color = Color.parseColor("#334155")
+        paint.textSize = TEXTO_MINI
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        val pie = "$storeLabel • RIF: ${prefs.storeRif} • ${prefs.storeAddress} • Tel: ${prefs.storePhone} • " +
+            "Generado el ${sdfDateTime.format(Date())}"
+        paged.canvas.drawText(ellipsizeText(pie, paint, CONTENT_WIDTH), PAGE_WIDTH / 2f, paged.y, paint)
+        paged.y += 6f
+        logo?.recycle()
+
+        }
         val outFile = File(context.cacheDir, "Factura_${sale.id}.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 2. PRESUPUESTO / COTIZACIÓN PDF ====================
@@ -680,7 +852,8 @@ object PdfExportManager {
         context: Context,
         prefs: PreferencesManager,
         quote: Quote,
-        items: List<QuoteItem>
+        items: List<QuoteItem>,
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sdfDateOnly = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
@@ -688,11 +861,14 @@ object PdfExportManager {
         val quoteCode = quote.quoteNumber.ifBlank { "PRE-${quote.id}" }
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Presupuesto $quoteCode",
-            footerLeftLabel = "Presupuesto / Cotización $quoteCode • No válido como factura fiscal"
+            footerLeftLabel = "Presupuesto / Cotización $quoteCode • No válido como factura fiscal",
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -723,7 +899,7 @@ object PdfExportManager {
         paint.textAlign = Paint.Align.LEFT
 
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("DETALLES DEL PRESUPUESTO", leftBox.left + 10f, leftBox.top + 14f, paint)
 
@@ -757,7 +933,7 @@ object PdfExportManager {
             p.color = COLOR_INDIGO
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
-            p.textSize = 8.5f
+            p.textSize = TEXTO_BASE
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.CENTER
             c.drawText("Cant.", LEFT_MARGIN + 22f, paged.y + 13f, p)
@@ -776,7 +952,7 @@ object PdfExportManager {
 
         val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_DARK
-            textSize = 8.5f
+            textSize = TEXTO_BASE
         }
 
         items.forEachIndexed { index, item ->
@@ -791,7 +967,7 @@ object PdfExportManager {
 
             val baseLine = paged.y + 12f
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, baseLine, paint)
@@ -802,7 +978,7 @@ object PdfExportManager {
             paged.canvas.restore()
 
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.color = if (item.isTaxExempt) COLOR_EMERALD else COLOR_TEXT_MUTED
             paint.typeface = Typeface.create(Typeface.DEFAULT, if (item.isTaxExempt) Typeface.BOLD else Typeface.NORMAL)
             paged.canvas.drawText(if (item.isTaxExempt) "Exento" else "IVA 16%", LEFT_MARGIN + 318f, baseLine, paint)
@@ -810,7 +986,7 @@ object PdfExportManager {
             val lineUsd = item.priceUsd * item.quantity
             val lineBs = lineUsd * rate
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.textAlign = Paint.Align.RIGHT
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(fmtUsd(item.priceUsd), LEFT_MARGIN + 392f, baseLine, paint)
@@ -837,7 +1013,7 @@ object PdfExportManager {
 
         fun drawQuoteLine(label: String, usdStr: String, bsStr: String, color: Int = COLOR_TEXT_DARK) {
             paint.textAlign = Paint.Align.LEFT
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.color = COLOR_TEXT_MUTED
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paged.canvas.drawText(label, totX, paged.y + 10f, paint)
@@ -864,20 +1040,20 @@ object PdfExportManager {
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9.5f
+        paint.textSize = TEXTO_DESTACADO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("TOTAL PRESUPUESTO", totX + 6f, paged.y + 18f, paint)
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#DBEAFE")
         paged.canvas.drawText("Tasa BCV: Bs. ${String.format(Locale.US, "%.2f", rate)}", totX + 6f, paged.y + 32f, paint)
 
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText(fmtBs(totalBs), RIGHT_MARGIN - 10f, paged.y + 19f, paint)
-        paint.textSize = 9f
+        paint.textSize = TEXTO_MEDIO
         paint.color = Color.parseColor("#93C5FD")
         paged.canvas.drawText("${fmtUsd(quote.totalUsd)} USD", RIGHT_MARGIN - 10f, paged.y + 33f, paint)
 
@@ -895,13 +1071,14 @@ object PdfExportManager {
 
         paint.textAlign = Paint.Align.CENTER
         paint.color = COLOR_TEXT_MUTED
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paged.canvas.drawText("Precios referenciales sujetos a disponibilidad y variación de tasa BCV al momento de compra.", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
+        }
         val safeCode = quoteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Presupuesto_$safeCode.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 3. NOTA DE ENTREGA PDF ====================
@@ -910,7 +1087,8 @@ object PdfExportManager {
         context: Context,
         prefs: PreferencesManager,
         note: DeliveryNote,
-        items: List<DeliveryNoteItem>
+        items: List<DeliveryNoteItem>,
+        paraImagen: Boolean = false
     ): File? {
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val rate = if (note.rateBcv > 0.001) note.rateBcv else 1.0
@@ -918,11 +1096,14 @@ object PdfExportManager {
         val noteCode = note.noteNumber.ifBlank { "NE-${note.id}" }
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Nota de Entrega $noteCode",
-            footerLeftLabel = "Nota de Entrega $noteCode • No válido para crédito fiscal"
+            footerLeftLabel = "Nota de Entrega $noteCode • No válido para crédito fiscal",
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -937,7 +1118,7 @@ object PdfExportManager {
         paint.color = COLOR_AMBER_BG
         paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, paint)
         paint.color = COLOR_AMBER
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.CENTER
         val legalStrip = if (useBs) {
@@ -967,7 +1148,7 @@ object PdfExportManager {
         paint.textAlign = Paint.Align.LEFT
 
         paint.color = COLOR_INDIGO
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("DATOS DE DESPACHO", leftBox.left + 10f, leftBox.top + 14f, paint)
         paint.color = COLOR_TEXT_DARK
@@ -994,7 +1175,7 @@ object PdfExportManager {
             p.color = COLOR_NAVY
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
-            p.textSize = 8.5f
+            p.textSize = TEXTO_BASE
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.CENTER
             c.drawText("Cant.", LEFT_MARGIN + 22f, paged.y + 13f, p)
@@ -1010,7 +1191,7 @@ object PdfExportManager {
 
         val itemTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = COLOR_TEXT_DARK
-            textSize = 8.5f
+            textSize = TEXTO_BASE
         }
 
         items.forEachIndexed { index, item ->
@@ -1025,7 +1206,7 @@ object PdfExportManager {
 
             val baseLine = paged.y + 12f
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
             paged.canvas.drawText(fmtQty(item.quantity), LEFT_MARGIN + 22f, baseLine, paint)
@@ -1064,10 +1245,10 @@ object PdfExportManager {
 
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 9f
+        paint.textSize = TEXTO_MEDIO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("TOTAL NOTA DE ENTREGA", totalRect.left + 10f, totalRect.top + 17f, paint)
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paint.color = Color.parseColor("#CBD5E1")
         paged.canvas.drawText(
@@ -1080,7 +1261,7 @@ object PdfExportManager {
         val estBs = if (note.totalEstimatedBs > 0.001) note.totalEstimatedBs else note.totalEstimatedUsd * rate
         paint.textAlign = Paint.Align.RIGHT
         paint.color = Color.WHITE
-        paint.textSize = 12f
+        paint.textSize = TITULO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         if (useBs) {
             paged.canvas.drawText(fmtBs(estBs), RIGHT_MARGIN - 10f, totalRect.top + 25f, paint)
@@ -1109,15 +1290,16 @@ object PdfExportManager {
         paged.canvas.drawLine(sig2X - 75f, sigLineY, sig2X + 75f, sigLineY, paint)
 
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("Entregado Por", sig1X, sigLineY + 12f, paint)
         paged.canvas.drawText("Recibido Conforme (Firma / C.I.)", sig2X, sigLineY + 12f, paint)
 
+        }
         val safeCode = noteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Nota_Entrega_$safeCode.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 4. REPORTE DE VENTAS Y CONTABILIDAD PDF ====================
@@ -1136,18 +1318,22 @@ object PdfExportManager {
         suppliers: List<Supplier> = emptyList(),
         products: List<Product> = emptyList(),
         includeAccountingSections: Boolean = true,
-        efectivoContadoUsd: Double? = null
+        efectivoContadoUsd: Double? = null,
+        paraImagen: Boolean = false
     ): File? {
         val rate = if (effectiveRate > 0.001) effectiveRate else 1.0
         val sdfDateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sdfFile = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault())
         val storeLabel = prefs.storeName.ifBlank { "Mi Tienda" }
 
-        val paged = PagedPdfCanvas(
+        fun construir(alturaPagina: Int): PagedPdfCanvas = PagedPdfCanvas(
             storeName = storeLabel,
             runningHeaderTitle = "Reporte de Ventas ($periodLabel)",
-            footerLeftLabel = "Control Contable y de Ventas • $storeLabel • No válido como factura fiscal"
+            footerLeftLabel = "Control Contable y de Ventas • $storeLabel • No válido como factura fiscal",
+            alturaPagina = alturaPagina,
+            aImagen = paraImagen
         )
+        val dibujar: (PagedPdfCanvas) -> Unit = { paged ->
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paged.y = drawStoreHeaderBanner(
@@ -1170,14 +1356,14 @@ object PdfExportManager {
 
         val colW3 = CONTENT_WIDTH / 3f
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 7.5f
+        paint.textSize = TEXTO_MINI
         paint.color = COLOR_TEXT_MUTED
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         paged.canvas.drawText("PERÍODO CONSULTADO:", LEFT_MARGIN + 10f, paged.y + 12f, paint)
         paged.canvas.drawText("GENERADO POR:", LEFT_MARGIN + colW3 + 10f, paged.y + 12f, paint)
         paged.canvas.drawText("TASA BCV REFERENCIAL:", LEFT_MARGIN + (colW3 * 2) + 10f, paged.y + 12f, paint)
 
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText(ellipsizeText(periodLabel, paint, colW3 - 18f), LEFT_MARGIN + 10f, paged.y + 24f, paint)
@@ -1204,16 +1390,18 @@ object PdfExportManager {
 
         // --- SECTION 1: RESUMEN EJECUTIVO ---
         fun drawSectionTitle(title: String) {
+            // Un poco de aire antes del titulo: sin esto la seccion se pega a la tabla anterior.
+            paged.y += 6f
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
-            paged.y += 6f
+            paged.y += 7f
             paint.color = COLOR_BORDER
             paint.strokeWidth = 0.8f
             paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
-            paged.y += 8f
+            paged.y += 11f
         }
 
         drawSectionTitle("1. RESUMEN EJECUTIVO FINANCIERO")
@@ -1221,31 +1409,33 @@ object PdfExportManager {
         val kpiGap = 8f
         val kpiCount = if (includeAccountingSections) 4 else 3
         val kpiW = (CONTENT_WIDTH - kpiGap * (kpiCount - 1)) / kpiCount
-        val kpiH = 48f
+        // Cuadros del resumen mas bajos y sin relleno de color: el dato manda, el color solo
+        // distingue el concepto en el texto y en el borde.
+        val kpiH = 38f
 
         fun drawKpiBox(x: Float, title: String, primary: String, secondary: String, fgColor: Int, bgColor: Int) {
             val rect = RectF(x, paged.y, x + kpiW, paged.y + kpiH)
             paint.style = Paint.Style.FILL
-            paint.color = bgColor
+            paint.color = Color.WHITE
             paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
             paint.style = Paint.Style.STROKE
             paint.color = fgColor
-            paint.strokeWidth = 0.8f
+            paint.strokeWidth = 0.6f
             paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
             paint.style = Paint.Style.FILL
 
             paint.textAlign = Paint.Align.LEFT
             paint.color = fgColor
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
+            paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 11f, paint)
 
-            paint.textSize = 11f
-            paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
+            paint.textSize = TITULO_SECCION
+            paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 23f, paint)
 
-            paint.textSize = 7.5f
+            paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paged.canvas.drawText(ellipsizeText(secondary, paint, kpiW - 12f), x + 7f, paged.y + 40f, paint)
+            paged.canvas.drawText(ellipsizeText(secondary, paint, kpiW - 12f), x + 7f, paged.y + 33f, paint)
         }
 
         drawKpiBox(
@@ -1293,13 +1483,13 @@ object PdfExportManager {
             )
         }
 
-        paged.y += kpiH + 10f
+        paged.y += kpiH + 16f
 
         if (casheaCommissionUsd > 0.001) {
             paint.color = COLOR_AMBER_BG
             paged.canvas.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 5f, 5f, paint)
             paint.color = COLOR_AMBER
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(
@@ -1318,7 +1508,7 @@ object PdfExportManager {
         paint.color = Color.parseColor("#EDE9FE")
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
         paint.color = Color.parseColor("#3730A3")
-        paint.textSize = 8f
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("Método de Pago", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1349,7 +1539,7 @@ object PdfExportManager {
                 paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
             }
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(row.name, LEFT_MARGIN + 8f, paged.y + 11f, paint)
@@ -1363,7 +1553,7 @@ object PdfExportManager {
         paint.color = COLOR_NAVY
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
         paint.color = Color.WHITE
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("TOTAL FACTURADO EN EL PERÍODO", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1388,7 +1578,7 @@ object PdfExportManager {
                 diferencia > 0 -> Color.parseColor("#1E40AF")
                 else -> Color.parseColor("#991B1B")
             }
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("CUADRE DE EFECTIVO EN DIVISAS", LEFT_MARGIN + 8f, paged.y + 13f, paint)
@@ -1397,7 +1587,7 @@ object PdfExportManager {
                 if (cuadra) "CUADRA EXACTO" else if (diferencia > 0) "SOBRANTE ${fmtUsd(diferencia)}" else "FALTANTE ${fmtUsd(-diferencia)}",
                 RIGHT_MARGIN - 8f, paged.y + 13f, paint
             )
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("Esperado en caja: ${fmtUsd(totalCashUsd)}", LEFT_MARGIN + 8f, paged.y + 30f, paint)
@@ -1419,10 +1609,10 @@ object PdfExportManager {
         val totalRetIvaClientUsd = sales.sumOf { it.retencionIvaUsd }
         val totalRetIslrClientUsd = sales.sumOf { it.retencionIslrUsd }
 
-        paint.color = Color.parseColor("#FEF3C7")
+        paint.color = COLOR_ROW_ALT
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
-        paint.color = Color.parseColor("#92400E")
-        paint.textSize = 8f
+        paint.color = COLOR_TEXT_MUTED
+        paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
         paged.canvas.drawText("Concepto Tributario", LEFT_MARGIN + 8f, paged.y + 12f, paint)
@@ -1462,7 +1652,7 @@ object PdfExportManager {
                 paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
             }
             paint.color = COLOR_TEXT_DARK
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(row.first, LEFT_MARGIN + 8f, paged.y + 11f, paint)
@@ -1471,7 +1661,7 @@ object PdfExportManager {
             paged.canvas.drawText(fmtBs(row.third), RIGHT_MARGIN - 8f, paged.y + 11f, paint)
             paged.y += 16f
         }
-        paged.y += 12f
+        paged.y += 18f
 
         // --- SECTION 4: PRODUCTOS VENDIDOS ---
         data class GroupedProd(val name: String, val exempt: Boolean, val qty: Double, val totalUsd: Double)
@@ -1493,7 +1683,7 @@ object PdfExportManager {
                 p.color = Color.parseColor("#E0F2FE")
                 c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, p)
                 p.color = Color.parseColor("#0369A1")
-                p.textSize = 8f
+                p.textSize = TEXTO_CHICO
                 p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 p.textAlign = Paint.Align.LEFT
                 c.drawText("#  Producto", LEFT_MARGIN + 8f, paged.y + 12f, p)
@@ -1515,7 +1705,7 @@ object PdfExportManager {
                     paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 16f, paint)
                 }
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 val label = "${idx + 1}. ${prod.name}"
@@ -1536,7 +1726,7 @@ object PdfExportManager {
                 paged.canvas.drawText(fmtBs(prod.totalUsd * rate), RIGHT_MARGIN - 8f, paged.y + 11f, paint)
                 paged.y += 16f
             }
-            paged.y += 12f
+            paged.y += 18f
         }
 
         // --- SECTION 5: RELACIÓN DETALLADA DE FACTURAS ---
@@ -1545,10 +1735,10 @@ object PdfExportManager {
 
         fun drawSalesTableHeader(c: Canvas) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = Color.parseColor("#DCFCE7")
+            p.color = COLOR_ROW_ALT
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, p)
-            p.color = Color.parseColor("#166534")
-            p.textSize = 8f
+            p.color = COLOR_TEXT_MUTED
+            p.textSize = TEXTO_CHICO
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.LEFT
             c.drawText("Fac.", LEFT_MARGIN + 6f, paged.y + 12f, p)
@@ -1566,7 +1756,7 @@ object PdfExportManager {
 
         if (sales.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 8.5f
+            paint.textSize = TEXTO_BASE
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No se registraron facturas en este período.", LEFT_MARGIN + 8f, paged.y + 13f, paint)
@@ -1581,7 +1771,7 @@ object PdfExportManager {
                 }
 
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.8f
+                paint.textSize = TEXTO_MINI
                 paint.textAlign = Paint.Align.LEFT
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paged.canvas.drawText("#${sale.id}", LEFT_MARGIN + 6f, paged.y + 11f, paint)
@@ -1622,7 +1812,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTALES (${sales.size} FACTURAS)", LEFT_MARGIN + 6f, paged.y + 12f, paint)
@@ -1630,7 +1820,7 @@ object PdfExportManager {
             paged.canvas.drawText(fmtUsd(totalIvaUsd), RIGHT_MARGIN - 148f, paged.y + 12f, paint)
             paged.canvas.drawText(fmtUsd(grossSalesUsd), RIGHT_MARGIN - 84f, paged.y + 12f, paint)
             paged.canvas.drawText(fmtBs(grossSalesBs), RIGHT_MARGIN - 6f, paged.y + 12f, paint)
-            paged.y += 26f
+            paged.y += 30f
         }
 
         // --- SECTION 6: GASTOS Y LIQUIDACIONES CASHEA (if accounting sections enabled) ---
@@ -1642,7 +1832,7 @@ object PdfExportManager {
             casheaSettlements.forEach { cs ->
                 paged.ensureSpace(18f)
                 paint.color = COLOR_AMBER
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(
@@ -1659,7 +1849,7 @@ object PdfExportManager {
             expenses.forEach { exp ->
                 paged.ensureSpace(18f)
                 paint.color = COLOR_RED
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 val desc = "[${exp.category}] ${expDateFmt.format(Date(exp.timestamp))} • ${exp.description.ifBlank { exp.paymentMethod }}"
@@ -1669,7 +1859,7 @@ object PdfExportManager {
                 paged.canvas.drawText("-${fmtUsd(exp.amountUsd)}", RIGHT_MARGIN - 6f, paged.y + 11f, paint)
                 paged.y += 16f
             }
-            paged.y += 12f
+            paged.y += 18f
         }
 
         // --- SECTION 7: FIRMAS CONTABLES ---
@@ -1692,15 +1882,18 @@ object PdfExportManager {
         paged.canvas.drawLine(sig2X - 75f, sigLineY, sig2X + 75f, sigLineY, paint)
 
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 8.5f
+        paint.textSize = TEXTO_BASE
         paint.color = COLOR_TEXT_DARK
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paged.canvas.drawText("Elaborado Por ($generatedBy)", sig1X, sigLineY + 12f, paint)
         paged.canvas.drawText("Revisado / Contabilidad", sig2X, sigLineY + 12f, paint)
+        // Sin esto el alto del contenido terminaba arriba de las firmas y el recorte las cortaba.
+        paged.y = sigBox.bottom + 6f
 
+        }
         val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
         val outFile = File(context.cacheDir, "Reporte_Ventas_${safePeriod}_${sdfFile.format(Date())}.pdf")
-        return paged.finishAndSave(outFile)
+        return renderAjustado(outFile, { alto -> construir(alto) }, dibujar, paraImagen)
     }
 
     // ==================== 5. REPORTE DE INVENTARIO (PDF) ====================
@@ -1780,7 +1973,7 @@ object PdfExportManager {
         // Section 1: Summary KPIs
         fun drawInvSectionTitle(title: String) {
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
@@ -1814,7 +2007,7 @@ object PdfExportManager {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
 
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
 
             paint.textSize = 7.3f
@@ -1865,7 +2058,7 @@ object PdfExportManager {
             hPaint.color = COLOR_HEADER_BG
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 19f, hPaint)
             hPaint.color = COLOR_TEXT_DARK
-            hPaint.textSize = 8f
+            hPaint.textSize = TEXTO_CHICO
             hPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             hPaint.textAlign = Paint.Align.LEFT
             c.drawText("Código", LEFT_MARGIN + 6f, paged.y + 13f, hPaint)
@@ -1882,7 +2075,7 @@ object PdfExportManager {
 
         if (products.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 9f
+            paint.textSize = TEXTO_MEDIO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No hay productos registrados en el inventario.", LEFT_MARGIN + 8f, paged.y + 14f, paint)
@@ -1948,7 +2141,7 @@ object PdfExportManager {
                     else -> fmtQty(effectiveStock)
                 }
                 paint.textAlign = Paint.Align.RIGHT
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 paint.color = when {
                     product.isRecipe -> COLOR_AMBER
@@ -1993,7 +2186,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTALES (${products.size} ÍTEMS)", LEFT_MARGIN + 6f, paged.y + 13f, paint)
@@ -2106,7 +2299,7 @@ object PdfExportManager {
 
         fun drawPosSecTitle(title: String) {
             paint.color = COLOR_NAVY
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
@@ -2140,7 +2333,7 @@ object PdfExportManager {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
 
-            paint.textSize = 10.5f
+            paint.textSize = TITULO_SECCION
             paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
 
             paint.textSize = 7.3f
@@ -2190,7 +2383,7 @@ object PdfExportManager {
             hPaint.color = COLOR_HEADER_BG
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 19f, hPaint)
             hPaint.color = COLOR_TEXT_DARK
-            hPaint.textSize = 7.8f
+            hPaint.textSize = TEXTO_MINI
             hPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             hPaint.textAlign = Paint.Align.LEFT
             c.drawText("Fecha / Hora", LEFT_MARGIN + 6f, paged.y + 13f, hPaint)
@@ -2207,7 +2400,7 @@ object PdfExportManager {
 
         if (records.isEmpty()) {
             paint.color = COLOR_TEXT_MUTED
-            paint.textSize = 9f
+            paint.textSize = TEXTO_MEDIO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("No hay registros de puntos de venta en este filtro.", LEFT_MARGIN + 8f, paged.y + 14f, paint)
@@ -2253,7 +2446,7 @@ object PdfExportManager {
 
                 // Fecha / Hora
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.5f
+                paint.textSize = TEXTO_MINI
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(ellipsizeText(dateLabel, paint, 80f), LEFT_MARGIN + 6f, paged.y + 12f, paint)
@@ -2274,7 +2467,7 @@ object PdfExportManager {
 
                 // Tipo de Operación
                 paint.color = COLOR_TEXT_DARK
-                paint.textSize = 7.5f
+                paint.textSize = TEXTO_MINI
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                 paint.textAlign = Paint.Align.LEFT
                 paged.canvas.drawText(ellipsizeText(rec.operationType.ifBlank { "COMPRA" }, paint, 70f), LEFT_MARGIN + 322f, paged.y + 12f, paint)
@@ -2298,7 +2491,7 @@ object PdfExportManager {
                 }
                 paint.color = COLOR_TEXT_DARK
                 paint.textAlign = Paint.Align.RIGHT
-                paint.textSize = 8f
+                paint.textSize = TEXTO_CHICO
                 paged.canvas.drawText(amountStr, RIGHT_MARGIN - 6f, paged.y + 12f, paint)
 
                 paint.color = COLOR_BORDER
@@ -2312,7 +2505,7 @@ object PdfExportManager {
             paint.color = COLOR_NAVY
             paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f, paint)
             paint.color = Color.WHITE
-            paint.textSize = 8f
+            paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText("TOTAL APROBADO (${approved.size} / ${records.size} TICKETS)", LEFT_MARGIN + 6f, paged.y + 13f, paint)

@@ -84,6 +84,8 @@ data class FsProduct(
     @DocumentId val id: String = "",
     val userId: String = "",
     val code: String = "",
+    /** Codigo de barras impreso, aparte del SKU interno. */
+    val barcode: String = "",
     val name: String = "",
     val category: String = "General",
     val priceUsd: Double = 0.0,
@@ -112,6 +114,7 @@ data class FsProduct(
     fun toCreateMap(uid: String): Map<String, Any> = mapOf(
         "userId" to uid.take(128),
         "code" to code.take(80),
+        "barcode" to barcode.take(80),
         "name" to name.trim().ifBlank { "Producto" }.take(200),
         "category" to category.ifBlank { "General" }.take(80),
         "priceUsd" to maxOf(0.0, priceUsd),
@@ -140,6 +143,7 @@ data class FsProduct(
 
     fun toUpdateMap(): Map<String, Any> = mapOf(
         "code" to code.take(80),
+        "barcode" to barcode.take(80),
         "name" to name.trim().ifBlank { "Producto" }.take(200),
         "category" to category.ifBlank { "General" }.take(80),
         "priceUsd" to maxOf(0.0, priceUsd),

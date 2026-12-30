@@ -7,6 +7,8 @@ import android.content.Context
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
 import com.example.data.local.CasheaSettlement
+import com.example.utils.Garantia
+import com.example.utils.ReglasFiscales
 import com.example.utils.SecureEncryptedBackupManager
 import com.example.utils.ImportBackupResult
 import com.example.data.local.Customer
@@ -34,6 +36,7 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.GeminiRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
+import com.example.data.repository.numeroControlConAncho
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaRechazadaFiscal
 import com.example.data.repository.ImprentaSinConexion
@@ -85,6 +88,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Calendar
 import java.util.Locale
+
+/** De donde salio el numero de arranque que muestra Ajustes. */
+const val ORIGEN_IMPRENTA = "IMPRENTA"
+const val ORIGEN_CAJA = "CAJA"
+const val ORIGEN_MANUAL = "MANUAL"
 
 class PosViewModel(
     private val repository: AppRepository,
@@ -1090,6 +1098,63 @@ class PosViewModel(
     private val _licenseActivatedAt = MutableStateFlow(prefs.licenseActivatedAt)
     val licenseActivatedAt = _licenseActivatedAt.asStateFlow()
 
+    // --- METODOS DE PAGO DEL COBRO ---
+    private val _metodosPago = MutableStateFlow(leerMetodosPago())
+    val metodosPago = _metodosPago.asStateFlow()
+
+    private fun leerMetodosPago() = MetodosPagoHabilitados(
+        divisas = prefs.pagoDivisasHabilitado,
+        punto = prefs.pagoPuntoHabilitado,
+        biopago = prefs.pagoBiopagoHabilitado,
+        efectivoBs = prefs.pagoEfectivoBsHabilitado,
+        divisasElectronicas = prefs.pagoDivisasElectronicasHabilitado,
+        pagoMovil = prefs.pagoPagoMovilHabilitado,
+        cashea = prefs.pagoCasheaHabilitado,
+        credito = prefs.pagoCreditoHabilitado
+    )
+
+    /** Prende o apaga un metodo de pago del cobro. La clave es una de las de [MetodosPagoHabilitados]. */
+    fun setMetodoPagoHabilitado(clave: String, habilitado: Boolean) {
+        when (clave) {
+            MetodosPagoHabilitados.DIVISAS -> prefs.pagoDivisasHabilitado = habilitado
+            MetodosPagoHabilitados.PUNTO -> prefs.pagoPuntoHabilitado = habilitado
+            MetodosPagoHabilitados.PAGO_MOVIL -> prefs.pagoPagoMovilHabilitado = habilitado
+            MetodosPagoHabilitados.BIOPAGO -> prefs.pagoBiopagoHabilitado = habilitado
+            MetodosPagoHabilitados.EFECTIVO_BS -> prefs.pagoEfectivoBsHabilitado = habilitado
+            MetodosPagoHabilitados.DIVISAS_ELECTRONICAS -> prefs.pagoDivisasElectronicasHabilitado = habilitado
+            MetodosPagoHabilitados.CASHEA -> prefs.pagoCasheaHabilitado = habilitado
+            MetodosPagoHabilitados.CREDITO -> prefs.pagoCreditoHabilitado = habilitado
+        }
+        _metodosPago.value = leerMetodosPago()
+    }
+
+    // --- GARANTIA ---
+    private val _ofrecerGarantia = MutableStateFlow(prefs.ofrecerGarantia)
+    val ofrecerGarantia = _ofrecerGarantia.asStateFlow()
+
+    fun setOfrecerGarantia(valor: Boolean) {
+        prefs.ofrecerGarantia = valor
+        _ofrecerGarantia.value = valor
+        // Apagado no se ofrece nada: se limpia lo que ya estuviera marcado en el carrito.
+        if (!valor) {
+            _cart.value = _cart.value.map { it.copy(garantiaValor = 0, garantiaUnidad = "") }
+        }
+    }
+
+    /** Marca o quita la garantia de un renglon del carrito y le pone la duracion. */
+    fun setGarantiaCarrito(item: CartItem, valor: Int, unidad: String) {
+        val seguro = valor.coerceAtLeast(0)
+        val unidadSegura = if (seguro <= 0) "" else unidad
+        val actual = _cart.value.toMutableList()
+        var index = actual.indexOfFirst { it === item }
+        if (index == -1) {
+            index = actual.indexOfFirst { it.product.id == item.product.id && it.customPrice == item.customPrice }
+        }
+        if (index == -1) return
+        actual[index] = actual[index].copy(garantiaValor = seguro, garantiaUnidad = unidadSegura)
+        _cart.value = actual
+    }
+
     // --- INTERFAZ LIGERA ---
     private val _sinAnimaciones = MutableStateFlow(prefs.sinAnimaciones)
     val sinAnimaciones = _sinAnimaciones.asStateFlow()
@@ -1097,6 +1162,95 @@ class PosViewModel(
     fun setSinAnimaciones(valor: Boolean) {
         prefs.sinAnimaciones = valor
         _sinAnimaciones.value = valor
+    }
+
+    // --- ACTUALIZACIONES ---
+    private val _buscandoActualizacion = MutableStateFlow(false)
+    val buscandoActualizacion = _buscandoActualizacion.asStateFlow()
+
+    private val _resultadoActualizacion = MutableStateFlow(prefs.ultimoResultadoActualizaciones)
+    val resultadoActualizacion = _resultadoActualizacion.asStateFlow()
+
+    private val _hayVersionNueva = MutableStateFlow(false)
+    val hayVersionNueva = _hayVersionNueva.asStateFlow()
+
+    private val _bloqueoVersion = MutableStateFlow(
+        com.example.data.update.VersionMinima.decidir(
+            versionInstalada = BuildConfig.VERSION_NAME,
+            versionMinima = prefs.versionMinimaRemota,
+            publicadaEnMs = prefs.versionMinimaPublicadaEn.takeIf { it > 0L },
+            diasGracia = prefs.versionMinimaDiasGracia
+        )
+    )
+    val bloqueoVersion = _bloqueoVersion.asStateFlow()
+
+    /**
+     * Busca si hay una version nueva publicada. Nunca bloquea por esto: si la consulta falla,
+     * solo deja el mensaje y la app sigue trabajando.
+     */
+    fun buscarActualizaciones(context: Context) {
+        if (_buscandoActualizacion.value) return
+        viewModelScope.launch {
+            _buscandoActualizacion.value = true
+            refrescarVersionMinima()
+            val estado = com.example.data.update.Actualizaciones.consultar(context)
+            _buscandoActualizacion.value = false
+            _hayVersionNueva.value = estado.hayNueva
+            val texto = when {
+                !estado.consultado -> estado.detalle
+                estado.hayNueva -> "Hay una versión nueva publicada. Versión instalada: ${BuildConfig.VERSION_NAME}."
+                else -> "Estás al día. Versión instalada: ${BuildConfig.VERSION_NAME}."
+            }
+            prefs.ultimoResultadoActualizaciones = texto
+            prefs.ultimaRevisionActualizaciones = System.currentTimeMillis()
+            _resultadoActualizacion.value = texto
+        }
+    }
+
+    /** Vuelve a evaluar la version minima contra la instalada, con lo ultimo que se leyo. */
+    fun evaluarVersionMinima() {
+        _bloqueoVersion.value = com.example.data.update.VersionMinima.decidir(
+            versionInstalada = BuildConfig.VERSION_NAME,
+            versionMinima = prefs.versionMinimaRemota,
+            publicadaEnMs = prefs.versionMinimaPublicadaEn.takeIf { it > 0L },
+            diasGracia = prefs.versionMinimaDiasGracia
+        )
+    }
+
+    /**
+     * Lee la version minima de `app_config` y la guarda. Si la consulta falla, deja lo que ya
+     * habia y no bloquea nada nuevo: la app sigue trabajando.
+     */
+    suspend fun refrescarVersionMinima() {
+        val config = cloudSyncRepository.fetchAppConfig() ?: run {
+            evaluarVersionMinima()
+            return
+        }
+        val minima = config.versionMinima?.trim().orEmpty()
+        prefs.versionMinimaRemota = minima
+        prefs.versionMinimaPublicadaEn = parsearFechaUtc(config.publicadaEn) ?: 0L
+        prefs.versionMinimaDiasGracia = (config.diasGracia
+            ?: com.example.data.update.VersionMinima.DIAS_GRACIA_POR_DEFECTO).coerceIn(0, 90)
+        prefs.versionMinimaConsultadaEn = System.currentTimeMillis()
+        evaluarVersionMinima()
+    }
+
+    private fun parsearFechaUtc(valor: String?): Long? {
+        val limpio = valor?.trim().orEmpty()
+        if (limpio.isBlank()) return null
+        val sinFraccion = if (limpio.contains('.')) limpio.substringBefore('.') + limpio.substringAfter('.', "").dropWhile { it != '+' && it != '-' && it != 'Z' } else limpio
+        return try {
+            val formato = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US)
+            formato.parse(sinFraccion)?.time
+        } catch (_: Exception) {
+            try {
+                val formato = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+                formato.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                formato.parse(sinFraccion)?.time
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     // --- LICENSE MANAGEMENT & LIMITS ---
@@ -1209,6 +1363,25 @@ class PosViewModel(
 
     private val _catalogEnabled = MutableStateFlow(prefs.catalogEnabled)
     val catalogEnabled = _catalogEnabled.asStateFlow()
+
+    // Escaner de facturas: interruptor por licencia, igual que asistente, pedidos y catalogo.
+    private val _invoiceScannerEnabled = MutableStateFlow(prefs.invoiceScannerEnabled)
+    val invoiceScannerEnabled = _invoiceScannerEnabled.asStateFlow()
+
+    private val _invoiceScannerLabel = MutableStateFlow(prefs.invoiceScannerLabel)
+    val invoiceScannerLabel = _invoiceScannerLabel.asStateFlow()
+
+    private val _invoiceScannerRoles = MutableStateFlow(prefs.invoiceScannerRoles)
+    val invoiceScannerRoles = _invoiceScannerRoles.asStateFlow()
+
+    /** El escaner de facturas solo existe si la licencia lo habilita y el rol lo permite. */
+    fun puedeEscanearFacturas(): Boolean {
+        if (!prefs.invoiceScannerEnabled) return false
+        val user = _currentUser.value
+        val esMaestra = BuildConfig.MASTER_USER.isNotBlank() &&
+            user?.username?.equals(BuildConfig.MASTER_USER, ignoreCase = true) == true
+        return com.example.assistant.AssistantGate.roleAllowed(prefs.invoiceScannerRoles, user?.role, esMaestra)
+    }
 
     private val _catalogLabel = MutableStateFlow(prefs.catalogLabel)
     val catalogLabel = _catalogLabel.asStateFlow()
@@ -1571,10 +1744,381 @@ class PosViewModel(
     }
 
     // --- IMPRENTA DIGITAL API INTEGRATION ---
-    val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(prefs)
+    val imprentaDigitalRepository = com.example.data.repository.ImprentaDigitalRepository(
+        prefs = prefs,
+        // Con sesion de Supabase el numero de control se reserva en la nube; sin ella, la
+        // emision sigue con UltimoDocumento o el numero configurado.
+        reservaNumero = cloudSyncRepository.supabase?.let { cliente ->
+            com.example.data.repository.SupabaseReservaNumeroControl(cliente)
+        }
+    )
+
+    /** Verificacion opcional de pago movil contra el API de Conciliacion del BDV. */
+    val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
+
+    /**
+     * Registra en la imprenta la retencion de IVA que aplico el cliente sobre una factura
+     * emitida y guarda el comprobante en la venta.
+     */
+    fun registrarRetencionIva(
+        saleId: Int,
+        numeroComprobante: String,
+        fechaComprobante: String,
+        baseImponible: Double,
+        totalIva: Double,
+        totalRetenido: Double,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (numeroComprobante.isBlank()) {
+                onResult(false, "Falta el número del comprobante de retención.")
+                return@launch
+            }
+            val res = imprentaDigitalRepository.aplicarRetencionIva(
+                sale,
+                com.example.data.repository.RetencionIva(
+                    numeroComprobante = numeroComprobante,
+                    fechaComprobante = fechaComprobante,
+                    baseImponible = baseImponible,
+                    totalIva = totalIva,
+                    totalRetenido = totalRetenido
+                )
+            )
+            res.onSuccess {
+                repository.updateSale(
+                    sale.copy(
+                        retencionIvaComprobante = numeroComprobante.trim(),
+                        retencionIvaFecha = fechaComprobante.trim(),
+                        retencionIvaBase = baseImponible,
+                        retencionIvaTotal = totalIva,
+                        retencionIvaRetenido = totalRetenido
+                    )
+                )
+                onResult(true, "Retención de IVA registrada (comprobante $numeroComprobante).")
+            }.onFailure { err ->
+                onResult(false, "No se registró la retención de IVA: ${err.message}")
+            }
+        }
+    }
+
+    /** Registra la retencion de ISLR que aplico el cliente sobre una factura emitida. */
+    fun registrarRetencionIslr(
+        saleId: Int,
+        numeroComprobante: String,
+        fechaComprobante: String,
+        impuestoRetenido: Double,
+        rifAgente: String,
+        porcentaje: Double,
+        codigoOperacion: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (numeroComprobante.isBlank()) {
+                onResult(false, "Falta el número del comprobante de retención.")
+                return@launch
+            }
+            val res = imprentaDigitalRepository.aplicarRetencionIslr(
+                sale,
+                com.example.data.repository.RetencionIslr(
+                    numeroComprobante = numeroComprobante,
+                    fechaComprobante = fechaComprobante,
+                    impuestoRetenido = impuestoRetenido,
+                    rifAgenteRetencion = rifAgente,
+                    porcentaje = porcentaje,
+                    codigoOperacion = codigoOperacion
+                )
+            )
+            res.onSuccess {
+                repository.updateSale(
+                    sale.copy(
+                        retencionIslrComprobante = numeroComprobante.trim(),
+                        retencionIslrFecha = fechaComprobante.trim(),
+                        retencionIslrRetenido = impuestoRetenido,
+                        retencionIslrRifAgente = rifAgente.trim(),
+                        retencionIslrPorcentaje = porcentaje,
+                        retencionIslrCodigoOperacion = codigoOperacion.trim()
+                    )
+                )
+                onResult(true, "Retención de ISLR registrada (comprobante $numeroComprobante).")
+            }.onFailure { err ->
+                onResult(false, "No se registró la retención de ISLR: ${err.message}")
+            }
+        }
+    }
+
+    /**
+     * Anula una factura fiscal en dos pasos, en el orden que pide el instructivo: primero la
+     * nota de credito y, solo si la imprenta la acepta, la anulacion del documento.
+     * Si la nota falla no se llama a Anular y la factura queda como estaba.
+     */
+    fun anularFacturaFiscal(
+        saleId: Int,
+        motivo: String,
+        devolverStock: Boolean,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            val items = repository.getItemsForSaleDirect(saleId)
+            val cliente = repository.getCustomerByDocument(sale.customerDocument)
+            val nota = imprentaDigitalRepository.emitirNotaFiscal(
+                sale = sale,
+                items = items,
+                tipo = com.example.data.repository.TIPO_NOTA_CREDITO,
+                motivo = motivo,
+                customerEmail = cliente?.email.orEmpty().ifBlank { sale.customerEmail },
+                customerPhone = cliente?.phone.orEmpty(),
+                customerAddress = cliente?.address.orEmpty()
+            )
+            val respNota = nota.getOrNull()
+            if (respNota == null) {
+                onResult(
+                    false,
+                    "No se anuló: la nota de crédito falló (${nota.exceptionOrNull()?.message}). " +
+                        "La factura queda como estaba y la anulación no se envió."
+                )
+                return@launch
+            }
+            val numeroNota = leerNumeroDeRespuesta(respNota)
+            val controlNota = numeroControlConAncho(leerControlDeRespuesta(respNota), numeroNota)
+            repository.updateSale(sale.copy(notaCreditoNumero = numeroNota, notaCreditoControl = controlNota))
+
+            val anulacion = imprentaDigitalRepository.anularDocumentoFiscal(sale, motivo)
+            if (anulacion.isFailure) {
+                onResult(
+                    false,
+                    "Nota de crédito emitida ($numeroNota), pero la anulación falló: " +
+                        "${anulacion.exceptionOrNull()?.message}. La venta sigue activa."
+                )
+                return@launch
+            }
+            // Recien ahora se anula la venta localmente.
+            val ok = repository.voidSale(sale.id, motivo, devolverStock)
+            if (ok) {
+                cloudSyncRepository.enqueueSaleUpdate(sale.copy(anulada = true))
+                onResult(true, "Factura anulada. Nota de crédito $numeroNota, control $controlNota.")
+            } else {
+                onResult(false, "La imprenta anuló el documento ($numeroNota), pero la venta no se pudo marcar como anulada acá.")
+            }
+        }
+    }
+
+    /**
+     * Emite una nota de credito (02) o de debito (03) contra una factura ya emitida.
+     * Guarda en la venta el numero y el control de la nota para poder mostrarla despues.
+     */
+    fun emitirNotaFiscal(
+        saleId: Int,
+        tipo: String,
+        motivo: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId)
+            if (sale == null) {
+                onResult(false, "No se encontró la venta.")
+                return@launch
+            }
+            if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO && sale.notaCreditoNumero.isNotBlank()) {
+                onResult(false, "Esta factura ya tiene nota de crédito: ${sale.notaCreditoNumero}.")
+                return@launch
+            }
+            if (tipo == com.example.data.repository.TIPO_NOTA_DEBITO && sale.notaDebitoNumero.isNotBlank()) {
+                onResult(false, "Esta factura ya tiene nota de débito: ${sale.notaDebitoNumero}.")
+                return@launch
+            }
+            val items = repository.getItemsForSaleDirect(saleId)
+            val cliente = repository.getCustomerByDocument(sale.customerDocument)
+            val res = imprentaDigitalRepository.emitirNotaFiscal(
+                sale = sale,
+                items = items,
+                tipo = tipo,
+                motivo = motivo,
+                customerEmail = cliente?.email.orEmpty().ifBlank { sale.customerEmail },
+                customerPhone = cliente?.phone.orEmpty(),
+                customerAddress = cliente?.address.orEmpty()
+            )
+            res.onSuccess { resp ->
+                val numeroNota = leerNumeroDeRespuesta(resp)
+                val controlNota = numeroControlConAncho(leerControlDeRespuesta(resp), numeroNota)
+                val actualizada = if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO) {
+                    sale.copy(notaCreditoNumero = numeroNota, notaCreditoControl = controlNota)
+                } else {
+                    sale.copy(notaDebitoNumero = numeroNota, notaDebitoControl = controlNota)
+                }
+                repository.updateSale(actualizada)
+                cloudSyncRepository.enqueueSaleUpdate(actualizada)
+                val etiqueta = if (tipo == com.example.data.repository.TIPO_NOTA_CREDITO) "Nota de crédito" else "Nota de débito"
+                onResult(true, "$etiqueta emitida: documento $numeroNota, control $controlNota.")
+            }.onFailure { err ->
+                onResult(false, "No se pudo emitir la nota: ${err.message}")
+            }
+        }
+    }
+
+    /**
+     * Reinicia el contador compartido de numeros de control.
+     *
+     * El numero sale del campo "Numero desde el que intentar" y, si el campo esta vacio, del
+     * siguiente al ultimo documento que informa la imprenta. Nunca se reinicia por debajo del
+     * ultimo emitido: eso haria que el ciclo vuelva a gastar intentos en numeros ya usados.
+     */
+    fun reiniciarContadorFiscal(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val configurado = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                ?.groupValues?.get(1)?.toLongOrNull()
+            val ultimo = imprentaDigitalRepository.ultimoNumeroEmitido().getOrNull()
+                ?.let { Regex("(\\d+)$").find(it.trim())?.groupValues?.get(1)?.toLongOrNull() }
+            val objetivo = configurado ?: ultimo?.plus(1)
+            if (objetivo == null) {
+                onResult(false, "No se pudo saber por dónde va la imprenta. Probá la conexión primero.")
+                return@launch
+            }
+            if (ultimo != null && objetivo <= ultimo) {
+                onResult(
+                    false,
+                    "La imprenta ya emitió hasta el $ultimo: no se reinicia por debajo de eso. " +
+                        "Dejá el campo vacío para arrancar en el ${ultimo + 1}."
+                )
+                return@launch
+            }
+            val origen = if (configurado != null) "el número configurado" else "el siguiente al último que emitió la imprenta"
+            val res = imprentaDigitalRepository.reiniciarContadorCompartido(objetivo)
+            onResult(
+                res.isSuccess,
+                if (res.isSuccess) "Contador reiniciado en $objetivo (tomado de $origen)."
+                else "No se pudo reiniciar: ${res.exceptionOrNull()?.message}"
+            )
+        }
+    }
+
+    fun setPagoMovilVerificacion(enabled: Boolean) {
+        prefs.isPagoMovilVerificacionEnabled = enabled
+    }
+
+    fun guardarConfigPagoMovil(
+        endpoint: String,
+        apiKey: String,
+        telefonoDestino: String,
+        banco: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        prefs.pagoMovilEndpoint = endpoint.trim()
+        prefs.pagoMovilApiKey = apiKey.trim()
+        prefs.pagoMovilTelefonoDestino = telefonoDestino.trim()
+        prefs.pagoMovilBanco = banco.trim()
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        onResult(falta == null, falta ?: "Configuracion de pago movil guardada.")
+    }
+
+    /** Manda la consulta de ejemplo del manual: cualquier respuesta prueba el contrato. */
+    fun probarPagoMovil(onResult: (Boolean, String) -> Unit) {
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        if (falta != null) {
+            onResult(false, falta)
+            return
+        }
+        viewModelScope.launch {
+            val r = pagoMovilRepository.verificar(pagoMovilRepository.consultaDePrueba())
+            val detalle = when (r.estado) {
+                com.example.data.repository.PagoMovilRepository.Estado.APROBADO ->
+                    "El banco respondio: pago encontrado (monto ${r.monto ?: "no informado"})."
+                com.example.data.repository.PagoMovilRepository.Estado.NO_ENCONTRADO ->
+                    "El banco respondio y no encontro ese pago: ${r.mensaje}"
+                com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION ->
+                    "No se pudo conectar: ${r.mensaje}"
+                else -> "El banco respondio con error: ${r.mensaje}"
+            }
+            onResult(r.estado != com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION, detalle)
+        }
+    }
+
+    /** Guarda en la venta que el pago movil se verifico, con la referencia consultada. */
+    fun registrarPagoMovilVerificado(saleId: Int, estado: String, referencia: String, mensaje: String) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId) ?: return@launch
+            val actualizada = sale.copy(
+                pagoMovilEstado = estado,
+                pagoMovilReferencia = referencia,
+                pagoMovilMensaje = mensaje.take(300)
+            )
+            repository.updateSale(actualizada)
+            cloudSyncRepository.enqueueSaleUpdate(actualizada)
+        }
+    }
 
     private val _isImprentaDigitalEnabled = MutableStateFlow(prefs.isImprentaDigitalEnabled)
     val isImprentaDigitalEnabled = _isImprentaDigitalEnabled.asStateFlow()
+
+    /**
+     * Ultimo documento que informa la imprenta. No se configura a mano: se pide a la imprenta al
+     * abrir Ajustes y se refresca despues de cada emision.
+     */
+    private val _ultimoNumeroImprenta = MutableStateFlow("")
+    val ultimoNumeroImprenta = _ultimoNumeroImprenta.asStateFlow()
+
+    /** Numero de arranque vigente y de donde salio, para mostrarlo en Ajustes. */
+    private val _numeroDesde = MutableStateFlow(prefs.imprentaNumeroDesde)
+    val numeroDesde = _numeroDesde.asStateFlow()
+    private val _numeroDesdeManual = MutableStateFlow(prefs.imprentaNumeroDesdeManual)
+    val numeroDesdeManual = _numeroDesdeManual.asStateFlow()
+
+    /** De donde salio el numero que muestra el campo: imprenta, esta caja o el usuario. */
+    private val _origenNumeroDesde = MutableStateFlow("")
+    val origenNumeroDesde = _origenNumeroDesde.asStateFlow()
+
+    /** Por que no se pudo consultar el ultimo numero, cuando la consulta falla. */
+    private val _errorUltimoNumero = MutableStateFlow("")
+    val errorUltimoNumero = _errorUltimoNumero.asStateFlow()
+
+    fun refrescarUltimoNumeroImprenta() {
+        viewModelScope.launch {
+            val res = imprentaDigitalRepository.ultimoNumeroEmitido()
+            val deImprenta = res.getOrNull()?.let { texto ->
+                Regex("(\\d+)$").find(texto.trim())?.groupValues?.get(1)?.toLongOrNull()
+            }
+            // Si la imprenta informa menos que lo ya emitido desde esta caja, manda el local.
+            val deLaCaja = allSales.value
+                .filter { it.fiscalStatus == "EMITIDA" && it.fiscalDocNumber.isNotBlank() }
+                .mapNotNull { Regex("(\\d+)$").find(it.fiscalDocNumber)?.groupValues?.get(1)?.toLongOrNull() }
+                .maxOrNull()
+            if (deImprenta == null && deLaCaja == null) {
+                _errorUltimoNumero.value = res.exceptionOrNull()?.message
+                    ?: "La imprenta no informó el último documento."
+                return@launch
+            }
+            _errorUltimoNumero.value = ""
+            val ultimo = maxOf(deImprenta ?: 0L, deLaCaja ?: 0L)
+            _ultimoNumeroImprenta.value = ultimo.toString().padStart(8, '0')
+            _origenNumeroDesde.value =
+                if (deLaCaja != null && (deImprenta == null || deLaCaja >= deImprenta)) ORIGEN_CAJA
+                else ORIGEN_IMPRENTA
+            // El campo sigue al mayor, salvo que el usuario haya cargado uno mas alto a mano.
+            val actual = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                ?.groupValues?.get(1)?.toLongOrNull()
+            val manualMasAlto = prefs.imprentaNumeroDesdeManual && actual != null && actual > ultimo
+            if (!manualMasAlto) {
+                prefs.imprentaNumeroDesde = ultimo.toString().padStart(8, '0')
+                _numeroDesde.value = prefs.imprentaNumeroDesde
+                prefs.imprentaNumeroDesdeManual = false
+                _numeroDesdeManual.value = false
+            }
+        }
+    }
 
     private val _imprentaDigitalBaseUrl = MutableStateFlow(prefs.imprentaDigitalBaseUrl)
     val imprentaDigitalBaseUrl = _imprentaDigitalBaseUrl.asStateFlow()
@@ -1604,10 +2148,20 @@ class PosViewModel(
         fallbackEmail: String = "",
         onResult: (Boolean, String) -> Unit
     ) {
-        val cleanUrl = baseUrl.trim()
+        val cleanUrl = com.example.utils.ReglasFiscales.normalizarUrl(baseUrl)
         val cleanUser = user.trim()
         val cleanPass = pass.trim()
-        prefs.imprentaDigitalBaseUrl = cleanUrl.ifBlank { "https://api.imprentadigital.com" }
+        // No se inventa una direccion: si falta, se avisa y no se guarda nada.
+        val falta = com.example.utils.ReglasFiscales.faltaConfiguracion(
+            cleanUrl,
+            cleanUser,
+            cleanPass.ifBlank { prefs.imprentaDigitalPassword }
+        )
+        if (falta != null) {
+            onResult(false, falta)
+            return
+        }
+        prefs.imprentaDigitalBaseUrl = cleanUrl
         prefs.imprentaDigitalUser = cleanUser
         if (cleanPass.isNotBlank()) {
             prefs.imprentaDigitalPassword = cleanPass
@@ -1629,13 +2183,43 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Prueba de conexion desde Ajustes: valida que este todo configurado, pide el
+     * token y devuelve un mensaje concreto de lo que fallo.
+     */
+    /** Numero de documento desde el que intentar emitir. Vacio = desde UltimoDocumento. */
+    fun setImprentaNumeroDesde(valor: String) {
+        val limpio = valor.filter { it.isDigit() }
+        prefs.imprentaNumeroDesde = limpio
+        // Si escribe algo, el numero pasa a ser suyo hasta que emita de nuevo.
+        prefs.imprentaNumeroDesdeManual = limpio.isNotBlank()
+        _numeroDesde.value = limpio
+        _numeroDesdeManual.value = prefs.imprentaNumeroDesdeManual
+        if (limpio.isNotBlank()) _origenNumeroDesde.value = ORIGEN_MANUAL
+    }
+
+    /** Codigo de sucursal con el que se emite. */
+    fun setImprentaSucursal(valor: String) {
+        prefs.imprentaSucursal = valor
+    }
+
     fun testImprentaDigitalAuth(onResult: (Boolean, String) -> Unit) {
+        imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
+            onResult(false, falta)
+            return
+        }
+        val direccion = imprentaDigitalRepository.direccionBase()
+        val avisoUrl = com.example.utils.ReglasFiscales.avisoDeUrl(direccion)
         viewModelScope.launch {
             val res = imprentaDigitalRepository.authenticate()
             res.onSuccess {
-                onResult(true, "¡Autenticación con Imprenta Digital API exitosa!")
+                val extra = if (avisoUrl != null) " Ojo: $avisoUrl" else ""
+                onResult(true, "Conexion OK. La API respondio y entrego el token ($direccion).$extra")
             }.onFailure { err ->
-                onResult(false, err.localizedMessage ?: "Error al autenticar en Imprenta Digital API.")
+                val detalle = err.message?.takeIf { it.isNotBlank() }
+                    ?: err.localizedMessage
+                    ?: "sin detalle"
+                onResult(false, "No se pudo conectar con $direccion. Respuesta: $detalle")
             }
         }
     }
@@ -1707,7 +2291,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Factura impresa exitosamente!")
+                    onResult(true, "Factura enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1737,7 +2321,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Nota de entrega impresa exitosamente!")
+                    onResult(true, "Nota de entrega enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1767,7 +2351,7 @@ class PosViewModel(
                 val printerManager = com.example.utils.ThermalPrinterManager(context)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Presupuesto impreso exitosamente!")
+                    onResult(true, "Presupuesto enviado a la impresora y confirmado.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al imprimir en el dispositivo térmico")
                 }
@@ -1793,7 +2377,7 @@ class PosViewModel(
                 val bitmap = printerManager.generateTestTicketBitmap(prefs)
                 val result = printerManager.printUniversal(prefs, bitmap, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Prueba de impresión exitosa!")
+                    onResult(true, "Prueba enviada a la impresora y confirmada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error al enviar prueba a la impresora")
                 }
@@ -2038,6 +2622,10 @@ class PosViewModel(
         prefs.accessPanelLabel = record.resolvedAccessPanelLabel()
         prefs.accessPanelRoles = record.resolvedAccessPanelRoles()
 
+        prefs.invoiceScannerEnabled = valid && record.resolvedInvoiceScannerEnabled()
+        prefs.invoiceScannerLabel = record.resolvedInvoiceScannerLabel()
+        prefs.invoiceScannerRoles = record.resolvedInvoiceScannerRoles()
+
         prefs.catalogEnabled = valid && record.resolvedCatalogEnabled()
         prefs.catalogLabel = record.resolvedCatalogLabel()
         prefs.catalogRoles = record.resolvedCatalogRoles()
@@ -2072,6 +2660,7 @@ class PosViewModel(
                 return@launch
             }
 
+            refrescarVersionMinima()
             val remoteRecord = cloudSyncRepository.checkRemoteAccountLicense(googleAcc)
             if (remoteRecord != null) {
                 prefs.lastLicenseServerCheck = now
@@ -2229,6 +2818,10 @@ class PosViewModel(
         _accessPanelEnabled.value = prefs.accessPanelEnabled
         _accessPanelLabel.value = prefs.accessPanelLabel
         _accessPanelRoles.value = prefs.accessPanelRoles
+
+        _invoiceScannerEnabled.value = prefs.invoiceScannerEnabled
+        _invoiceScannerLabel.value = prefs.invoiceScannerLabel
+        _invoiceScannerRoles.value = prefs.invoiceScannerRoles
 
         _catalogEnabled.value = prefs.catalogEnabled
         _catalogLabel.value = prefs.catalogLabel
@@ -2587,6 +3180,7 @@ class PosViewModel(
         refreshCompanyAndLicenseStateFromPrefs()
         checkDeviceLimit()
         checkAndForceDailyBcvRateUpdate()
+        completarCodigosFaltantes()
 
         viewModelScope.launch {
             kotlinx.coroutines.delay(6_000)
@@ -3173,6 +3767,7 @@ class PosViewModel(
 
     fun addProduct(
         code: String,
+        barcode: String = "",
         name: String,
         category: String,
         priceUsd: Double,
@@ -3209,8 +3804,15 @@ class PosViewModel(
             return false
         }
         viewModelScope.launch {
+            // Todo producto tiene que tener un codigo: si no lo escribieron, se le asigna el
+            // siguiente de la serie interna P-00001.
+            val catalogoActual = repository.allProducts.firstOrNull().orEmpty()
+            val codigoFinal = code.trim().ifBlank {
+                com.example.utils.ProductCodes.nextInternalCode(catalogoActual.map { it.code })
+            }
             val product = Product(
-                code = code,
+                code = codigoFinal,
+                barcode = barcode,
                 name = name,
                 category = category,
                 priceUsd = priceUsd,
@@ -3249,6 +3851,25 @@ class PosViewModel(
             }
         }
         return true
+    }
+
+    /**
+     * Los productos que quedaron sin codigo (cargados antes de que existiera el SKU) reciben uno
+     * de la serie interna, para que se puedan buscar y reconocer como cualquier otro.
+     */
+    fun completarCodigosFaltantes() {
+        viewModelScope.launch {
+            val catalogo = repository.allProducts.firstOrNull().orEmpty()
+            val sinCodigo = catalogo.filter { it.code.isBlank() }
+            if (sinCodigo.isEmpty()) return@launch
+            val usados = catalogo.map { it.code }.toMutableList()
+            sinCodigo.forEach { prod ->
+                val nuevo = com.example.utils.ProductCodes.nextInternalCode(usados)
+                usados.add(nuevo)
+                repository.updateProduct(prod.copy(code = nuevo))
+            }
+            assistantEngine.invalidateCatalogCache()
+        }
     }
 
     fun updateProduct(product: Product) {
@@ -3524,6 +4145,9 @@ class PosViewModel(
         paymentCashUsd: Double,
         paymentMobileBs: Double,
         paymentCardBs: Double,
+        paymentBiopagoBs: Double = 0.0,
+        paymentCashBs: Double = 0.0,
+        paymentDivisasElectronicasUsd: Double = 0.0,
         paymentCreditUsd: Double = 0.0,
         paymentCasheaUsd: Double = 0.0,
         creditDueDate: Long = 0L,
@@ -3609,12 +4233,16 @@ class PosViewModel(
         val userCanEarn = if (isSupervisor) false else (_currentUser.value?.canEarnCommission ?: true)
         val isCommissionApplicable = isRegisterEligible && userCanEarn
 
+        // Un solo instante para la venta y sus garantias: el vencimiento se cuenta desde aca.
+        val momentoVenta = System.currentTimeMillis()
+
         val items = _cart.value.map {
             val itemCommission = if (isCommissionApplicable && it.product.hasCommission) {
                 it.product.calculateUnitCommission() * it.quantity
             } else {
                 0.0
             }
+            val garantiaValor = if (prefs.ofrecerGarantia) it.garantiaValor else 0
             SaleItem(
                 saleId = 0,
                 productId = it.product.id,
@@ -3622,7 +4250,10 @@ class PosViewModel(
                 quantity = it.quantity,
                 priceUsd = it.effectivePrice,
                 isTaxExempt = it.product.isTaxExempt,
-                commissionUsd = itemCommission
+                commissionUsd = itemCommission,
+                garantiaValor = garantiaValor,
+                garantiaUnidad = if (garantiaValor > 0) it.garantiaUnidad else "",
+                garantiaVencimiento = Garantia.vencimientoDesde(momentoVenta, garantiaValor, it.garantiaUnidad)
             )
         }
 
@@ -3655,13 +4286,16 @@ class PosViewModel(
         val sale = Sale(
             customerName = customerName,
             customerDocument = customerDocument,
-            timestamp = System.currentTimeMillis(),
+            timestamp = momentoVenta,
             rateBcv = rate,
             totalUsd = finalTotalUsd,
             totalBs = finalTotalBs,
             paymentCashUsd = paymentCashUsd,
             paymentMobileBs = paymentMobileBs,
             paymentCardBs = paymentCardBs,
+            paymentBiopagoBs = paymentBiopagoBs,
+            paymentCashBs = paymentCashBs,
+            paymentDivisasElectronicasUsd = paymentDivisasElectronicasUsd,
             paymentCreditUsd = paymentCreditUsd,
             paymentCasheaUsd = paymentCasheaUsd,
             isCreditPaid = paymentCreditUsd <= 0.001,
@@ -3795,8 +4429,11 @@ class PosViewModel(
                             val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                                 listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
                             }.orEmpty()
-                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
+                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                             repository.updateSale(updatedFiscal)
+                            prefs.imprentaNumeroDesdeManual = false
+                            _numeroDesdeManual.value = false
+                            refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
                         }.onFailure { err ->
@@ -3804,6 +4441,9 @@ class PosViewModel(
                             android.util.Log.w("PosViewModel", "Imprenta Digital API ($estado): ${err.message}")
                             val updatedFiscal = savedSale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
                             repository.updateSale(updatedFiscal)
+                            prefs.imprentaNumeroDesdeManual = false
+                            _numeroDesdeManual.value = false
+                            refrescarUltimoNumeroImprenta()
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         }
                     } catch (e: Exception) {
@@ -3836,6 +4476,107 @@ class PosViewModel(
     private fun estadoFiscalPara(error: Throwable): String = when (error) {
         is ImprentaRechazadaFiscal -> "FALLIDA"
         else -> "PENDIENTE"
+    }
+
+    /** Como quedo la factura despues de intentar asegurarla antes de compartir el ticket. */
+    data class ResultadoEmisionFiscal(
+        val sale: Sale?,
+        val emitida: Boolean,
+        val motivo: String = "",
+        val intentos: Int = 0
+    )
+
+    /**
+     * Asegura la factura fiscal de una venta antes de dejar compartir el ticket:
+     * primero consulta el estado del documento y, si no existe, emite. Si falla
+     * por algo que no es un rechazo definitivo, reintenta una vez.
+     *
+     * Nunca lanza: devuelve la venta como quedo y el motivo para que la pantalla
+     * decida si comparte igual (marcado sin numero fiscal) o no.
+     */
+    suspend fun asegurarEmisionFiscal(saleId: Int): ResultadoEmisionFiscal {
+        val original = repository.getSaleById(saleId)
+            ?: return ResultadoEmisionFiscal(
+                null,
+                false,
+                "No se encontro la venta en el equipo."
+            )
+
+        if (!prefs.isImprentaDigitalEnabled) {
+            return ResultadoEmisionFiscal(original, true, "La imprenta digital esta desactivada.")
+        }
+        if (ReglasFiscales.yaEmitida(original.fiscalStatus, original.fiscalControlNumber)) {
+            return ResultadoEmisionFiscal(original, true)
+        }
+        imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
+            return ResultadoEmisionFiscal(original, false, falta)
+        }
+
+        var sale = original
+        if (sale.fiscalDocNumber.isBlank()) {
+            val numero = repository.assignFiscalNumber(sale.id)
+            if (numero.isBlank()) {
+                return ResultadoEmisionFiscal(sale, false, "No se pudo asignar el numero fiscal de la venta.")
+            }
+            sale = repository.getSaleById(sale.id) ?: sale.copy(fiscalDocNumber = numero, fiscalStatus = "PENDIENTE")
+        }
+
+        val items = repository.getItemsForSaleDirect(sale.id)
+        val email = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
+        val cliente = allCustomers.value.find { it.documentId.equals(sale.customerDocument, ignoreCase = true) }
+
+        var ultimoMotivo = ""
+        var intentos = 0
+        repeat(2) { vuelta ->
+            intentos = vuelta + 1
+
+            // La consulta de estado no se usa como puerta: se emite directo y, si la imprenta
+            // contesta que el documento ya existe, la emision avanza al numero siguiente.
+            // 1) Emision.
+            val res = imprentaDigitalRepository.emitirFacturaFiscal(
+                sale,
+                items,
+                email,
+                cliente?.phone.orEmpty(),
+                cliente?.address.orEmpty()
+            )
+            val resp = res.getOrNull()
+            if (resp != null) {
+                val numeroUsado = (resp["numeroDocumentoUsado"] as? String)?.trim().orEmpty()
+                val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numeroUsado }.ifBlank { sale.fiscalDocNumber }
+                val control = leerControlDeRespuesta(resp)
+                val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
+                    listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String)
+                        .joinToString(" ").trim()
+                }.orEmpty()
+                val emitida = sale.copy(
+                    fiscalStatus = "EMITIDA",
+                    fiscalDocNumber = numDoc,
+                    fiscalControlNumber = numeroControlConAncho(control, numDoc),
+                    fiscalErrorMessage = "",
+                    fiscalAssignedAt = asignado,
+                    fiscalControlRange = leerRangoAsignado(resp),
+                    fiscalConsultUrl = leerUrlConsulta(resp)
+                )
+                repository.updateSale(emitida)
+                cloudSyncRepository.enqueueSaleUpdate(emitida)
+                return ResultadoEmisionFiscal(emitida, true, intentos = intentos)
+            }
+
+            val err = res.exceptionOrNull()
+            ultimoMotivo = err?.message.orEmpty().ifBlank { "La imprenta no respondio." }
+            val estadoFiscal = estadoFiscalPara(err ?: Exception(ultimoMotivo))
+            val conError = sale.copy(fiscalStatus = estadoFiscal, fiscalErrorMessage = ultimoMotivo.take(400))
+            repository.updateSale(conError)
+            cloudSyncRepository.enqueueSaleUpdate(conError)
+            sale = conError
+
+            // Un rechazo de la imprenta no mejora reintentando: se corta y se avisa.
+            if (estadoFiscal == "FALLIDA") return ResultadoEmisionFiscal(sale, false, ultimoMotivo, intentos)
+            if (vuelta == 0) delay(1500)
+        }
+
+        return ResultadoEmisionFiscal(sale, false, ultimoMotivo, intentos)
     }
 
     fun confirmarFiscal(saleId: Int, context: android.content.Context? = null) {
@@ -3886,6 +4627,10 @@ class PosViewModel(
         }
     }
 
+    /** Resultado del ultimo reintento, factura por factura, para mostrarlo en pantalla. */
+    private val _detalleReintentoFiscal = MutableStateFlow<List<String>>(emptyList())
+    val detalleReintentoFiscal = _detalleReintentoFiscal.asStateFlow()
+
     fun syncPendingFiscalInvoices(
         context: android.content.Context? = null,
         onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null,
@@ -3903,6 +4648,7 @@ class PosViewModel(
         viewModelScope.launch {
             var sent = 0
             var failed = 0
+            val detalle = mutableListOf<String>()
             try {
                 val pending = (if (includeFailed) repository.getFiscalSalesToRetry() else repository.getPendingFiscalSales()).take(5)
                 if (pending.isEmpty()) {
@@ -3913,6 +4659,7 @@ class PosViewModel(
                 }
                 for (sale in pending) {
                     val numero = sale.fiscalDocNumber.ifBlank { repository.assignFiscalNumber(sale.id) }
+                    android.util.Log.i("Fiscal", "Reintento de la venta #${sale.id}, numero de documento $numero")
                     val saleToEmit = sale.copy(fiscalDocNumber = numero)
                     val items = repository.getItemsForSaleDirect(sale.id)
                     val emailToUse = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
@@ -3925,27 +4672,37 @@ class PosViewModel(
                         matchedCust?.address.orEmpty()
                     )
                     res.onSuccess { resp ->
-                        val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numero }
+                        val numeroUsado = (resp["numeroDocumentoUsado"] as? String)?.trim().orEmpty()
+                        val numDoc = leerNumeroDeRespuesta(resp).ifBlank { numeroUsado }.ifBlank { numero }
                         val control = leerControlDeRespuesta(resp)
                         val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                             listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
                         }.orEmpty()
-                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
+                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
+                        val lineaOk = "Venta #${sale.id}: emitida. Control ${control.ifBlank { "sin numero" }}, documento $numDoc."
+                        detalle.add(lineaOk)
+                        android.util.Log.i("Fiscal", lineaOk)
                     }.onFailure { err ->
                         val estado = estadoFiscalPara(err)
-                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
+                        val motivo = err.message.orEmpty().ifBlank { "La imprenta no respondio." }
+                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = motivo.take(400))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         failed++
+                        val lineaError = "Venta #${sale.id}: ${if (estado == "FALLIDA") "rechazada" else "pendiente"} con el documento $numero. Motivo: $motivo"
+                        detalle.add(lineaError)
+                        android.util.Log.w("Fiscal", lineaError)
                     }
                 }
+                _detalleReintentoFiscal.value = detalle
                 val msg = if (failed == 0) {
                     "¡$sent factura(s) enviadas con éxito a la Imprenta Digital!"
                 } else {
-                    "$sent enviadas, $failed pendientes o sin confirmar."
+                    "$sent enviadas, $failed pendientes o sin confirmar. " +
+                        detalle.filter { it.contains("Motivo:") }.joinToString(" ")
                 }
                 context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
                 onComplete?.invoke(sent, failed, msg)
@@ -4422,7 +5179,9 @@ class PosViewModel(
                 productName = it.product.name,
                 quantity = it.quantity,
                 priceUsd = it.product.priceUsd,
-                isTaxExempt = it.product.isTaxExempt
+                isTaxExempt = it.product.isTaxExempt,
+                garantiaValor = it.garantiaValor,
+                garantiaUnidad = it.garantiaUnidad
             )
         }
         viewModelScope.launch {
@@ -4448,7 +5207,14 @@ class PosViewModel(
                     category = "General",
                     isTaxExempt = item.isTaxExempt
                 )
-                newCartItems.add(CartItem(prod, item.quantity))
+                newCartItems.add(
+                    CartItem(
+                        prod,
+                        item.quantity,
+                        garantiaValor = item.garantiaValor,
+                        garantiaUnidad = item.garantiaUnidad
+                    )
+                )
             }
             _cart.value = newCartItems
             repository.deleteHeldSale(heldSaleId)
@@ -6300,12 +7066,17 @@ class PosViewModel(
     }
 
     suspend fun scanPurchaseInvoiceImage(context: Context, imageUri: Uri): Result<ParsedInvoiceOcrResult> {
+        if (!puedeEscanearFacturas()) {
+            return Result.failure(
+                IllegalStateException("El escáner de facturas no está habilitado en tu licencia.")
+            )
+        }
         val products = repository.allProducts.firstOrNull().orEmpty()
         val suppliers = repository.allSuppliers.firstOrNull().orEmpty()
         return PurchaseInvoiceOcrScanner.scanAndExtractInvoice(
             context = context,
             imageUri = imageUri,
-            geminiRepository = geminiRepository,
+            accessToken = cloudSyncRepository.accessTokenActual(),
             existingProducts = products,
             existingSuppliers = suppliers
         )
@@ -6364,6 +7135,7 @@ class PosViewModel(
 
     fun importScannedPurchaseInvoice(
         supplierName: String,
+        supplierRif: String = "",
         invoiceNumber: String,
         totalAmountUsd: Double,
         items: List<ExtractedInvoiceItem>,
@@ -6403,7 +7175,8 @@ class PosViewModel(
                     cleanSupplierName.isNotBlank() -> {
                         val newSup = Supplier(
                             name = cleanSupplierName,
-                            documentId = "",
+                            // El RIF que se guarda es el del emisor de la factura, no el del cliente.
+                            documentId = supplierRif.trim(),
                             phone = "",
                             address = ""
                         )
@@ -6887,8 +7660,47 @@ class PosViewModel(
     }
 }
 
-data class CartItem(val product: Product, val quantity: Double, val customPrice: Double? = null) {
+/** Que metodos de pago se ofrecen en el cobro. Apagado = no aparece y no se cobra por ahi. */
+data class MetodosPagoHabilitados(
+    val divisas: Boolean = true,
+    val punto: Boolean = true,
+    val biopago: Boolean = true,
+    val efectivoBs: Boolean = true,
+    val divisasElectronicas: Boolean = true,
+    val pagoMovil: Boolean = true,
+    val cashea: Boolean = true,
+    val credito: Boolean = true
+) {
+    companion object {
+        const val DIVISAS = "DIVISAS"
+        const val PUNTO = "PUNTO"
+        const val BIOPAGO = "BIOPAGO"
+        const val EFECTIVO_BS = "EFECTIVO_BS"
+        const val DIVISAS_ELECTRONICAS = "DIVISAS_ELECTRONICAS"
+        const val PAGO_MOVIL = "PAGO_MOVIL"
+        const val CASHEA = "CASHEA"
+        const val CREDITO = "CREDITO"
+    }
+}
+
+data class CartItem(
+    val product: Product,
+    val quantity: Double,
+    val customPrice: Double? = null,
+    // Garantia ofrecida en este renglon. Valor 0 = sin garantia.
+    val garantiaValor: Int = 0,
+    val garantiaUnidad: String = ""
+) {
     val effectivePrice: Double get() = customPrice ?: product.priceUsd
+
+    val tieneGarantia: Boolean get() = garantiaValor > 0
+
+    /** "Garantía: 3 meses, hasta 29/03/2027". Nulo si el renglon no lleva garantia. */
+    fun textoGarantia(desde: Long = System.currentTimeMillis()): String? = Garantia.textoImpreso(
+        garantiaValor,
+        garantiaUnidad,
+        Garantia.vencimientoDesde(desde, garantiaValor, garantiaUnidad)
+    )
 }
 
 data class SystemNotification(

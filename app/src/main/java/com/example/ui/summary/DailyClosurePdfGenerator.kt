@@ -55,6 +55,12 @@ object DailyClosurePdfGenerator {
         val countCardBs = sales.count { it.paymentCardBs > 0.001 }
 
         val totalCasheaUsd = sales.sumOf { it.paymentCasheaUsd }
+        val totalCashBs = sales.sumOf { it.paymentCashBs }
+        val countCashBs = sales.count { it.paymentCashBs > 0.001 }
+        val totalBiopagoBs = sales.sumOf { it.paymentBiopagoBs }
+        val countBiopagoBs = sales.count { it.paymentBiopagoBs > 0.001 }
+        val totalDivisasElectronicasUsd = sales.sumOf { it.paymentDivisasElectronicasUsd }
+        val countDivisasElectronicasUsd = sales.count { it.paymentDivisasElectronicasUsd > 0.001 }
         val countCasheaUsd = sales.count { it.paymentCasheaUsd > 0.001 }
 
         val totalCreditUsd = sales.sumOf { it.paymentCreditUsd }
@@ -103,15 +109,18 @@ object DailyClosurePdfGenerator {
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        fun drawFooter(c: Canvas, pNum: Int) {
+        fun drawFooter(c: Canvas, pNum: Int, esUltima: Boolean = false) {
             paint.color = Color.parseColor("#94A3B8")
             paint.textSize = 8f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
             c.drawText("Sistema POS • Reporte Oficial de Cierre Diario", leftMargin, pageHeight - 20f, paint)
 
-            paint.textAlign = Paint.Align.RIGHT
-            c.drawText("Página $pNum", rightMargin, pageHeight - 20f, paint)
+            // En la ultima hoja de un cierre de una sola pagina no se numera.
+            if (!(esUltima && pNum == 1)) {
+                paint.textAlign = Paint.Align.RIGHT
+                c.drawText("Página $pNum", rightMargin, pageHeight - 20f, paint)
+            }
         }
 
         var currentY = 32f
@@ -242,6 +251,9 @@ object DailyClosurePdfGenerator {
             Triple("Pago Móvil (Bs.)", countMobileBs, Pair(totalMobileBs / rate, totalMobileBs)),
             Triple("Punto de Venta / Débito (Bs.)", countCardBs, Pair(totalCardBs / rate, totalCardBs)),
             Triple("Cashea ($ USD)", countCasheaUsd, Pair(totalCasheaUsd, totalCasheaUsd * rate)),
+            Triple("Efectivo Bolívares (Bs.)", countCashBs, Pair(totalCashBs / rate, totalCashBs)),
+            Triple("Biopago (Bs.)", countBiopagoBs, Pair(totalBiopagoBs / rate, totalBiopagoBs)),
+            Triple("Divisas Electrónicas ($ USD)", countDivisasElectronicasUsd, Pair(totalDivisasElectronicasUsd, totalDivisasElectronicasUsd * rate)),
             Triple("Ventas a Crédito ($ USD)", countCreditUsd, Pair(totalCreditUsd, totalCreditUsd * rate))
         )
 
@@ -522,7 +534,7 @@ object DailyClosurePdfGenerator {
         canvas.drawText("Firma Supervisor / Gerencia", sig2X, sigY + 12f, paint)
 
         // Finish last page
-        drawFooter(canvas, pageNumber)
+        drawFooter(canvas, pageNumber, esUltima = true)
         pdfDocument.finishPage(currentPage)
 
         return try {

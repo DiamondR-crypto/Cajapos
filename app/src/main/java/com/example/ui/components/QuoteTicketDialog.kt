@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Quote
 import com.example.data.local.QuoteItem
 import com.example.ui.PosViewModel
@@ -241,7 +242,10 @@ fun QuoteTicketDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = { showPdfExportDialog = true },
                                         modifier = Modifier
                                             .weight(1f)
                                             .minimumInteractiveComponentSize()
@@ -255,7 +259,10 @@ fun QuoteTicketDialog(
                                     }
 
                                     OutlinedButton(
-                                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = {
                                             val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
                                                 context, viewModel.prefs, quote, items,
                                                 customerAddress = customerAddress,
@@ -317,7 +324,10 @@ fun QuoteTicketDialog(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     OutlinedButton(
-                                        onClick = { showPdfExportDialog = true },
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = { showPdfExportDialog = true },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("quote_pdf_button"),
@@ -329,7 +339,10 @@ fun QuoteTicketDialog(
                                     }
 
                                     OutlinedButton(
-                                        onClick = {
+colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.campoFondo
+                                        ),
+                                                                                onClick = {
                                             val squareBitmap = TicketUtils.generateWhatsAppSquareQuoteBitmap(
                                                 context, viewModel.prefs, quote, items,
                                                 customerAddress = customerAddress,

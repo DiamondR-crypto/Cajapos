@@ -293,7 +293,10 @@ object DashboardPdfExporter {
         paint.textSize = 9f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paint.textAlign = Paint.Align.CENTER
-        canvas.drawText("DOCUMENTO INTERNO DE CONTROL GERENCIAL • Página $pageNumber", pageWidth / 2f, pageHeight - 25f, paint)
+        // En un reporte de una sola hoja no se numera la pagina.
+        val pie = if (pageNumber == 1) "DOCUMENTO INTERNO DE CONTROL GERENCIAL"
+        else "DOCUMENTO INTERNO DE CONTROL GERENCIAL • Página $pageNumber"
+        canvas.drawText(pie, pageWidth / 2f, pageHeight - 25f, paint)
 
         pdfDocument.finishPage(page)
 

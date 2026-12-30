@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.data.local.Customer
 import com.example.data.local.Product
 import com.example.data.local.Quote
@@ -114,7 +115,7 @@ fun QuotesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
             ) {
                 Row(
@@ -124,7 +125,14 @@ fun QuotesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = selectedTab == 0,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         leadingIcon = { Icon(Icons.Filled.RequestQuote, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -139,7 +147,14 @@ fun QuotesScreen(
                             .testTag("quotes_tab_create")
                     )
                     FilterChip(
-                        selected = selectedTab == 1,
+colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.campoFondo,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                                                selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         leadingIcon = { Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = {
@@ -174,7 +189,7 @@ fun QuotesScreen(
                                 .weight(1.15f)
                                 .fillMaxHeight(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                         ) {
                             Column(
@@ -202,7 +217,11 @@ fun QuotesScreen(
                                 )
 
                                 OutlinedTextField(
-                                    value = searchQuery,
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.campoFondo,
+                                        unfocusedContainerColor = MaterialTheme.campoFondo
+                                    ),
+                                                                        value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     placeholder = { Text("Buscar producto por nombre o código...") },
                                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -281,7 +300,7 @@ fun QuotesScreen(
                                 .weight(0.85f)
                                 .fillMaxHeight(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(1.dp, Color(0xFF1D4ED8).copy(alpha = 0.25f))
                         ) {
                             Column(
@@ -401,7 +420,11 @@ fun QuotesScreen(
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             OutlinedTextField(
-                                value = searchQuery,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.campoFondo,
+                                    unfocusedContainerColor = MaterialTheme.campoFondo
+                                ),
+                                                                value = searchQuery,
                                 onValueChange = {
                                     searchQuery = it
                                     isDropdownExpanded = true
@@ -553,7 +576,7 @@ fun QuotesScreen(
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, Color(0xFF1D4ED8).copy(alpha = 0.25f))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
@@ -863,7 +886,7 @@ private fun QuoteCartItemRow(
             .clickable { onEditClick() },
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
     ) {
         Row(
@@ -1098,7 +1121,11 @@ private fun CompleteQuoteDialog(
                 }
 
                 OutlinedTextField(
-                    value = nameInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = nameInput,
                     onValueChange = { nameInput = it },
                     label = { Text("Cliente") },
                     leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
@@ -1115,7 +1142,11 @@ private fun CompleteQuoteDialog(
                     secondWeight = 1.2f,
                     first = { mod ->
                         OutlinedTextField(
-                            value = docInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = docInput,
                             onValueChange = { docInput = it },
                             label = { Text("CI / RIF") },
                             singleLine = true,
@@ -1125,7 +1156,11 @@ private fun CompleteQuoteDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = phoneInput,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = phoneInput,
                             onValueChange = { phoneInput = it },
                             label = { Text("WhatsApp / Telf.") },
                             placeholder = { Text("04141234567") },
@@ -1146,7 +1181,11 @@ private fun CompleteQuoteDialog(
                     verticalSpacing = 8.dp,
                     first = { mod ->
                         OutlinedTextField(
-                            value = validityDaysStr,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = validityDaysStr,
                             onValueChange = { validityDaysStr = it.filter { ch -> ch.isDigit() } },
                             label = { Text("Validez (días)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1157,7 +1196,11 @@ private fun CompleteQuoteDialog(
                     },
                     second = { mod ->
                         OutlinedTextField(
-                            value = discountUsdStr,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            ),
+                                                        value = discountUsdStr,
                             onValueChange = { discountUsdStr = it },
                             label = { Text("Descuento ($)") },
                             placeholder = { Text("0.00") },
@@ -1183,7 +1226,11 @@ private fun CompleteQuoteDialog(
                 }
 
                 OutlinedTextField(
-                    value = notesInput,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                                        value = notesInput,
                     onValueChange = { notesInput = it },
                     label = { Text("Observaciones / Condiciones") },
                     maxLines = 2,
@@ -1279,7 +1326,11 @@ private fun SavedQuotesHistorySection(
 
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
-            value = searchQuery,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.campoFondo,
+                unfocusedContainerColor = MaterialTheme.campoFondo
+            ),
+                        value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Buscar por N° presupuesto, cliente o CI/RIF...") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -1303,7 +1354,14 @@ private fun SavedQuotesHistorySection(
         ) {
             items(listOf("TODOS", "VIGENTE", "ACEPTADO", "FACTURADO", "ANULADO")) { status ->
                 FilterChip(
-                    selected = statusFilter == status,
+colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.campoFondo,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                                        selected = statusFilter == status,
                     onClick = { statusFilter = status },
                     label = { Text(status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                 )
@@ -1346,7 +1404,7 @@ private fun SavedQuotesHistorySection(
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(

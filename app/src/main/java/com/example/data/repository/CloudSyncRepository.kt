@@ -364,6 +364,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             }
         }
 
+    /** Token de la sesion actual, para llamar a las funciones de Supabase. */
+    fun accessTokenActual(): String? = try {
+        supabase?.auth?.currentSessionOrNull()?.accessToken
+    } catch (_: Exception) {
+        null
+    }
+
     fun hasActiveSupabaseSession(): Boolean = try {
         supabase?.auth?.currentSessionOrNull() != null
     } catch (_: Exception) {
@@ -775,8 +782,13 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             val comboJson = if (product.isCombo && product.comboItemsJson.isNotBlank()) {
                 SupabasePosMappers.rewriteComboItemsToCloud(product.comboItemsJson, prodMap, localToCloud)
             } else product.comboItemsJson
-            val dto = product.toSupaProduct(ownerEmail, ownerUid, cid, comboJson)
+            // La fila va sin stock y el stock inicial va como movimiento: asi una escritura
+            // atrasada no puede pisar un stock mas nuevo.
+            val dto = product.toSupaProductUpsertNoStock(ownerEmail, ownerUid, cid, comboJson)
             outboxHelper.enqueueUpsert("pos_products", cid, json.encodeToString(dto), ignoreDuplicates = false)
+            if (!product.isRecipe && !product.isCombo && kotlin.math.abs(product.stock) > 1e-6) {
+                outboxHelper.enqueueStockDelta(cid, product.stock)
+            }
             flushPendingWrites(ignoreBackoff = true)
         }
     }
@@ -1188,6 +1200,31 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     // ---- Bloque 6: Single Source of Truth `user_licenses` (Read-Only from App) ----
+
+    /**
+     * Lee la fila unica de `app_config` (version minima que exige el panel).
+     *
+     * Devuelve null si no hay sesion, si el host no responde o si la consulta falla: en ese caso
+     * la app no bloquea nada, solo avisa.
+     */
+    suspend fun fetchAppConfig(): com.example.data.remote.AppConfigRemota? {
+        if (!hasActiveSupabaseSession() || !isHostReachable()) return null
+        val client = supabase ?: return null
+        return try {
+            val filas = client.postgrest["app_config"]
+                .select {
+                    filter {
+                        eq("id", 1)
+                    }
+                }
+                .decodeList<com.example.data.remote.AppConfigRemota>()
+            filas.firstOrNull()
+        } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
+            Log.w(TAG, "No se pudo leer app_config: ${e.message}")
+            null
+        }
+    }
 
     suspend fun checkRemoteAccountLicense(googleAccount: String): UserLicenseRecord? {
         val cleanEmail = googleAccount.trim().lowercase()
