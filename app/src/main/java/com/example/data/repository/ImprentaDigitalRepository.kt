@@ -557,8 +557,15 @@ class ImprentaDigitalRepository(
                     }
                 }
                 val response = intento
-                if (!response.isSuccessful) return@emitirConNumero respuestaFallida(response)
+                val endpoint = "${prefs.imprentaDigitalBaseUrl.trimEnd('/')}/Emision"
+                Log.i(TAG, "Emision numero=$numero endpoint=$endpoint http=${response.code()}")
+                if (!response.isSuccessful) {
+                    val cuerpoError = response.errorBody()?.string().orEmpty()
+                    Log.w(TAG, "Respuesta de error numero=$numero http=${response.code()} cuerpo=$cuerpoError")
+                    return@emitirConNumero respuestaFallida(response, cuerpoError)
+                }
                 val body = response.body() ?: emptyMap()
+                Log.i(TAG, "Respuesta numero=$numero http=${response.code()} cuerpo=$body")
                 val codigo = codigoDeRespuesta(body)
                 return when {
                     // "Su documento ya ha sido enviado previamente": el numero esta usado.
@@ -671,8 +678,11 @@ class ImprentaDigitalRepository(
     }
 
     /** Traduce una respuesta HTTP fallida de la imprenta al error que corresponde. */
-    private fun respuestaFallida(response: Response<Map<String, Any>>): Result<Map<String, Any>> {
-        val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"
+    private fun respuestaFallida(
+        response: Response<Map<String, Any>>,
+        cuerpoLeido: String? = null
+    ): Result<Map<String, Any>> {
+        val errorBody = cuerpoLeido ?: response.errorBody()?.string() ?: "Error ${response.code()}"
         Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
         return when (response.code()) {
             401, 403 -> Result.failure(

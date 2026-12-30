@@ -2802,6 +2802,26 @@ colors = ButtonDefaults.outlinedButtonColors(
                         }
                     }
                 }
+
+                // Detalle del ultimo reintento: que paso con cada factura, sin tener que adivinar.
+                val detalleReintento by viewModel.detalleReintentoFiscal.collectAsStateWithLifecycle()
+                if (detalleReintento.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Resultado del último reintento:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        detalleReintento.forEach { linea ->
+                            Text(
+                                "• $linea",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (linea.contains("Motivo:")) MaterialTheme.colorScheme.error
+                                else Color(0xFF166534)
+                            )
+                        }
+                    }
+                }
             }
         }
 

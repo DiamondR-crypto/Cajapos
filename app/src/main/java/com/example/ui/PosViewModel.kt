@@ -4203,6 +4203,10 @@ class PosViewModel(
         }
     }
 
+    /** Resultado del ultimo reintento, factura por factura, para mostrarlo en pantalla. */
+    private val _detalleReintentoFiscal = MutableStateFlow<List<String>>(emptyList())
+    val detalleReintentoFiscal = _detalleReintentoFiscal.asStateFlow()
+
     fun syncPendingFiscalInvoices(
         context: android.content.Context? = null,
         onComplete: ((sent: Int, failed: Int, msg: String) -> Unit)? = null,
@@ -4220,6 +4224,7 @@ class PosViewModel(
         viewModelScope.launch {
             var sent = 0
             var failed = 0
+            val detalle = mutableListOf<String>()
             try {
                 val pending = (if (includeFailed) repository.getFiscalSalesToRetry() else repository.getPendingFiscalSales()).take(5)
                 if (pending.isEmpty()) {
@@ -4230,6 +4235,7 @@ class PosViewModel(
                 }
                 for (sale in pending) {
                     val numero = sale.fiscalDocNumber.ifBlank { repository.assignFiscalNumber(sale.id) }
+                    android.util.Log.i("Fiscal", "Reintento de la venta #${sale.id}, numero de documento $numero")
                     val saleToEmit = sale.copy(fiscalDocNumber = numero)
                     val items = repository.getItemsForSaleDirect(sale.id)
                     val emailToUse = sale.customerEmail.ifBlank { getEffectiveAccountEmail() }
@@ -4251,18 +4257,27 @@ class PosViewModel(
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
+                        val lineaOk = "Venta #${sale.id}: emitida. Control ${control.ifBlank { "sin numero" }}, documento $numDoc."
+                        detalle.add(lineaOk)
+                        android.util.Log.i("Fiscal", lineaOk)
                     }.onFailure { err ->
                         val estado = estadoFiscalPara(err)
-                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = err.message.orEmpty().take(400))
+                        val motivo = err.message.orEmpty().ifBlank { "La imprenta no respondio." }
+                        val updatedFiscal = sale.copy(fiscalStatus = estado, fiscalDocNumber = numero, fiscalErrorMessage = motivo.take(400))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         failed++
+                        val lineaError = "Venta #${sale.id}: ${if (estado == "FALLIDA") "rechazada" else "pendiente"} con el documento $numero. Motivo: $motivo"
+                        detalle.add(lineaError)
+                        android.util.Log.w("Fiscal", lineaError)
                     }
                 }
+                _detalleReintentoFiscal.value = detalle
                 val msg = if (failed == 0) {
                     "¡$sent factura(s) enviadas con éxito a la Imprenta Digital!"
                 } else {
-                    "$sent enviadas, $failed pendientes o sin confirmar."
+                    "$sent enviadas, $failed pendientes o sin confirmar. " +
+                        detalle.filter { it.contains("Motivo:") }.joinToString(" ")
                 }
                 context?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
                 onComplete?.invoke(sent, failed, msg)
