@@ -924,7 +924,7 @@ object PdfExportManager {
 
         fun drawItemsHeader(c: Canvas) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = COLOR_INDIGO
+            p.color = Color.parseColor("#2E75B6")
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
             p.textSize = TEXTO_BASE
@@ -1166,7 +1166,7 @@ object PdfExportManager {
 
         fun drawItemsHeader(c: Canvas) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = COLOR_NAVY
+            p.color = Color.parseColor("#2E75B6")
             c.drawRoundRect(RectF(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 20f), 4f, 4f, p)
             p.color = Color.WHITE
             p.textSize = TEXTO_BASE
