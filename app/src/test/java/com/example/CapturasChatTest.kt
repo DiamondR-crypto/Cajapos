@@ -80,6 +80,16 @@ class CapturasChatTest {
 
     @Test
     fun `el chat deja el campo de escritura arriba del teclado`() {
+        capturarChat("chat-con-teclado.png")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
+    fun `el chat en tablet deja el campo de escritura arriba del teclado`() {
+        capturarChat("chat-tablet-con-teclado.png")
+    }
+
+    private fun capturarChat(nombreArchivo: String) {
         val actividad = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val vista = ComposeView(actividad).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -143,7 +153,7 @@ class CapturasChatTest {
 
         val carpeta = File("build/reports/tests/testDebugUnitTest/capturas")
         carpeta.mkdirs()
-        FileOutputStream(File(carpeta, "chat-con-teclado.png")).use { salida ->
+        FileOutputStream(File(carpeta, nombreArchivo)).use { salida ->
             mapa.compress(Bitmap.CompressFormat.PNG, 100, salida)
         }
     }
