@@ -1587,6 +1587,10 @@ fun CheckoutDialog(
     val remainingUsd = totalDueUsd - totalPaidUsd
     val remainingBs = remainingUsd * effectiveRate
 
+    // Se calculan aca arriba: los usa la barra fija de abajo, que va fuera del scroll.
+    val isPaidComplete = remainingUsd <= 0.009
+    val isOverpaid = remainingUsd < -0.009
+
     KeyboardAwareDialog(
         onDismissRequest = onDismiss,
         maxWidth = 560.dp,
@@ -2265,8 +2269,6 @@ fun CheckoutDialog(
                 }
 
                 // Live Dynamic Remaining / Change Indicator
-                val isPaidComplete = remainingUsd <= 0.009
-                val isOverpaid = remainingUsd < -0.009
 
                 Surface(
                     color = when {
