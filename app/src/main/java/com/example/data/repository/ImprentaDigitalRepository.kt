@@ -834,6 +834,16 @@ class ImprentaDigitalRepository(
      * Ultimo documento que la imprenta emitio para la serie y el tipo. Sirve para arrancar la
      * numeracion donde va la imprenta y no desde el numero viejo que tenga guardado la venta.
      */
+    /**
+     * Deja el contador compartido en [numero] para que la proxima emision arranque ahi.
+     * Sirve cuando el contador quedo adelante de la imprenta por pruebas o reservas sin usar.
+     */
+    suspend fun reiniciarContadorCompartido(numero: Long): Result<Long> = withContext(Dispatchers.IO) {
+        val reserva = reservaNumero
+            ?: return@withContext Result.failure(Exception("No hay sesión de Supabase para el contador compartido."))
+        reserva.reiniciar(numero, "", prefs.imprentaSucursal.trim(), "01")
+    }
+
     suspend fun ultimoNumeroEmitido(): Result<String> = withContext(Dispatchers.IO) {
         if (!prefs.isImprentaDigitalEnabled) {
             return@withContext Result.failure(Exception("La integración con Imprenta Digital API está desactivada."))

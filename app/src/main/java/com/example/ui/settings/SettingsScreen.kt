@@ -2767,6 +2767,25 @@ colors = ButtonDefaults.outlinedButtonColors(
                     )
                 }
 
+                // El contador compartido puede quedar adelante de la imprenta (pruebas, reservas
+                // sin usar). Este boton lo vuelve a dejar en el numero configurado arriba.
+                OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.campoFondo
+                    ),
+                    onClick = {
+                        viewModel.reiniciarContadorFiscal { _, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Reiniciar contador al número configurado")
+                }
+
                 // Motivo visible de las pendientes: sin esto, una factura trabada no decia nada.
                 val motivoPendiente = remember(salesForImprenta) {
                     salesForImprenta

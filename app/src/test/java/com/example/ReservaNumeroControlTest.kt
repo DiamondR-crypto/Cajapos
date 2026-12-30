@@ -77,6 +77,16 @@ class ReservaNumeroControlTest {
         override suspend fun devolver(numero: Long, serie: String, sucursal: String, tipoDocumento: String) {
             devueltos.add(numero)
         }
+
+        override suspend fun reiniciar(
+            numero: Long,
+            serie: String,
+            sucursal: String,
+            tipoDocumento: String
+        ): Result<Long> {
+            candado.withLock { ultimo = numero - 1 }
+            return Result.success(numero - 1)
+        }
     }
 
     @Before

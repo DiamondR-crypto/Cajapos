@@ -1713,6 +1713,27 @@ class PosViewModel(
     /** Verificacion opcional de pago movil contra el API de Conciliacion del BDV. */
     val pagoMovilRepository = com.example.data.repository.PagoMovilRepository(prefs)
 
+    /**
+     * Reinicia el contador compartido de numeros de control en el numero configurado en Ajustes,
+     * para cuando quedo adelante de la imprenta por pruebas o por numeros reservados sin usar.
+     */
+    fun reiniciarContadorFiscal(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val desde = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                ?.groupValues?.get(1)?.toLongOrNull()
+            if (desde == null || desde < 1) {
+                onResult(false, "Cargá primero el número desde el que querés arrancar.")
+                return@launch
+            }
+            val res = imprentaDigitalRepository.reiniciarContadorCompartido(desde)
+            onResult(
+                res.isSuccess,
+                if (res.isSuccess) "Contador reiniciado: la próxima factura sale con el número $desde."
+                else "No se pudo reiniciar: ${res.exceptionOrNull()?.message}"
+            )
+        }
+    }
+
     fun setPagoMovilVerificacion(enabled: Boolean) {
         prefs.isPagoMovilVerificacionEnabled = enabled
     }

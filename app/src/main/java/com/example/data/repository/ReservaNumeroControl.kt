@@ -28,6 +28,12 @@ interface ReservaNumeroControl {
 
     /** Suelta un numero reservado que no se llego a emitir. */
     suspend fun devolver(numero: Long, serie: String, sucursal: String, tipoDocumento: String)
+
+    /**
+     * Deja el contador compartido en [numero] para que la proxima reserva devuelva ese mismo
+     * numero. Se usa cuando el contador quedo adelante de la imprenta.
+     */
+    suspend fun reiniciar(numero: Long, serie: String, sucursal: String, tipoDocumento: String): Result<Long>
 }
 
 class SupabaseReservaNumeroControl(
@@ -41,6 +47,7 @@ class SupabaseReservaNumeroControl(
         const val RPC_RESERVAR = "pos_reservar_numero_control"
         const val RPC_CONFIRMAR = "pos_confirmar_numero_control"
         const val RPC_DEVOLVER = "pos_devolver_numero_control"
+        const val RPC_REINICIAR = "pos_reiniciar_numero_control"
     }
 
     private fun params(
@@ -119,4 +126,29 @@ internal fun numeroReservadoComoDocumento(numero: Long, ejemplo: String): String
     val cifras = Regex("(\\d+)$").find(ejemplo)?.groupValues?.get(1)?.length ?: 8
     val ancho = cifras.coerceAtLeast(numero.toString().length)
     return numero.toString().padStart(ancho, '0')
+
+    override suspend fun reiniciar(
+        numero: Long,
+        serie: String,
+        sucursal: String,
+        tipoDocumento: String
+    ): Result<Long> = try {
+        val data = withTimeout(esperaMaximaMs) {
+            client.postgrest.rpc(
+                RPC_REINICIAR,
+                buildJsonObject {
+                    put("p_desde", numero)
+                    put("p_serie", serie.trim())
+                    put("p_sucursal", sucursal.trim())
+                    put("p_tipo_documento", tipoDocumento.trim().ifBlank { "01" })
+                }
+            ).data
+        }
+        val quedó = data.trim().trim('"').toLongOrNull()
+        Log.i(TAG, "Contador compartido reiniciado: queda en $quedó")
+        if (quedó != null) Result.success(quedó) else Result.failure(IllegalStateException("La nube no confirmo el reinicio."))
+    } catch (t: Throwable) {
+        Log.w(TAG, "No se pudo reiniciar el contador: ${t.message}")
+        Result.failure(t)
+    }
 }
