@@ -111,6 +111,8 @@ class ThermalPrinterManager(private val context: Context) {
         const val ESPERA_NOTIFICACION_MS = 7000L
         /** Espera del acuse del sistema por cada escritura GATT. */
         const val ACUSE_ESCRITURA_MS = 2000L
+        /** MTU que se pide: tiene que entrar una linea de 48 bytes en un solo paquete. */
+        const val MTU_PEDIDO = 247
         const val ESPERA_FIN_BASE_MS = 15000L
         const val ESPERA_FIN_MAXIMA_MS = 120000L
         const val LINEAS_POR_SEGUNDO = 15.0
@@ -789,6 +791,10 @@ class ThermalPrinterManager(private val context: Context) {
         // otra escritura la rechaza el sistema. Antes se mandaba el A2 ahi mismo y por eso
         // el telefono contestaba "rechazo" sin que la impresora hubiera visto nada.
         val avisosListos = CompletableDeferred<Boolean>()
+        // La impresora trata cada paquete recibido como una linea de 48 bytes: si el telefono
+        // parte esa escritura en dos (MTU chico), la imagen se corre y el ticket sale encimado.
+        // Por eso hay que negociar un MTU que entre en un solo paquete.
+        val mtuListo = CompletableDeferred<Int>()
         var gattRef: BluetoothGatt? = null
 
         val resultado = suspendCoroutine<Result<Unit>> { continuacion ->
@@ -837,6 +843,12 @@ class ThermalPrinterManager(private val context: Context) {
                     acuses.trySend(status)
                 }
 
+                override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+                    if (!mtuListo.isCompleted) {
+                        mtuListo.complete(if (status == BluetoothGatt.GATT_SUCCESS) mtu else 0)
+                    }
+                }
+
                 override fun onDescriptorWrite(
                     gatt: BluetoothGatt,
                     descriptor: BluetoothGattDescriptor,
@@ -883,12 +895,24 @@ class ThermalPrinterManager(private val context: Context) {
                     if (!activarAvisos(gatt, avisos)) {
                         avisosListos.complete(true) // la impresora no usa descriptor: seguimos
                     }
+                    try {
+                        gatt.requestMtu(MTU_PEDIDO)
+                    } catch (_: Exception) {
+                        mtuListo.complete(0)
+                    }
 
                     CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
                         try {
                             val avisosOk = withTimeoutOrNull(3000) { avisosListos.await() }
                             if (avisosOk != true) {
                                 throw Exception("No se pudieron activar los avisos de la impresora. Apágala y préndela de nuevo.")
+                            }
+                            val mtu = withTimeoutOrNull(2000) { mtuListo.await() } ?: 0
+                            if (mtu in 1..(TROZO_DATOS_MXW01 + 2)) {
+                                onStatus?.invoke(
+                                    "Aviso: el teléfono no pudo negociar un paquete grande (MTU $mtu). " +
+                                        "Si el ticket sale encimado, alejá el teléfono y reintentá."
+                                )
                             }
                             imprimirSecuenciaMxw01(
                                 gatt = gatt,
