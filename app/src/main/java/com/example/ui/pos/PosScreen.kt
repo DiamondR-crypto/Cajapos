@@ -3243,6 +3243,16 @@ fun CartItemRow(
  */
 @Composable
 private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
+    GarantiaRenglonContenido(item = item, onCambiar = { valor, unidad ->
+        viewModel.setGarantiaCarrito(item, valor, unidad)
+    })
+}
+
+/**
+ * El control en si, sin el ViewModel, para poder dibujarlo en una prueba y revisarlo en pixeles.
+ */
+@Composable
+internal fun GarantiaRenglonContenido(item: CartItem, onCambiar: (Int, String) -> Unit) {
     var pidiendoDuracion by remember { mutableStateOf(false) }
     var valorManual by remember { mutableStateOf("") }
     var unidadManual by remember { mutableStateOf(Garantia.UNIDAD_DIAS) }
@@ -3264,10 +3274,10 @@ private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.clickable {
                 if (item.tieneGarantia) {
-                    viewModel.setGarantiaCarrito(item, 0, "")
+                    onCambiar(0, "")
                 } else {
                     val primero = Garantia.ATAJOS.first()
-                    viewModel.setGarantiaCarrito(item, primero.first, primero.second)
+                    onCambiar(primero.first, primero.second)
                 }
             }
         ) {
@@ -3276,9 +3286,9 @@ private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
                 onCheckedChange = { marcado ->
                     if (marcado) {
                         val primero = Garantia.ATAJOS.first()
-                        viewModel.setGarantiaCarrito(item, primero.first, primero.second)
+                        onCambiar(primero.first, primero.second)
                     } else {
-                        viewModel.setGarantiaCarrito(item, 0, "")
+                        onCambiar(0, "")
                     }
                 },
                 modifier = Modifier.size(22.dp)
@@ -3306,7 +3316,7 @@ private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
                     val (valor, unidad) = atajo
                     FilterChip(
                         selected = item.garantiaValor == valor && item.garantiaUnidad == unidad,
-                        onClick = { viewModel.setGarantiaCarrito(item, valor, unidad) },
+                        onClick = { onCambiar(valor, unidad) },
                         label = { Text(Garantia.textoDuracion(valor, unidad), style = MaterialTheme.typography.labelSmall) }
                     )
                 }
@@ -3371,7 +3381,7 @@ private fun GarantiaRenglon(item: CartItem, viewModel: PosViewModel) {
                 TextButton(
                     enabled = valor != null,
                     onClick = {
-                        if (valor != null) viewModel.setGarantiaCarrito(item, valor, unidadManual)
+                        if (valor != null) onCambiar(valor, unidadManual)
                         pidiendoDuracion = false
                     }
                 ) { Text("Guardar") }
