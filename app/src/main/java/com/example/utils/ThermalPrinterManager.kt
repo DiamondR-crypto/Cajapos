@@ -966,17 +966,27 @@ class ThermalPrinterManager(private val context: Context) {
             throw Exception("La impresora rechazó el trabajo: código $codigo (respuesta $detalle).")
         }
 
-        // 4. Datos de imagen por AE03, en trozos de 48 bytes (una linea) y con pausa.
-        datos.writeType =
-            if ((datos.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
-                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-            } else {
-                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            }
-        onStatus?.invoke("Enviando ${datosImagen.size} bytes de imagen...")
+        // 4. Datos de imagen por AE03, una linea de 48 bytes por escritura.
+        // Se usa escritura CON respuesta cuando la impresora la soporta: sin respuesta, el
+        // controlador del telefono puede descartar paquetes cuando su cola se llena, y una
+        // linea perdida corre toda la imagen (el ticket sale aplastado y encimado).
+        val conRespuesta =
+            (datos.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 &&
+                (datos.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0
+        datos.writeType = if (conRespuesta) {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        }
+
+        val totalTrozos = (datosImagen.size + TROZO_DATOS_MXW01 - 1) / TROZO_DATOS_MXW01
+        onStatus?.invoke(
+            "Pedido de $lineas líneas (${datosImagen.size} bytes). Enviando $totalTrozos trozos" +
+                if (conRespuesta) " con confirmación..." else " sin confirmación..."
+        )
+
         var offset = 0
         var enviados = 0
-        val totalTrozos = (datosImagen.size + TROZO_DATOS_MXW01 - 1) / TROZO_DATOS_MXW01
         while (offset < datosImagen.size) {
             val len = minOf(TROZO_DATOS_MXW01, datosImagen.size - offset)
             val trozo = ByteArray(len)
@@ -1000,13 +1010,28 @@ class ThermalPrinterManager(private val context: Context) {
                         "($intentos intentos). La impresora puede haber quedado a medias."
                 )
             }
+
+            if (conRespuesta) {
+                val estado = withTimeoutOrNull(ACUSE_ESCRITURA_MS) { acuses.receive() }
+                if (estado == null) {
+                    throw Exception("La impresora no confirmó la línea ${offset / BYTES_POR_LINEA} de $lineas.")
+                }
+                if (estado != BluetoothGatt.GATT_SUCCESS) {
+                    throw Exception(
+                        "El envío falló en la línea ${offset / BYTES_POR_LINEA} de $lineas (código GATT $estado)."
+                    )
+                }
+            } else {
+                delay(PAUSA_ENTRE_TROZOS_MS)
+            }
+
             offset += len
             enviados++
-            delay(PAUSA_ENTRE_TROZOS_MS)
             if (enviados % 50 == 0) {
                 onStatus?.invoke("Enviando imagen... $enviados de $totalTrozos trozos")
             }
         }
+        onStatus?.invoke("Imagen enviada: $enviados trozos, $lineas líneas declaradas.")
 
         // 5. Vaciado (AD): avisa que no hay mas datos.
         escribirControl(gatt, control, CMD_VACIAR_MXW01, byteArrayOf(0x00), acuses)
