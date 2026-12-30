@@ -232,7 +232,8 @@ fun DashboardScreen(viewModel: PosViewModel) {
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ResponsiveActionRow(
-                        breakpoint = 340.dp,
+                        // El PDF tiene que quedar en la misma fila: apilado se comia un renglon entero.
+                        breakpoint = 200.dp,
                         content = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -249,9 +250,10 @@ fun DashboardScreen(viewModel: PosViewModel) {
                                     Icon(Icons.Filled.ChevronLeft, contentDescription = "Mes Anterior")
                                 }
 
+                                // Mes y tasa en una sola linea, compactos.
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = periodTitle,
+                                        text = "$periodTitle · Bs. ${String.format(Locale.US, "%.2f", effectiveRate)}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -259,7 +261,7 @@ fun DashboardScreen(viewModel: PosViewModel) {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${periodSales.size} ventas • Tasa BCV: Bs. ${String.format(Locale.US, "%.2f", effectiveRate)}",
+                                        text = "${periodSales.size} ventas en el período",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -280,18 +282,19 @@ fun DashboardScreen(viewModel: PosViewModel) {
                             }
                         },
                         action = {
-                            Button(
+                            IconButton(
                                 onClick = { showPdfExportDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
+                                    .size(36.dp)
                                     .minimumInteractiveComponentSize()
                                     .testTag("dashboard_export_pdf_button")
                             ) {
-                                Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("PDF", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Icon(
+                                    Icons.Filled.PictureAsPdf,
+                                    contentDescription = "Exportar reporte PDF",
+                                    tint = Color(0xFF0284C7),
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     )
@@ -395,7 +398,10 @@ fun DashboardScreen(viewModel: PosViewModel) {
                     ) {
                         ResponsiveActionRow(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            breakpoint = 340.dp,
+                            // El monto va al lado del texto: apilado dejaba un hueco vacio y la
+                            // tarjeta ocupaba media pantalla.
+                            breakpoint = 220.dp,
+                            verticalSpacing = 2.dp,
                             content = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
