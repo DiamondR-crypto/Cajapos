@@ -47,7 +47,7 @@ interface ImprentaDigitalApiService {
     @POST("Anular")
     suspend fun anularDocumento(
         @Header("Authorization") authHeader: String,
-        @Body payload: Map<String, Any>
+        @Body payload: Map<String, @JvmSuppressWildcards Any>
     ): Response<Map<String, Any>>
 
     /** Registra sobre un documento 01-03 la retencion de IVA que aplico el cliente. */
