@@ -113,6 +113,21 @@ class CapturasChatTest {
         )
         decor.layout(0, 0, ancho, altoVisible)
         shadowOf(Looper.getMainLooper()).idle()
+        // Compose mide con las restricciones de la ventana: hay que pedirle que vuelva a medir
+        // con el alto nuevo, si no sigue dibujando el tamaño viejo y la captura miente.
+        decor.requestLayout()
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(altoVisible, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, ancho, altoVisible)
+        shadowOf(Looper.getMainLooper()).idle()
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(altoVisible, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, ancho, altoVisible)
+        shadowOf(Looper.getMainLooper()).idle()
 
         val mapa = Bitmap.createBitmap(ancho, altoPantalla, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(mapa)
