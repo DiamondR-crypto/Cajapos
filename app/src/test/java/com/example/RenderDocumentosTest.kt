@@ -124,6 +124,23 @@ class RenderDocumentosTest {
         assertNotNull("la factura tiene que generarse", factura)
         copiar(factura!!, File(dir, "01-factura.png"))
 
+        // La misma factura sin emision fiscal: el documento no puede presentarse como factura.
+        val sinFiscal = PdfExportManager.generateSaleInvoicePdf(
+            contexto, prefs,
+            venta.copy(
+                fiscalStatus = "PENDIENTE",
+                fiscalDocNumber = "",
+                fiscalControlNumber = "",
+                fiscalAssignedAt = ""
+            ),
+            items(),
+            customerPhone = "0414-1234567",
+            customerAddress = "Av. Principal de Alta Vista, Casa 12, Puerto Ordaz",
+            paraImagen = true
+        )
+        assertNotNull("la factura sin emision fiscal tiene que generarse", sinFiscal)
+        copiar(sinFiscal!!, File(dir, "05-factura-sin-emision.png"))
+
         val presupuesto = PdfExportManager.generateQuotePdf(
             contexto, prefs,
             Quote(
