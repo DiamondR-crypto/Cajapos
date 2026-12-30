@@ -89,6 +89,11 @@ import kotlinx.coroutines.isActive
 import java.util.Calendar
 import java.util.Locale
 
+/** De donde salio el numero de arranque que muestra Ajustes. */
+const val ORIGEN_IMPRENTA = "IMPRENTA"
+const val ORIGEN_CAJA = "CAJA"
+const val ORIGEN_MANUAL = "MANUAL"
+
 class PosViewModel(
     private val repository: AppRepository,
     private val geminiRepository: GeminiRepository,
@@ -1873,19 +1878,179 @@ class PosViewModel(
     private val _numeroDesdeManual = MutableStateFlow(prefs.imprentaNumeroDesdeManual)
     val numeroDesdeManual = _numeroDesdeManual.asStateFlow()
 
+    /** Por que no se pudo consultar el ultimo numero, cuando la consulta falla. */
+    private val _origenNumeroDesde = MutableStateFlow("")
+    val origenNumeroDesde = _origenNumeroDesde.asStateFlow()
+
+    private val _errorUltimoNumero = MutableStateFlow("")
+    val errorUltimoNumero = _errorUltimoNumero.asStateFlow()
+
     fun refrescarUltimoNumeroImprenta() {
         viewModelScope.launch {
+            val res = imprentaDigitalRepository.ultimoNumeroEmitido()
+            val deImprenta = res.getOrNull()?.let { texto ->
+                Regex("(\\d+)$").find(texto.trim())?.groupValues?.get(1)?.toLongOrNull()
+            }
+            // El ultimo emitido desde esta caja: si la imprenta informa menos, manda el local.
+            val deLaCaja = allSales.value
+                .filter { it.fiscalStatus == "EMITIDA" && it.fiscalDocNumber.isNotBlank() }
+                .mapNotNull { Regex("(\\d+)$").find(it.fiscalDocNumber)?.groupValues?.get(1)?.toLongOrNull() }
+                .maxOrNull()
+            if (deImprenta == null && deLaCaja == null) {
+                _errorUltimoNumero.value = res.exceptionOrNull()?.message
+                    ?: "La imprenta no informó el último documento."
+                return@launch
+            }
+            _errorUltimoNumero.value = ""
+            val ultimo = maxOf(deImprenta ?: 0L, deLaCaja ?: 0L)
+            _ultimoNumeroImprenta.value = ultimo.toString().padStart(8, '0')
+            val origen = when {
+                deLaCaja != null && (deImprenta == null || deLaCaja >= deImprenta) -> ORIGEN_CAJA
+                else -> ORIGEN_IMPRENTA
+            }
+            _origenNumeroDesde.value = origen
+            // El campo sigue al mayor, salvo que el usuario haya cargado uno mas alto a mano.
+            val actual = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                ?.groupValues?.get(1)?.toLongOrNull()
+            val manualMasAlto = prefs.imprentaNumeroDesdeManual && actual != null && actual > ultimo
+            if (!manualMasAlto) {
+                prefs.imprentaNumeroDesde = ultimo.toString().padStart(8, '0')
+                _numeroDesde.value = prefs.imprentaNumeroDesde
+                prefs.imprentaNumeroDesdeManual = false
+                _numeroDesdeManual.value = false
+            }
+        }
+    }
+
+    fun reiniciarContadorFiscal(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val configurado = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                ?.groupValues?.get(1)?.toLongOrNull()
             val ultimo = imprentaDigitalRepository.ultimoNumeroEmitido().getOrNull()
-            if (ultimo.isNullOrBlank()) return@launch
+                ?.let { Regex("(\\d+)$").find(it.trim())?.groupValues?.get(1)?.toLongOrNull() }
+            val objetivo = configurado ?: ultimo?.plus(1)
+            if (objetivo == null) {
+                onResult(false, "No se pudo saber por dónde va la imprenta. Probá la conexión primero.")
+                return@launch
+            }
+            if (ultimo != null && objetivo <= ultimo) {
+                onResult(
+                    false,
+                    "La imprenta ya emitió hasta el $ultimo: no se reinicia por debajo de eso. " +
+                        "Dejá el campo vacío para arrancar en el ${ultimo + 1}."
+                )
+                return@launch
+            }
+            val origen = if (configurado != null) "el número configurado" else "el siguiente al último que emitió la imprenta"
+            val res = imprentaDigitalRepository.reiniciarContadorCompartido(objetivo)
+            onResult(
+                res.isSuccess,
+                if (res.isSuccess) "Contador reiniciado en $objetivo (tomado de $origen)."
+                else "No se pudo reiniciar: ${res.exceptionOrNull()?.message}"
+            )
+        }
+    }
+
+    fun setPagoMovilVerificacion(enabled: Boolean) {
+        prefs.isPagoMovilVerificacionEnabled = enabled
+    }
+
+    fun guardarConfigPagoMovil(
+        endpoint: String,
+        apiKey: String,
+        telefonoDestino: String,
+        banco: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        prefs.pagoMovilEndpoint = endpoint.trim()
+        prefs.pagoMovilApiKey = apiKey.trim()
+        prefs.pagoMovilTelefonoDestino = telefonoDestino.trim()
+        prefs.pagoMovilBanco = banco.trim()
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        onResult(falta == null, falta ?: "Configuracion de pago movil guardada.")
+    }
+
+    /** Manda la consulta de ejemplo del manual: cualquier respuesta prueba el contrato. */
+    fun probarPagoMovil(onResult: (Boolean, String) -> Unit) {
+        val falta = pagoMovilRepository.faltaConfiguracion()
+        if (falta != null) {
+            onResult(false, falta)
+            return
+        }
+        viewModelScope.launch {
+            val r = pagoMovilRepository.verificar(pagoMovilRepository.consultaDePrueba())
+            val detalle = when (r.estado) {
+                com.example.data.repository.PagoMovilRepository.Estado.APROBADO ->
+                    "El banco respondio: pago encontrado (monto ${r.monto ?: "no informado"})."
+                com.example.data.repository.PagoMovilRepository.Estado.NO_ENCONTRADO ->
+                    "El banco respondio y no encontro ese pago: ${r.mensaje}"
+                com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION ->
+                    "No se pudo conectar: ${r.mensaje}"
+                else -> "El banco respondio con error: ${r.mensaje}"
+            }
+            onResult(r.estado != com.example.data.repository.PagoMovilRepository.Estado.SIN_CONEXION, detalle)
+        }
+    }
+
+    /** Guarda en la venta que el pago movil se verifico, con la referencia consultada. */
+    fun registrarPagoMovilVerificado(saleId: Int, estado: String, referencia: String, mensaje: String) {
+        viewModelScope.launch {
+            val sale = repository.getSaleById(saleId) ?: return@launch
+            val actualizada = sale.copy(
+                pagoMovilEstado = estado,
+                pagoMovilReferencia = referencia,
+                pagoMovilMensaje = mensaje.take(300)
+            )
+            repository.updateSale(actualizada)
+            cloudSyncRepository.enqueueSaleUpdate(actualizada)
+        }
+    }
+
+    private val _isImprentaDigitalEnabled = MutableStateFlow(prefs.isImprentaDigitalEnabled)
+    val isImprentaDigitalEnabled = _isImprentaDigitalEnabled.asStateFlow()
+
+    /**
+     * Ultimo documento que informa la imprenta. No se configura a mano: se pide a la imprenta al
+     * abrir Ajustes y se refresca despues de cada emision.
+     */
+    private val _ultimoNumeroImprenta = MutableStateFlow("")
+    val ultimoNumeroImprenta = _ultimoNumeroImprenta.asStateFlow()
+
+    /** Numero de arranque vigente y de donde salio, para mostrarlo en Ajustes. */
+    private val _numeroDesde = MutableStateFlow(prefs.imprentaNumeroDesde)
+    val numeroDesde = _numeroDesde.asStateFlow()
+    private val _numeroDesdeManual = MutableStateFlow(prefs.imprentaNumeroDesdeManual)
+    val numeroDesdeManual = _numeroDesdeManual.asStateFlow()
+
+    /** Por que no se pudo consultar el ultimo numero, cuando la consulta falla. */
+    private val _errorUltimoNumero = MutableStateFlow("")
+    val errorUltimoNumero = _errorUltimoNumero.asStateFlow()
+
+    fun refrescarUltimoNumeroImprenta() {
+        viewModelScope.launch {
+            val res = imprentaDigitalRepository.ultimoNumeroEmitido()
+            val ultimo = res.getOrNull()
+            if (ultimo.isNullOrBlank()) {
+                _errorUltimoNumero.value = res.exceptionOrNull()?.message
+                    ?: "La imprenta no informó el último documento."
+                return@launch
+            }
+            _errorUltimoNumero.value = ""
             _ultimoNumeroImprenta.value = ultimo.trim()
-            // Si el usuario no cargo el numero a mano, el campo sigue a la imprenta: se pone el
-            // siguiente al ultimo emitido, que es el primero que va a probar la proxima venta.
-            if (!prefs.imprentaNumeroDesdeManual) {
-                val cifras = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
-                val siguiente = cifras?.toLongOrNull()?.plus(1)
-                if (siguiente != null) {
+            // El numero de la imprenta siempre gana cuando va mas adelante, aunque el usuario
+            // haya cargado uno a mano: si la imprenta ya emitio hasta el 23, arrancar en 21 solo
+            // gasta intentos. Un valor cargado a mano solo se respeta si esta por encima.
+            val cifras = Regex("(\\d+)$").find(ultimo.trim())?.groupValues?.get(1)
+            val siguiente = cifras?.toLongOrNull()?.plus(1)
+            if (siguiente != null) {
+                val actual = Regex("(\\d+)$").find(prefs.imprentaNumeroDesde.trim())
+                    ?.groupValues?.get(1)?.toLongOrNull()
+                if (actual == null || siguiente > actual) {
                     prefs.imprentaNumeroDesde = siguiente.toString().padStart(cifras.length, '0')
                     _numeroDesde.value = prefs.imprentaNumeroDesde
+                    // Ya no es un valor suyo: paso a seguir a la imprenta.
+                    prefs.imprentaNumeroDesdeManual = false
+                    _numeroDesdeManual.value = false
                 }
             }
         }
@@ -1966,6 +2131,7 @@ class PosViewModel(
         prefs.imprentaNumeroDesdeManual = limpio.isNotBlank()
         _numeroDesde.value = limpio
         _numeroDesdeManual.value = prefs.imprentaNumeroDesdeManual
+        if (limpio.isNotBlank()) _origenNumeroDesde.value = ORIGEN_MANUAL
     }
 
     /** Codigo de sucursal con el que se emite. */

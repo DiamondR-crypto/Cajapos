@@ -172,13 +172,20 @@ fun mensajeDeValidaciones(resp: Map<*, *>?): String {
     return partes.joinToString(" | ").take(400)
 }
 
+/** Convierte a texto un numero que la imprenta manda como entero o como texto. */
+private fun valorComoNumero(valor: Any?): String? = when (valor) {
+    is String -> valor.trim().ifBlank { null }
+    is Number -> valor.toLong().toString()
+    else -> null
+}
+
 fun leerNumeroDeRespuesta(resp: Map<*, *>?): String {
     if (resp == null) return ""
-    val nested = (resp["resultado"] as? Map<*, *>)?.get("numeroDocumento") as? String
+    val nested = valorComoNumero((resp["resultado"] as? Map<*, *>)?.get("numeroDocumento"))
     val raw = nested
-        ?: (resp["NumeroDocumento"] as? String)
-        ?: (resp["numeroDocumento"] as? String)
-        ?: (resp["documento"] as? String)
+        ?: valorComoNumero(resp["NumeroDocumento"])
+        ?: valorComoNumero(resp["numeroDocumento"])
+        ?: valorComoNumero(resp["documento"])
     // Manda el numero que asigna la imprenta. Si no devuelve ninguno, se guarda el que se uso.
     val deLaImprenta = raw?.trim().orEmpty()
     if (deLaImprenta.isNotBlank()) return deLaImprenta
@@ -726,8 +733,10 @@ class ImprentaDigitalRepository(
                 val cifras = Regex("(\\d+)$").find(numeroActual)?.groupValues?.get(1).orEmpty()
                 val desdeNum = Regex("(\\d+)$").find(desde)?.groupValues?.get(1)?.toLongOrNull()
                 val actualNum = cifras.toLongOrNull()
-                if (desdeNum != null && actualNum != null && desdeNum > actualNum) {
-                    numeroActual = desdeNum.toString().padStart(cifras.length, '0')
+                // El campo guarda el ultimo numero conocido, asi que se empieza en el siguiente.
+                val desdeSiguiente = desdeNum?.plus(1)
+                if (desdeSiguiente != null && actualNum != null && desdeSiguiente > actualNum) {
+                    numeroActual = desdeSiguiente.toString().padStart(cifras.length, '0')
                     Log.i(TAG, "Numero de arranque configurado: $numeroActual")
                 }
             }

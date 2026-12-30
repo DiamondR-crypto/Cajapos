@@ -2683,9 +2683,15 @@ colors = ButtonDefaults.outlinedButtonColors(
                             label = { Text("Número desde el que intentar") },
                             placeholder = { Text("Vacío: sigue a la imprenta") },
                             supportingText = {
+                                val origen by viewModel.origenNumeroDesde.collectAsStateWithLifecycle()
                                 Text(
-                                    if (numeroDesdeManual) "Origen: lo cargaste vos. Después de emitir vuelve a seguir a la imprenta."
-                                    else "Origen: lo informó la imprenta.",
+                                    when {
+                                        numeroDesdeManual || origen == com.example.ui.ORIGEN_MANUAL ->
+                                            "Origen: lo cargaste vos. Después de emitir vuelve a seguir a la imprenta."
+                                        origen == com.example.ui.ORIGEN_CAJA ->
+                                            "Origen: el último documento emitido desde esta caja (era mayor que el de la imprenta)."
+                                        else -> "Origen: lo informó la imprenta."
+                                    },
                                     fontSize = 10.sp
                                 )
                             },
@@ -2785,13 +2791,21 @@ colors = ButtonDefaults.outlinedButtonColors(
                 LaunchedEffect(isImprentaDigitalEnabled) {
                     if (isImprentaDigitalEnabled) viewModel.refrescarUltimoNumeroImprenta()
                 }
+                val errorUltimo by viewModel.errorUltimoNumero.collectAsStateWithLifecycle()
+                if (errorUltimo.isNotBlank()) {
+                    Text(
+                        "No se pudo consultar la imprenta: $errorUltimo. El número del campo queda como estaba.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text(
                     if (ultimoImprenta.isNotBlank())
-                        "Último documento en la imprenta: $ultimoImprenta (se actualiza solo)."
+                        "Último documento conocido: $ultimoImprenta (el mayor entre la imprenta y esta caja)."
                     else if (ultimaEmitida != null)
                         "Último documento emitido desde esta caja: ${ultimaEmitida.fiscalDocNumber}."
                     else
-                        "Último documento en la imprenta: todavía sin dato. Se actualiza al abrir esta pantalla.",
+                        "Último documento conocido: todavía sin dato. Se actualiza al abrir esta pantalla.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
