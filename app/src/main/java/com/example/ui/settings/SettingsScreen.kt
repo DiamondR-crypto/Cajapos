@@ -1891,9 +1891,6 @@ colors = ButtonDefaults.outlinedButtonColors(
                             Text("Guardar")
                         }
                         OutlinedButton(onClick = {
-colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.campoFondo
-                            ),
                                                         divisasDraft = "0"
                             viewModel.setDivisasDiscountPct(0.0)
                         }) {
@@ -2156,9 +2153,6 @@ colors = ButtonDefaults.outlinedButtonColors(
                                     Text("Guardar clave")
                                 }
                                 OutlinedButton(onClick = {
-colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = MaterialTheme.campoFondo
-                                    ),
                                                                         apiKeyDraft = ""
                                     viewModel.setGeminiCustomApiKey("")
                                     apiKeySaved = true
