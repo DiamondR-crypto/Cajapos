@@ -730,7 +730,9 @@ fun AssistantChatDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
-                                modifier = mod.heightIn(min = 48.dp),
+                                modifier = mod
+                                    .heightIn(min = 48.dp)
+                                    .testTag("assistant_chat_input"),
                                 shape = RoundedCornerShape(22.dp),
                                 keyboardOptions = KeyboardOptions(
                                     imeAction = ImeAction.Send,

@@ -388,14 +388,7 @@ fun MainApp(viewModel: PosViewModel) {
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val isDark = (appTheme == "DARK")
 
-    // Clean flat background: slightly lighter blue for dark theme, sky blue for light theme
-    val appBackgroundColor = if (isDark) WinBackground else WinSkyBackground
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(appBackgroundColor)
-    ) {
+    FondoDeApp(isDark = isDark) {
         if (hayVersionNueva && !avisoVersionCerrado) {
             Box(
                 modifier = Modifier
@@ -1176,6 +1169,17 @@ fun MainApp(viewModel: PosViewModel) {
             canUseAssistant = canUseAssistant,
             onOpenChat = { showAssistantChat = true }
         )
+
+        // El chat se dibuja como capa dentro de esta misma pantalla, no en una ventana aparte:
+        // una ventana de dialogo no se achica con el teclado y el campo de escritura queda tapado.
+        // Va ultimo para quedar encima del contenido.
+        if (showAssistantChat) {
+            AssistantChatDialog(
+                viewModel = viewModel,
+                onNavigateToRoute = { route -> navigateToRoute(route) },
+                onDismiss = { showAssistantChat = false }
+            )
+        }
     }
 
     if (showPanelAccesos && puedeAbrirAccesos) {
@@ -1219,13 +1223,28 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
-    if (showAssistantChat) {
-        AssistantChatDialog(
-            viewModel = viewModel,
-            onNavigateToRoute = { route -> navigateToRoute(route) },
-            onDismiss = { showAssistantChat = false }
-        )
-    }
+}
+
+/**
+ * Fondo de la aplicacion: azul marino en tema oscuro, azul cielo en tema claro.
+ *
+ * Las pantallas usan Scaffold con containerColor transparente, asi que el color de fondo lo pone
+ * este contenedor y no el esquema del tema. Cualquier captura o prueba que dibuje una pantalla
+ * suelta tiene que usar este mismo contenedor, o el fondo sale con el color por defecto de la
+ * ventana y el tema claro se ve oscuro.
+ */
+@Composable
+fun FondoDeApp(
+    isDark: Boolean,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+) {
+    val color = if (isDark) WinBackground else WinSkyBackground
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(color),
+        content = content
+    )
 }
 
 @Composable

@@ -6,6 +6,9 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.room.Room
@@ -19,6 +22,8 @@ import com.example.data.repository.GeminiRepository
 import com.example.ui.PosViewModel
 import com.example.ui.assistant.AssistantChatDialog
 import com.example.ui.theme.MyApplicationTheme
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,12 +37,16 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Captura del chat del asistente con el teclado abierto.
+ * El chat del asistente con el teclado abierto.
  *
- * El teclado no se puede simular de verdad en una prueba, pero lo que hace el sistema es achicar la
- * ventana del dialogo: aca se dibuja el dialogo con el alto que le queda cuando el teclado ocupa
- * los 300 dp de abajo, que es el mismo caso. Si el campo de escritura o el boton de enviar quedan
- * dentro de esa banda, el arreglo no sirve.
+ * La prueba anterior daba un falso positivo: inyectaba el inset del teclado en el contenido del
+ * dialogo, o sea daba por hecho que la ventana del dialogo recibe ese inset. En el telefono no lo
+ * recibe, y por eso el campo de escritura quedaba tapado. Ahora se comprueba lo que importa:
+ *
+ *  1. El chat NO se dibuja en una ventana aparte (ningun Dialog), porque esa ventana no se achica
+ *     con el teclado.
+ *  2. El inset del teclado se despacha a la ventana de la actividad, que es de donde sale en el
+ *     telefono, y con eso el panel entero tiene que terminar arriba de la banda del teclado.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -95,28 +104,40 @@ class CapturasChatTest {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 MyApplicationTheme(darkTheme = true) {
-                    AssistantChatDialog(
-                        viewModel = viewModel,
-                        onNavigateToRoute = {},
-                        onDismiss = {}
-                    )
+                    // Asi lo dibuja MainApp: una capa dentro de la pantalla, no una ventana.
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AssistantChatDialog(
+                            viewModel = viewModel,
+                            onNavigateToRoute = {},
+                            onDismiss = {}
+                        )
+                    }
                 }
             }
         }
         actividad.setContentView(vista)
         shadowOf(Looper.getMainLooper()).idle()
 
-        val dialogo = ShadowDialog.getLatestDialog()
-        val decor = dialogo?.window?.decorView ?: error("el chat tiene que abrir su ventana")
-        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(
+            "el chat no puede abrir una ventana aparte: esa ventana no se achica con el teclado",
+            ShadowDialog.getLatestDialog()
+        )
 
+        val decor = actividad.window.decorView
         val metricas = actividad.resources.displayMetrics
-        val ancho = metricas.widthPixels
-        val altoPantalla = metricas.heightPixels
+        val ancho = if (decor.width > 0) decor.width else metricas.widthPixels
+        val altoPantalla = if (decor.height > 0) decor.height else metricas.heightPixels
         val teclado = (300 * metricas.density).toInt()
 
-        // El teclado se simula por donde entra de verdad: el inset del sistema. La ventana no se
-        // toca; lo que cambia es el alto que el contenido tiene disponible.
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(altoPantalla, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, ancho, altoPantalla)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // El teclado entra por donde entra de verdad en el telefono: el inset de la ventana de la
+        // actividad. La ventana no se redimensiona a mano; se despacha el inset y listo.
         val insets = androidx.core.view.WindowInsetsCompat.Builder()
             .setInsets(
                 androidx.core.view.WindowInsetsCompat.Type.ime(),
@@ -137,19 +158,35 @@ class CapturasChatTest {
         val canvas = Canvas(mapa)
         canvas.drawColor(android.graphics.Color.BLACK)
         decor.draw(canvas)
-        // La banda de abajo marca donde estaria el teclado: si algo del chat cae aca, esta tapado.
+
+        // El panel usa el color de superficie del tema oscuro (#1E2D48). La ultima fila con ese
+        // color es el borde de abajo del panel: si queda arriba de la banda del teclado, el campo
+        // de escritura y el boton de enviar quedaron a la vista.
+        val inicioTeclado = altoPantalla - teclado
+        val superficiePanel = android.graphics.Color.rgb(0x1E, 0x2D, 0x48)
+        var finPanel = -1
+        for (y in 0 until altoPantalla) {
+            for (x in 0 until ancho step 3) {
+                if (mapa.getPixel(x, y) == superficiePanel) {
+                    finPanel = y
+                    break
+                }
+            }
+        }
+        assertTrue("no se encontro el panel del chat en la captura", finPanel > 0)
+        assertTrue(
+            "el panel del chat termina en la fila $finPanel y el teclado empieza en $inicioTeclado: " +
+                "el campo de escritura queda tapado",
+            finPanel < inicioTeclado
+        )
+
         val pincel = android.graphics.Paint()
         pincel.color = android.graphics.Color.parseColor("#334155")
-        canvas.drawRect(0f, (altoPantalla - teclado).toFloat(), ancho.toFloat(), altoPantalla.toFloat(), pincel)
+        canvas.drawRect(0f, inicioTeclado.toFloat(), ancho.toFloat(), altoPantalla.toFloat(), pincel)
         pincel.color = android.graphics.Color.WHITE
         pincel.textSize = 14f * metricas.density
         pincel.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText(
-            "TECLADO ABIERTO (simulado)",
-            ancho / 2f,
-            altoPantalla - teclado / 2f,
-            pincel
-        )
+        canvas.drawText("TECLADO ABIERTO (simulado)", ancho / 2f, altoPantalla - teclado / 2f, pincel)
 
         val carpeta = File("build/reports/tests/testDebugUnitTest/capturas")
         carpeta.mkdirs()

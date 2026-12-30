@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.imePadding
@@ -44,39 +47,54 @@ fun AsistenteDialogAdaptativo(
     onPosicionCambia: (Offset) -> Unit = {},
     content: @Composable () -> Unit
 ) {
-    val anchoVentanaDp = LocalConfiguration.current.screenWidthDp.dp
-    if (anchoVentanaDp < 720.dp) {
-        KeyboardAwareDialog(
-            onDismissRequest = onDismissRequest,
-            maxWidth = anchoMax,
-            shape = shape,
-            containerColor = containerColor,
-            tonalElevation = tonalElevation,
-            border = border,
-            horizontalPadding = 10.dp,
-            verticalPadding = 10.dp,
-            modifier = Modifier.fillMaxHeight(0.92f)
-        ) {
-            content()
-        }
-        return
-    }
+    // El chat NO va en una ventana aparte (Dialog). Esa ventana no se redimensiona con el
+    // teclado en el telefono: el campo de escritura queda tapado aunque el contenido tenga
+    // imePadding, porque el inset nunca llega a esa ventana. Se dibuja como capa encima de la
+    // pantalla principal, en la misma ventana de la actividad, asi el inset del teclado que
+    // achica la pantalla es el mismo que corre el panel hacia arriba.
+    BackHandler(enabled = true) { onDismissRequest() }
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    val anchoVentanaDp = LocalConfiguration.current.screenWidthDp.dp
+    val esTablet = anchoVentanaDp >= 720.dp
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .imePadding()
     ) {
-        // El teclado de un Dialog no redimensiona su ventana por si solo.
-        DialogImeResizeEffect()
-        BoxWithConstraints(
+        // Velo: tocar afuera cierra el chat, igual que antes con la ventana.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .imePadding()
-        ) {
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                )
+        )
+        if (!esTablet) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = shape,
+                    color = containerColor,
+                    tonalElevation = tonalElevation,
+                    border = border,
+                    modifier = Modifier
+                        .widthIn(max = anchoMax)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.92f)
+                ) {
+                    content()
+                }
+            }
+        } else {
             val densidad = LocalDensity.current
             val anchoPanel = minOf(anchoMax, this.maxWidth * 0.42f).coerceAtLeast(320.dp)
             val altoPanel = this.maxHeight * 0.92f
