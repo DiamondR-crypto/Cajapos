@@ -1830,6 +1830,43 @@ class PosViewModel(
      * Prueba de conexion desde Ajustes: valida que este todo configurado, pide el
      * token y devuelve un mensaje concreto de lo que fallo.
      */
+    // --- NUMERO DE CONTROL DISPONIBLE ---
+    private val _consultandoNumeroControl = MutableStateFlow(false)
+    val consultandoNumeroControl = _consultandoNumeroControl.asStateFlow()
+
+    /** Ultimo numero consultado como libre, para compararlo con lo que emite la imprenta. */
+    private val _numeroControlDisponible = MutableStateFlow("")
+    val numeroControlDisponible = _numeroControlDisponible.asStateFlow()
+
+    /**
+     * Consulta en la imprenta cual es el proximo numero de documento libre. No emite ni reserva
+     * nada: solo pregunta.
+     */
+    fun consultarNumeroControlDisponible(onResult: (Boolean, String) -> Unit) {
+        imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
+            onResult(false, falta)
+            return
+        }
+        if (_consultandoNumeroControl.value) return
+        _consultandoNumeroControl.value = true
+        viewModelScope.launch {
+            val res = imprentaDigitalRepository.proximoNumeroDisponible()
+            _consultandoNumeroControl.value = false
+            res.onSuccess { (numero, consultados) ->
+                _numeroControlDisponible.value = numero
+                val extra = if (consultados.size > 1) {
+                    " Se saltearon ${consultados.size - 1} ya usados: ${consultados.dropLast(1).joinToString()}."
+                } else ""
+                onResult(true, "Proximo numero de control libre: $numero.$extra")
+            }.onFailure { err ->
+                val detalle = err.message?.takeIf { it.isNotBlank() }
+                    ?: err.localizedMessage
+                    ?: "sin detalle"
+                onResult(false, "No se pudo consultar el numero de control. Respuesta: $detalle")
+            }
+        }
+    }
+
     fun testImprentaDigitalAuth(onResult: (Boolean, String) -> Unit) {
         imprentaDigitalRepository.faltaConfiguracion()?.let { falta ->
             onResult(false, falta)

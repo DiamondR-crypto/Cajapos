@@ -634,6 +634,41 @@ class ImprentaDigitalRepository(
         }
     }
 
+    /**
+     * Busca el primer numero de documento que la imprenta no tenga usado, sin emitir nada.
+     * Devuelve el numero libre y la lista de los que se consultaron.
+     */
+    suspend fun proximoNumeroDisponible(
+        desde: String = String.format(Locale.US, "%08d", prefs.fiscalNextNumber.takeIf { it > 0 } ?: 1),
+        maxIntentos: Int = MAX_INTENTOS_NUMERO_FISCAL
+    ): Result<Pair<String, List<String>>> = withContext(Dispatchers.IO) {
+        val consultados = mutableListOf<String>()
+        var numero = desde.trim()
+        if (numero.isBlank()) {
+            return@withContext Result.failure(ImprentaRechazada("No hay numero de documento desde donde empezar."))
+        }
+        while (consultados.size < maxIntentos) {
+            consultados.add(numero)
+            val estado = consultarEstadoDocumento(numero)
+            if (estado.isFailure) {
+                val motivo = estado.exceptionOrNull()?.message.orEmpty()
+                return@withContext Result.failure(
+                    ImprentaSinConfirmar("No se pudo consultar el numero $numero: $motivo")
+                )
+            }
+            if (estado.getOrNull() == "NO_EXISTE") {
+                Log.i(TAG, "Numero disponible: $numero (consultados: ${consultados.joinToString()})")
+                return@withContext Result.success(numero to consultados.toList())
+            }
+            numero = siguienteNumeroDocumento(numero)
+        }
+        Result.failure(
+            ImprentaSinConfirmar(
+                "Se consultaron ${consultados.joinToString()} y todos figuran usados en la imprenta."
+            )
+        )
+    }
+
     /** Traduce una respuesta HTTP fallida de la imprenta al error que corresponde. */
     private fun respuestaFallida(response: Response<Map<String, Any>>): Result<Map<String, Any>> {
         val errorBody = response.errorBody()?.string() ?: "Error ${response.code()}"

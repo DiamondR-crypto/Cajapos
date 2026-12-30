@@ -2698,6 +2698,39 @@ colors = ButtonDefaults.outlinedButtonColors(
                     }
                 )
 
+                // Consulta del proximo numero de control libre: solo pregunta, no emite ni reserva.
+                val consultandoNumero by viewModel.consultandoNumeroControl.collectAsStateWithLifecycle()
+                val numeroDisponible by viewModel.numeroControlDisponible.collectAsStateWithLifecycle()
+                var resultadoConsultaNumero by remember { mutableStateOf<String?>(null) }
+                OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.campoFondo),
+                    onClick = {
+                        viewModel.consultarNumeroControlDisponible { ok, msg ->
+                            resultadoConsultaNumero = msg
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    enabled = !consultandoNumero,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (consultandoNumero) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF0284C7))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Consultar número de control")
+                }
+                if (resultadoConsultaNumero != null || numeroDisponible.isNotBlank()) {
+                    Text(
+                        resultadoConsultaNumero
+                            ?: "Último número libre consultado: $numeroDisponible (la emisión lo usa como referencia y avanza sola si se ocupa).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 val salesForImprenta by viewModel.allSales.collectAsStateWithLifecycle()
                 val pendingFiscalInvoicesCount = remember(salesForImprenta) {
                     salesForImprenta.count { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" }
