@@ -145,6 +145,22 @@ class CapturasChatTest {
         pincel.textAlign = android.graphics.Paint.Align.CENTER
         canvas.drawText("TECLADO ABIERTO (simulado)", ancho / 2f, altoVisible + teclado / 2f, pincel)
 
+        // Segunda foto, sin teclado: sirve para saber si el renglon de escritura existe y donde
+        // queda cuando la ventana tiene el alto completo.
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(altoPantalla, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, ancho, altoPantalla)
+        shadowOf(Looper.getMainLooper()).idle()
+        val completa = Bitmap.createBitmap(ancho, altoPantalla, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(completa))
+        val carpetaSin = File("build/reports/tests/testDebugUnitTest/capturas")
+        carpetaSin.mkdirs()
+        FileOutputStream(File(carpetaSin, "chat-sin-teclado.png")).use { salida ->
+            completa.compress(Bitmap.CompressFormat.PNG, 100, salida)
+        }
+
         val carpeta = File("build/reports/tests/testDebugUnitTest/capturas")
         carpeta.mkdirs()
         FileOutputStream(File(carpeta, "chat-con-teclado.png")).use { salida ->
