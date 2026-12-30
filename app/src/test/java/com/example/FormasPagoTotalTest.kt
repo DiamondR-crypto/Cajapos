@@ -159,14 +159,15 @@ class FormasPagoTotalTest {
         val tasa = 100.0
         val totalUsd = 100.0
         val igtf = 3.0
+        // El cliente paga con divisa el total mas el IGTF; a la factura se le aplica solo el total.
         val venta = sale(
             id = 17,
             totalUsd = totalUsd,
             rate = tasa,
             cashea = 0.0,
-            pagoMovil = totalUsd * tasa + igtf,
+            pagoMovil = 0.0,
             igtf = igtf
-        )
+        ).copy(paymentCashUsd = (totalUsd * tasa + igtf) / tasa)
 
         val resultado = repo.emitirFacturaFiscal(venta, items(totalUsd))
         assertTrue("deberia emitir: ${resultado.exceptionOrNull()?.message}", resultado.isSuccess)

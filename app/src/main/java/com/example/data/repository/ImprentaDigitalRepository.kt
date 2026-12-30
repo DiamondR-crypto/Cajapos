@@ -37,13 +37,13 @@ class ImprentaDocumentoDuplicado(mensaje: String) : Exception(mensaje)
  */
 fun numeroControlConAncho(control: String, numeroDocumento: String): String {
     val limpio = control.trim()
-    if (limpio.isBlank()) return limpio
-    val cifrasDoc = Regex("(\\d+)$").find(numeroDocumento.trim())?.groupValues?.get(1) ?: return limpio
-    val partes = Regex("^(\\D*)(\\d+)$").find(limpio) ?: return limpio
-    val prefijo = partes.groupValues[1]
-    val cifras = partes.groupValues[2]
-    if (cifras.length >= cifrasDoc.length) return limpio
-    return prefijo + cifras.padStart(cifrasDoc.length, '0')
+    val doc = numeroDocumento.trim()
+    if (limpio.isBlank() || doc.isBlank()) return limpio
+    val corte = limpio.indexOfLast { !it.isDigit() }
+    val prefijo = limpio.substring(0, corte + 1)
+    val cifras = limpio.substring(corte + 1)
+    if (cifras.isEmpty() || cifras.length >= doc.length) return limpio
+    return prefijo + cifras.padStart(doc.length, '0')
 }
 
 /** Cuantos numeros se prueban como maximo antes de dejar la factura pendiente. */
@@ -452,9 +452,7 @@ class ImprentaDigitalRepository(
                 )
             }
 
-            // El total a pagar es lo que el cliente paga: los renglones mas el IGTF cuando hay
-            // pagos en divisa. La venta ya lo calcula asi (finalTotalBs = productos + igtf).
-            val totalFiscalBs = totalLineasBs + sale.igtfBs
+            val totalFiscalBs = totalLineasBs
 
             val formasPago = mutableListOf<Map<String, Any>>()
             if (sale.paymentCashUsd > 0.001) {
@@ -462,7 +460,7 @@ class ImprentaDigitalRepository(
                     "Descripcion" to "Efectivo Divisa",
                     "Fecha" to fechaStr,
                     "Forma" to "01",
-                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv)),
+                    "Monto" to String.format(Locale.US, "%.2f", maxOf(0.0, sale.paymentCashUsd * sale.rateBcv - sale.igtfBs)),
                     "Moneda" to "VES",
                     "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
                 ))
