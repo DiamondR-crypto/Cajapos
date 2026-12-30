@@ -971,8 +971,8 @@ object PdfExportManager {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         paged.canvas.drawText("Precios referenciales sujetos a disponibilidad y variación de tasa BCV al momento de compra.", PAGE_WIDTH / 2f, paged.y + 4f, paint)
 
-        val safeCode = quoteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         }
+        val safeCode = quoteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Presupuesto_$safeCode.pdf")
         return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
@@ -1190,8 +1190,8 @@ object PdfExportManager {
         paged.canvas.drawText("Entregado Por", sig1X, sigLineY + 12f, paint)
         paged.canvas.drawText("Recibido Conforme (Firma / C.I.)", sig2X, sigLineY + 12f, paint)
 
-        val safeCode = noteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         }
+        val safeCode = noteCode.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val outFile = File(context.cacheDir, "Nota_Entrega_$safeCode.pdf")
         return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }
@@ -1776,8 +1776,8 @@ object PdfExportManager {
         paged.canvas.drawText("Elaborado Por ($generatedBy)", sig1X, sigLineY + 12f, paint)
         paged.canvas.drawText("Revisado / Contabilidad", sig2X, sigLineY + 12f, paint)
 
-        val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
         }
+        val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(28)
         val outFile = File(context.cacheDir, "Reporte_Ventas_${safePeriod}_${sdfFile.format(Date())}.pdf")
         return renderAjustado(outFile, { alto -> construir(alto) }, dibujar)
     }

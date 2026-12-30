@@ -7,6 +7,7 @@ import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.data.repository.ImprentaDigitalRepository
 import com.example.data.repository.ReservaNumeroControl
+import com.example.data.repository.numeroControlConAncho
 import com.example.data.repository.numeroReservadoComoDocumento
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.async
@@ -237,5 +238,16 @@ class ReservaNumeroControlTest {
         val numero = reserva.reservar("", "0001", "01", desde = 100).getOrThrow()
         assertEquals(101L, numero)
         assertFalse(reserva.reservados.isEmpty())
+    }
+
+    @Test
+    fun `el numero de control va con el mismo ancho que el documento`() {
+        // Lo que devolvio la imprenta para el documento 00000021 fue 00-0000021.
+        assertEquals("00-00000021", numeroControlConAncho("00-0000021", "00000021"))
+        // Si ya viene completo, no se toca.
+        assertEquals("00-00000021", numeroControlConAncho("00-00000021", "00000021"))
+        assertEquals("", numeroControlConAncho("", "00000021"))
+        // Sin prefijo tambien se completa.
+        assertEquals("00000021", numeroControlConAncho("21", "00000021"))
     }
 }

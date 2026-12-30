@@ -36,6 +36,7 @@ import com.example.data.repository.AppRepository
 import com.example.data.repository.GeminiRepository
 import com.example.data.repository.CloudSyncRepository
 import com.example.data.repository.FirestoreSyncRepository
+import com.example.data.repository.numeroControlConAncho
 import com.example.data.repository.ImprentaRechazada
 import com.example.data.repository.ImprentaRechazadaFiscal
 import com.example.data.repository.ImprentaSinConexion
@@ -4029,7 +4030,7 @@ class PosViewModel(
                             val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                                 listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
                             }.orEmpty()
-                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
+                            val updatedFiscal = savedSale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                             repository.updateSale(updatedFiscal)
                             cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                             android.util.Log.i("PosViewModel", "Factura emitida en Imprenta Digital API exitosamente: $numDoc")
@@ -4146,7 +4147,7 @@ class PosViewModel(
                 val emitida = sale.copy(
                     fiscalStatus = "EMITIDA",
                     fiscalDocNumber = numDoc,
-                    fiscalControlNumber = control,
+                    fiscalControlNumber = numeroControlConAncho(control, numDoc),
                     fiscalErrorMessage = "",
                     fiscalAssignedAt = asignado,
                     fiscalControlRange = leerRangoAsignado(resp),
@@ -4272,7 +4273,7 @@ class PosViewModel(
                         val asignado = (resp["resultado"] as? Map<*, *>)?.let { r ->
                             listOfNotNull(r["fechaAsignacion"] as? String, r["horaAsignacion"] as? String).joinToString(" ").trim()
                         }.orEmpty()
-                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = control, fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
+                        val updatedFiscal = sale.copy(fiscalStatus = "EMITIDA", fiscalDocNumber = numDoc, fiscalControlNumber = numeroControlConAncho(control, numDoc), fiscalErrorMessage = "", fiscalAssignedAt = asignado, fiscalControlRange = leerRangoAsignado(resp), fiscalConsultUrl = leerUrlConsulta(resp))
                         repository.updateSale(updatedFiscal)
                         cloudSyncRepository.enqueueSaleUpdate(updatedFiscal)
                         sent++
