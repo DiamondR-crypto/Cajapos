@@ -731,10 +731,14 @@ class ImprentaDigitalRepository(
         try {
             val service = getService()
             val authHeader = if (token.startsWith("Bearer ", true)) token else "Bearer $token"
+            // La API identifica el documento por el numero sin ceros a la izquierda: el ejemplo
+            // de la coleccion manda "8" y no "00000008". Con ceros, la consulta no lo encuentra
+            // y responde que el numero esta libre aunque este usado.
+            val numeroSinCeros = cleanNumber.trimStart('0').ifBlank { "0" }
             val body = mapOf<String, Any>(
                 "serie" to "",
                 "tipoDocumento" to "01",
-                "numeroDocumento" to cleanNumber
+                "numeroDocumento" to numeroSinCeros
             )
             val response = service.consultarEstado(authHeader, body)
             when {
