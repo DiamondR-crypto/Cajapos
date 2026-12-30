@@ -1344,6 +1344,8 @@ object PdfExportManager {
 
         // --- SECTION 1: RESUMEN EJECUTIVO ---
         fun drawSectionTitle(title: String) {
+            // Un poco de aire antes del titulo: sin esto la seccion se pega a la tabla anterior.
+            paged.y += 6f
             paint.color = COLOR_NAVY
             paint.textSize = TITULO_SECCION
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -1772,7 +1774,7 @@ object PdfExportManager {
             paged.canvas.drawText(fmtUsd(totalIvaUsd), RIGHT_MARGIN - 148f, paged.y + 12f, paint)
             paged.canvas.drawText(fmtUsd(grossSalesUsd), RIGHT_MARGIN - 84f, paged.y + 12f, paint)
             paged.canvas.drawText(fmtBs(grossSalesBs), RIGHT_MARGIN - 6f, paged.y + 12f, paint)
-            paged.y += 26f
+            paged.y += 30f
         }
 
         // --- SECTION 6: GASTOS Y LIQUIDACIONES CASHEA (if accounting sections enabled) ---

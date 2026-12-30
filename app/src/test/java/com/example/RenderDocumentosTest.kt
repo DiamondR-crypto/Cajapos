@@ -135,7 +135,7 @@ class RenderDocumentosTest {
                 rateBcv = tasa,
                 baseTaxableUsd = 120.0 / 1.16, baseExemptUsd = 15.0,
                 ivaUsd = 120.0 - 120.0 / 1.16,
-                discountUsd = 5.0, totalUsd = 120.0, totalBs = 120.0 * tasa,
+                discountUsd = 5.0, totalUsd = 130.0, totalBs = 130.0 * tasa,
                 notesOrConditions = "Precios sujetos a cambio sin previo aviso. Entrega en 48 horas.",
                 cashierName = "admin", cashRegisterNumber = "01"
             ),
