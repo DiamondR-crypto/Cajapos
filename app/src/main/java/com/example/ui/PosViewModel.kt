@@ -1092,6 +1092,30 @@ class PosViewModel(
     private val _licenseActivatedAt = MutableStateFlow(prefs.licenseActivatedAt)
     val licenseActivatedAt = _licenseActivatedAt.asStateFlow()
 
+    // --- METODOS DE PAGO DEL COBRO ---
+    private val _metodosPago = MutableStateFlow(leerMetodosPago())
+    val metodosPago = _metodosPago.asStateFlow()
+
+    private fun leerMetodosPago() = MetodosPagoHabilitados(
+        divisas = prefs.pagoDivisasHabilitado,
+        punto = prefs.pagoPuntoHabilitado,
+        pagoMovil = prefs.pagoPagoMovilHabilitado,
+        cashea = prefs.pagoCasheaHabilitado,
+        credito = prefs.pagoCreditoHabilitado
+    )
+
+    /** Prende o apaga un metodo de pago del cobro. La clave es una de las de [MetodosPagoHabilitados]. */
+    fun setMetodoPagoHabilitado(clave: String, habilitado: Boolean) {
+        when (clave) {
+            MetodosPagoHabilitados.DIVISAS -> prefs.pagoDivisasHabilitado = habilitado
+            MetodosPagoHabilitados.PUNTO -> prefs.pagoPuntoHabilitado = habilitado
+            MetodosPagoHabilitados.PAGO_MOVIL -> prefs.pagoPagoMovilHabilitado = habilitado
+            MetodosPagoHabilitados.CASHEA -> prefs.pagoCasheaHabilitado = habilitado
+            MetodosPagoHabilitados.CREDITO -> prefs.pagoCreditoHabilitado = habilitado
+        }
+        _metodosPago.value = leerMetodosPago()
+    }
+
     // --- GARANTIA ---
     private val _ofrecerGarantia = MutableStateFlow(prefs.ofrecerGarantia)
     val ofrecerGarantia = _ofrecerGarantia.asStateFlow()
@@ -7188,6 +7212,23 @@ class PosViewModel(
                 onResult(true, "¡Inventario verificado! Todas las categorías y códigos ya están organizados correctamente.")
             }
         }
+    }
+}
+
+/** Que metodos de pago se ofrecen en el cobro. Apagado = no aparece y no se cobra por ahi. */
+data class MetodosPagoHabilitados(
+    val divisas: Boolean = true,
+    val punto: Boolean = true,
+    val pagoMovil: Boolean = true,
+    val cashea: Boolean = true,
+    val credito: Boolean = true
+) {
+    companion object {
+        const val DIVISAS = "DIVISAS"
+        const val PUNTO = "PUNTO"
+        const val PAGO_MOVIL = "PAGO_MOVIL"
+        const val CASHEA = "CASHEA"
+        const val CREDITO = "CREDITO"
     }
 }
 

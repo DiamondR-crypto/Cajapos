@@ -64,6 +64,28 @@ class PreferencesManager(
         get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
         set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()
 
+    // Metodos de pago del cobro. Todos prendidos de fabrica: quien ya venia cobrando no
+    // encuentra nada apagado, y quien no usa uno lo apaga una vez.
+    var pagoDivisasHabilitado: Boolean
+        get() = prefs.getBoolean("pagoDivisasHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoDivisasHabilitado", value).apply()
+
+    var pagoPuntoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoPuntoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoPuntoHabilitado", value).apply()
+
+    var pagoPagoMovilHabilitado: Boolean
+        get() = prefs.getBoolean("pagoPagoMovilHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoPagoMovilHabilitado", value).apply()
+
+    var pagoCasheaHabilitado: Boolean
+        get() = prefs.getBoolean("pagoCasheaHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoCasheaHabilitado", value).apply()
+
+    var pagoCreditoHabilitado: Boolean
+        get() = prefs.getBoolean("pagoCreditoHabilitado", true)
+        set(value) = prefs.edit().putBoolean("pagoCreditoHabilitado", value).apply()
+
     /** Ofrecer garantia al cobrar: si esta apagado, el cobro no muestra nada de garantia. */
     var ofrecerGarantia: Boolean
         get() = prefs.getBoolean("ofrecerGarantia", false)

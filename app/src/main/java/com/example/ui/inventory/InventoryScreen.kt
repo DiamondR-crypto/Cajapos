@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.campoFondo
 import com.example.assistant.AssistantLevel
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -324,6 +325,11 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     if (it.isBlank()) appliedQuery = ""
                 },
                 label = { Text("Buscar por nombre, código, factura o proveedor...") },
+                // Fondo propio: el campo no puede quedar transparente sobre el fondo de la pantalla.
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {

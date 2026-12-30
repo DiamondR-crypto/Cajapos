@@ -70,6 +70,8 @@ import com.example.ui.components.ResponsiveActionRow
 import com.example.ui.components.TicketDialog
 import com.example.utils.Garantia
 import com.example.ui.components.bringIntoViewOnFocus
+import com.example.ui.theme.campoBorde
+import com.example.ui.theme.campoFondo
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -1526,11 +1528,13 @@ fun CheckoutDialog(
     val productsTotalBs = productsTotalUsd * effectiveRate
 
     // Reactive payments
-    val paidCashUsd = parseUserAmount(cashUsdInput)
-    val paidMobileBs = parseUserAmount(mobileBsInput)
-    val paidCardBs = parseUserAmount(cardBsInput)
-    val paidCasheaUsd = parseUserAmount(casheaUsdInput)
-    val paidCreditUsd = parseUserAmount(creditUsdInput)
+    // Un metodo apagado no cobra nada, aunque haya quedado un monto escrito de antes.
+    val metodosPago by viewModel.metodosPago.collectAsStateWithLifecycle()
+    val paidCashUsd = if (metodosPago.divisas) parseUserAmount(cashUsdInput) else 0.0
+    val paidMobileBs = if (metodosPago.pagoMovil) parseUserAmount(mobileBsInput) else 0.0
+    val paidCardBs = if (metodosPago.punto) parseUserAmount(cardBsInput) else 0.0
+    val paidCasheaUsd = if (metodosPago.cashea) parseUserAmount(casheaUsdInput) else 0.0
+    val paidCreditUsd = if (metodosPago.credito) parseUserAmount(creditUsdInput) else 0.0
 
     // Converted to USD
     val paidMobileUsd = paidMobileBs / effectiveRate
@@ -1746,290 +1750,300 @@ fun CheckoutDialog(
                 Text("Métodos de Pago:", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
 
                 // 1. Pago Móvil (Bs) with live subtraction and USD equivalent
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Pago Móvil (Bs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        if (remainingUsd > 0.009) {
-                            TextButton(
-                                onClick = {
-                                    val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
-                                    mobileBsInput = String.format("%.2f", neededBs).replace(",", ".")
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text("Pagar Restante en Bs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (metodosPago.pagoMovil) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Pago Móvil (Bs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
+                                        mobileBsInput = String.format("%.2f", neededBs).replace(",", ".")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante en Bs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = mobileBsInput,
-                        onValueChange = { mobileBsInput = it },
-                        placeholder = { Text("0.00") },
-                        prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                        trailingIcon = {
-                            if (paidMobileBs > 0) {
-                                Text(
-                                    "≈ \$${String.format("%.2f", paidMobileUsd)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
-                    )
+                        OutlinedTextField(
+                            value = mobileBsInput,
+                            onValueChange = { mobileBsInput = it },
+                            placeholder = { Text("0.00") },
+                            prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                            trailingIcon = {
+                                if (paidMobileBs > 0) {
+                                    Text(
+                                        "≈ \$${String.format("%.2f", paidMobileUsd)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
                 }
 
                 // 2. Efectivo USD ($) with live subtraction and 3% IGTF explanation
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Efectivo Divisas ($ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFF59E0B).copy(alpha = 0.18f)
-                            ) {
-                                Text(
-                                    "+3% IGTF",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFB45309),
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
+                if (metodosPago.divisas) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Efectivo Divisas ($ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.18f)
+                                ) {
+                                    Text(
+                                        "+3% IGTF",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFB45309),
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val unpaidProductUsd = (productsTotalUsd - (paidMobileUsd + paidCardUsd + paidCasheaUsd + paidCreditUsd)).coerceAtLeast(0.0)
+                                        val neededCashUsd = unpaidProductUsd * 1.03
+                                        cashUsdInput = String.format("%.2f", neededCashUsd).replace(",", ".")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante en \$", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                        if (remainingUsd > 0.009) {
-                            TextButton(
-                                onClick = {
-                                    val unpaidProductUsd = (productsTotalUsd - (paidMobileUsd + paidCardUsd + paidCasheaUsd + paidCreditUsd)).coerceAtLeast(0.0)
-                                    val neededCashUsd = unpaidProductUsd * 1.03
-                                    cashUsdInput = String.format("%.2f", neededCashUsd).replace(",", ".")
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text("Pagar Restante en \$", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
 
-                    OutlinedTextField(
-                        value = cashUsdInput,
-                        onValueChange = { cashUsdInput = it },
-                        placeholder = { Text("0.00") },
-                        prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
-                    )
+                        OutlinedTextField(
+                            value = cashUsdInput,
+                            onValueChange = { cashUsdInput = it },
+                            placeholder = { Text("0.00") },
+                            prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
                 }
 
                 // 3. Punto de Venta / Tarjeta (Bs) with live subtraction
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Punto de Venta / Tarjeta (Bs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        if (remainingUsd > 0.009) {
-                            TextButton(
-                                onClick = {
-                                    val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
-                                    cardBsInput = String.format("%.2f", neededBs).replace(",", ".")
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text("Pagar Restante en Bs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (metodosPago.punto) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Punto de Venta / Tarjeta (Bs)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val neededBs = (remainingUsd * effectiveRate).coerceAtLeast(0.0)
+                                        cardBsInput = String.format("%.2f", neededBs).replace(",", ".")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
+                                ) {
+                                    Text("Pagar Restante en Bs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = cardBsInput,
-                        onValueChange = { cardBsInput = it },
-                        placeholder = { Text("0.00") },
-                        prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                        trailingIcon = {
-                            if (paidCardBs > 0) {
-                                Text(
-                                    "≈ \$${String.format("%.2f", paidCardUsd)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
-                    )
+                        OutlinedTextField(
+                            value = cardBsInput,
+                            onValueChange = { cardBsInput = it },
+                            placeholder = { Text("0.00") },
+                            prefix = { Text("Bs. ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                            trailingIcon = {
+                                if (paidCardBs > 0) {
+                                    Text(
+                                        "≈ \$${String.format("%.2f", paidCardUsd)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+                    }
                 }
 
                 // 3.5. Cashea ($ USD) with live subtraction and Bs equivalent
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFFACC15)
-                            ) {
-                                Text(
-                                    "Cashea",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF111827),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
+                if (metodosPago.cashea) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFFACC15)
+                                ) {
+                                    Text(
+                                        "Cashea",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF111827),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text("Cashea (\$ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
-                            Text("Cashea (\$ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (remainingUsd > 0.009) {
-                            TextButton(
-                                onClick = {
-                                    val neededCashea = remainingUsd.coerceAtLeast(0.0)
-                                    casheaUsdInput = String.format(java.util.Locale.US, "%.2f", neededCashea)
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("checkout_cashea_fill_button")
-                            ) {
-                                Text("Pagar Restante con Cashea", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        val neededCashea = remainingUsd.coerceAtLeast(0.0)
+                                        casheaUsdInput = String.format(java.util.Locale.US, "%.2f", neededCashea)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("checkout_cashea_fill_button")
+                                ) {
+                                    Text("Pagar Restante con Cashea", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = casheaUsdInput,
-                        onValueChange = { casheaUsdInput = it },
-                        placeholder = { Text("0.00") },
-                        prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = Color(0xFFCA8A04)) },
-                        trailingIcon = {
-                            if (paidCasheaUsd > 0) {
-                                Text(
-                                    "≈ Bs. ${String.format("%.2f", paidCasheaUsd * effectiveRate)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCA8A04),
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewOnFocus()
-                            .testTag("checkout_cashea_input")
-                    )
+                        OutlinedTextField(
+                            value = casheaUsdInput,
+                            onValueChange = { casheaUsdInput = it },
+                            placeholder = { Text("0.00") },
+                            prefix = { Text("\$ ", fontWeight = FontWeight.Bold, color = Color(0xFFCA8A04)) },
+                            trailingIcon = {
+                                if (paidCasheaUsd > 0) {
+                                    Text(
+                                        "≈ Bs. ${String.format("%.2f", paidCasheaUsd * effectiveRate)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFCA8A04),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bringIntoViewOnFocus()
+                                .testTag("checkout_cashea_input")
+                        )
+                    }
                 }
 
                 // 4. Crédito Otorgado ($ USD - Cuentas por Cobrar)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(16.dp))
-                            Text("Crédito / Cuenta por Cobrar (\$ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                        }
-                        if (remainingUsd > 0.009) {
-                            TextButton(
-                                onClick = {
-                                    creditUsdInput = String.format(java.util.Locale.US, "%.2f", remainingUsd)
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text("Asignar Restante a Crédito", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = creditUsdInput,
-                        onValueChange = { creditUsdInput = it },
-                        placeholder = { Text("0.00") },
-                        prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) },
-                        trailingIcon = {
-                            if (paidCreditUsd > 0) {
-                                Text(
-                                    "≈ Bs. ${String.format("%.2f", paidCreditUsd * effectiveRate)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFD97706),
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(end = 10.dp)
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
-                    )
-
-                    // Credit due date and details if credit is granted
-                    if (paidCreditUsd > 0.001) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7).copy(alpha = 0.6f)),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                if (metodosPago.credito) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    "Plazo para pago del crédito:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF92400E)
-                                )
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(16.dp))
+                                Text("Crédito / Cuenta por Cobrar (\$ USD)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                            }
+                            if (remainingUsd > 0.009) {
+                                TextButton(
+                                    onClick = {
+                                        creditUsdInput = String.format(java.util.Locale.US, "%.2f", remainingUsd)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(24.dp)
                                 ) {
-                                    listOf(7, 15, 30, 45).forEach { days ->
-                                        FilterChip(
-                                            selected = creditDueDateDays == days,
-                                            onClick = { creditDueDateDays = days },
-                                            label = { Text("$days Días", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                                        )
-                                    }
+                                    Text("Asignar Restante a Crédito", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                 }
-                                OutlinedTextField(
-                                    value = creditNotesInput,
-                                    onValueChange = { creditNotesInput = it },
-                                    label = { Text("Notas o condiciones del crédito", fontSize = 11.sp) },
-                                    placeholder = { Text("Ej: Pago acordado quincena...", fontSize = 11.sp) },
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
-                                )
-                                Text(
-                                    "ℹ️ La deuda de $${String.format(java.util.Locale.US, "%.2f", paidCreditUsd)} USD quedará registrada a nombre de '${customerName.ifBlank { "Consumidor Final" }}' para su cobranza posterior.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF78350F)
-                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = creditUsdInput,
+                            onValueChange = { creditUsdInput = it },
+                            placeholder = { Text("0.00") },
+                            prefix = { Text("$ ", fontWeight = FontWeight.Bold, color = Color(0xFFD97706)) },
+                            trailingIcon = {
+                                if (paidCreditUsd > 0) {
+                                    Text(
+                                        "≈ Bs. ${String.format("%.2f", paidCreditUsd * effectiveRate)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFD97706),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(end = 10.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                        )
+
+                        // Credit due date and details if credit is granted
+                        if (paidCreditUsd > 0.001) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7).copy(alpha = 0.6f)),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "Plazo para pago del crédito:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E)
+                                    )
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        listOf(7, 15, 30, 45).forEach { days ->
+                                            FilterChip(
+                                                selected = creditDueDateDays == days,
+                                                onClick = { creditDueDateDays = days },
+                                                label = { Text("$days Días", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = creditNotesInput,
+                                        onValueChange = { creditNotesInput = it },
+                                        label = { Text("Notas o condiciones del crédito", fontSize = 11.sp) },
+                                        placeholder = { Text("Ej: Pago acordado quincena...", fontSize = 11.sp) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus()
+                                    )
+                                    Text(
+                                        "ℹ️ La deuda de $${String.format(java.util.Locale.US, "%.2f", paidCreditUsd)} USD quedará registrada a nombre de '${customerName.ifBlank { "Consumidor Final" }}' para su cobranza posterior.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF78350F)
+                                    )
+                                }
                             }
                         }
                     }
@@ -2269,7 +2283,21 @@ fun CheckoutDialog(
                                             )
                                         }
                                         val items = cart.map {
-                                            SaleItem(0, sale.id, it.product.id, it.product.name, it.quantity, it.effectivePrice, it.product.isTaxExempt)
+                                            val garantiaValor = if (viewModel.ofrecerGarantia.value) it.garantiaValor else 0
+                                            SaleItem(
+                                                id = 0,
+                                                saleId = sale.id,
+                                                productId = it.product.id,
+                                                productName = it.product.name,
+                                                quantity = it.quantity,
+                                                priceUsd = it.effectivePrice,
+                                                isTaxExempt = it.product.isTaxExempt,
+                                                garantiaValor = garantiaValor,
+                                                garantiaUnidad = if (garantiaValor > 0) it.garantiaUnidad else "",
+                                                garantiaVencimiento = Garantia.vencimientoDesde(
+                                                    sale.timestamp, garantiaValor, it.garantiaUnidad
+                                                )
+                                            )
                                         }
                                         onSaleComplete(sale, items)
                                     }
@@ -2569,8 +2597,9 @@ fun CompactPosSearchField(
     Surface(
         modifier = modifier.height(44.dp),
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        // Fondo propio y opaco: la barra de busqueda no puede depender del fondo de la pantalla.
+        color = MaterialTheme.campoFondo,
+        border = BorderStroke(1.dp, MaterialTheme.campoBorde)
     ) {
         Row(
             modifier = Modifier

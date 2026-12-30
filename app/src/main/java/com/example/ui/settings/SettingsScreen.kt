@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.data.local.AppDatabase
+import com.example.ui.MetodosPagoHabilitados
 import com.example.ui.PosViewModel
 import com.example.ui.SEARCH_MODE_BUTTON
 import com.example.ui.SEARCH_MODE_LIVE
@@ -105,6 +106,7 @@ fun SettingsScreen(viewModel: PosViewModel) {
     }
 
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val metodosPago by viewModel.metodosPago.collectAsStateWithLifecycle()
     val ofrecerGarantia by viewModel.ofrecerGarantia.collectAsStateWithLifecycle()
     val isCashRegisterCommissionEnabled by viewModel.isCashRegisterCommissionEnabled.collectAsStateWithLifecycle()
     val commissionEnabledRegisters by viewModel.commissionEnabledRegisters.collectAsStateWithLifecycle()
@@ -1823,6 +1825,58 @@ fun SettingsScreen(viewModel: PosViewModel) {
                             Text("Sin descuento")
                         }
                     }
+                }
+            }
+
+            }
+            SettingsSectionHeader(
+                title = "Métodos de pago del cobro",
+                expanded = openSection == "PAGOS",
+                onToggle = { toggleSection("PAGOS") }
+            )
+            if (openSection == "PAGOS") {
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "En el cobro solo aparecen los métodos que estén prendidos. Si apagás uno, esa venta no se puede cobrar por ahí y las ventas viejas que lo usaron se siguen viendo igual en el historial y en los reportes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilaMetodoPago(
+                        titulo = "Efectivo en divisas",
+                        detalle = "Pago en dólares en efectivo. Lleva el 3% de IGTF y el descuento por divisas si está configurado.",
+                        activo = metodosPago.divisas,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.DIVISAS, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Punto de venta / tarjeta",
+                        detalle = "Cobro con el punto de venta en bolívares.",
+                        activo = metodosPago.punto,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.PUNTO, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Pago móvil",
+                        detalle = "Transferencia por pago móvil en bolívares, con la verificación del banco si está configurada.",
+                        activo = metodosPago.pagoMovil,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.PAGO_MOVIL, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Cashea",
+                        detalle = "Pago con Cashea en dólares. Apagalo si tu negocio no trabaja con Cashea.",
+                        activo = metodosPago.cashea,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.CASHEA, it) }
+                    )
+                    FilaMetodoPago(
+                        titulo = "Crédito / cuenta por cobrar",
+                        detalle = "Venta a crédito: queda pendiente de cobro con su fecha de vencimiento.",
+                        activo = metodosPago.credito,
+                        onCambio = { viewModel.setMetodoPagoHabilitado(MetodosPagoHabilitados.CREDITO, it) }
+                    )
                 }
             }
 
@@ -3726,5 +3780,35 @@ private fun SettingsSectionHeader(
                 tint = MaterialTheme.colorScheme.primary
             )
         }
+    }
+}
+
+/** Una fila de la lista de métodos de pago: nombre, para qué sirve y su interruptor. */
+@Composable
+private fun FilaMetodoPago(
+    titulo: String,
+    detalle: String,
+    activo: Boolean,
+    onCambio: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                titulo,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (activo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                detalle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = activo, onCheckedChange = onCambio)
     }
 }
