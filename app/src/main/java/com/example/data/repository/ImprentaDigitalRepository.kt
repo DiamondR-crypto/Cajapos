@@ -385,6 +385,38 @@ class ImprentaDigitalRepository(
                     "TipoCambio" to "0.0000"
                 ))
             }
+            // Metodos nuevos: van con el codigo del catalogo que ya se usa y su nombre en la
+            // descripcion. No se inventan codigos ni se toca el resto del payload.
+            if (sale.paymentCashBs > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Efectivo Bolivares",
+                    "Fecha" to fechaStr,
+                    "Forma" to "01",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentCashBs),
+                    "Moneda" to "VES",
+                    "TipoCambio" to "0.0000"
+                ))
+            }
+            if (sale.paymentBiopagoBs > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Biopago",
+                    "Fecha" to fechaStr,
+                    "Forma" to "03",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentBiopagoBs),
+                    "Moneda" to "VES",
+                    "TipoCambio" to "0.0000"
+                ))
+            }
+            if (sale.paymentDivisasElectronicasUsd > 0.001) {
+                formasPago.add(mapOf(
+                    "Descripcion" to "Divisas Electronicas",
+                    "Fecha" to fechaStr,
+                    "Forma" to "02",
+                    "Monto" to String.format(Locale.US, "%.2f", sale.paymentDivisasElectronicasUsd * sale.rateBcv),
+                    "Moneda" to "VES",
+                    "TipoCambio" to String.format(Locale.US, "%.4f", sale.rateBcv)
+                ))
+            }
             if (formasPago.isEmpty()) {
                 formasPago.add(mapOf(
                     "Descripcion" to "Inmediato",
