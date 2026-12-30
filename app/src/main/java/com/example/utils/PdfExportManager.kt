@@ -139,6 +139,14 @@ object PdfExportManager {
         }
     }
 
+    /** Un renglon del detalle de pagos: importe en dolares, en bolivares, o un texto suelto. */
+    private class PagoLinea(
+        val etiqueta: String,
+        var usd: Double?,
+        var bs: Double,
+        val libre: String? = null
+    )
+
     private class PagedPdfCanvas(
         private val storeName: String,
         private val runningHeaderTitle: String,
@@ -283,8 +291,14 @@ object PdfExportManager {
         aImagen: Boolean = false
     ): File? {
         if (aImagen) {
-            // Una sola hoja alta: se dibuja el documento entero y se guarda como imagen.
-            val paged = construir(ALTO_IMAGEN)
+            // Igual que el PDF: primero se mide en una hoja alta y despues se dibuja en una hoja
+            // del alto justo, para que la imagen muestre el mismo recorte que el documento real.
+            val medidor = construir(ALTO_IMAGEN)
+            dibujar(medidor)
+            val altoContenido = medidor.altoContenido
+            medidor.descartar()
+            val alto = (altoContenido + 34f).toInt().coerceAtLeast(ALTO_MINIMO)
+            val paged = construir(alto)
             dibujar(paged)
             return paged.finishAndSave(outFile)
         }
@@ -639,43 +653,59 @@ object PdfExportManager {
         // --- Left: Payment Methods Breakdown ---
         var payY = splitTop
         paint.color = COLOR_ROW_ALT
-        val payEntries = mutableListOf<Pair<String, String>>()
+        val payEntries = mutableListOf<PagoLinea>()
         if (sale.paymentCashUsd > 0.001) {
-            payEntries.add("Efectivo USD" to "${fmtUsd(sale.paymentCashUsd)} (${fmtBs(sale.paymentCashUsd * rate)})")
+            payEntries.add(PagoLinea("Efectivo USD", sale.paymentCashUsd, sale.paymentCashUsd * rate))
         }
         if (sale.paymentMobileBs > 0.001) {
-            payEntries.add("Pago Móvil" to fmtBs(sale.paymentMobileBs))
+            payEntries.add(PagoLinea("Pago Móvil", null, sale.paymentMobileBs))
         }
         if (sale.paymentBiopagoBs > 0.001) {
-            payEntries.add("Biopago" to fmtBs(sale.paymentBiopagoBs))
+            payEntries.add(PagoLinea("Biopago", null, sale.paymentBiopagoBs))
         }
         if (sale.paymentCashBs > 0.001) {
-            payEntries.add("Efectivo Bs" to fmtBs(sale.paymentCashBs))
+            payEntries.add(PagoLinea("Efectivo Bs", null, sale.paymentCashBs))
         }
         if (sale.paymentDivisasElectronicasUsd > 0.001) {
             payEntries.add(
-                "Divisas Electrónicas" to "${fmtUsd(sale.paymentDivisasElectronicasUsd)} (${fmtBs(sale.paymentDivisasElectronicasUsd * rate)})"
+                PagoLinea("Divisas Electrónicas", sale.paymentDivisasElectronicasUsd, sale.paymentDivisasElectronicasUsd * rate)
             )
         }
         if (sale.paymentCardBs > 0.001) {
-            payEntries.add("Punto / Tarjeta" to fmtBs(sale.paymentCardBs))
+            payEntries.add(PagoLinea("Punto / Tarjeta", null, sale.paymentCardBs))
         }
         if (sale.paymentCasheaUsd > 0.001) {
-            payEntries.add("Cashea" to "${fmtUsd(sale.paymentCasheaUsd)} (${fmtBs(sale.paymentCasheaUsd * rate)})")
+            payEntries.add(PagoLinea("Cashea", sale.paymentCasheaUsd, sale.paymentCasheaUsd * rate))
         }
         if (sale.paymentCreditUsd > 0.001) {
             val statusStr = if (sale.isCreditPaid) "PAGADO" else "PENDIENTE"
-            payEntries.add("Crédito ($statusStr)" to fmtUsd(sale.paymentCreditUsd))
+            payEntries.add(PagoLinea("Crédito ($statusStr)", sale.paymentCreditUsd, sale.paymentCreditUsd * rate))
             if (!sale.isCreditPaid) {
                 val pendingUsd = (sale.paymentCreditUsd - sale.creditPaidAmountUsd).coerceAtLeast(0.0)
-                payEntries.add("Saldo Pendiente" to "${fmtUsd(pendingUsd)} (${fmtBs(pendingUsd * rate)})")
+                payEntries.add(PagoLinea("Saldo Pendiente", pendingUsd, pendingUsd * rate))
             }
             if (sale.creditDueDate > 0L) {
-                payEntries.add("Vencimiento Crédito" to sdfDateOnly.format(Date(sale.creditDueDate)))
+                payEntries.add(
+                    PagoLinea("Vencimiento Crédito", null, 0.0, sdfDateOnly.format(Date(sale.creditDueDate)))
+                )
             }
         }
         if (payEntries.isEmpty()) {
-            payEntries.add("Contado" to fmtBs(if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate))
+            payEntries.add(
+                PagoLinea("Contado", null, if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate)
+            )
+        }
+
+        // El ultimo renglon absorbe el redondeo para que la suma de los pagos de exactamente el
+        // total. Solo centavos: una diferencia mas grande es plata que falta, no redondeo.
+        val totalBsDocumento = if (sale.totalBs > 0.001) sale.totalBs else sale.totalUsd * rate
+        val sumaPagosBs = payEntries.filter { it.libre == null }.sumOf { it.bs }
+        val ajusteRedondeo = totalBsDocumento - sumaPagosBs
+        if (kotlin.math.abs(ajusteRedondeo) > 0.0001 && kotlin.math.abs(ajusteRedondeo) <= 1.0) {
+            payEntries.lastOrNull { it.libre == null }?.let { ultima ->
+                ultima.bs += ajusteRedondeo
+                ultima.usd?.let { ultima.usd = it + ajusteRedondeo / rate }
+            }
         }
 
         val payBoxH = 28f + (payEntries.size * 15f)
@@ -696,17 +726,19 @@ object PdfExportManager {
         paged.canvas.drawText("DETALLE DE PAGOS RECIBIDOS", LEFT_MARGIN + 10f, payY + 15f, paint)
         payY += 26f
 
-        payEntries.forEach { (label, valStr) ->
+        payEntries.forEach { linea ->
             paint.color = COLOR_TEXT_MUTED
             paint.textSize = TEXTO_CHICO
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textAlign = Paint.Align.LEFT
-            paged.canvas.drawText(label, LEFT_MARGIN + 10f, payY, paint)
+            paged.canvas.drawText(linea.etiqueta, LEFT_MARGIN + 10f, payY, paint)
 
+            val textoLinea = linea.libre
+                ?: if (linea.usd != null) "${fmtUsd(linea.usd!!)} (${fmtBs(linea.bs)})" else fmtBs(linea.bs)
             paint.color = COLOR_TEXT_DARK
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.RIGHT
-            paged.canvas.drawText(valStr, LEFT_MARGIN + payBoxW - 10f, payY, paint)
+            paged.canvas.drawText(textoLinea, LEFT_MARGIN + payBoxW - 10f, payY, paint)
             payY += 15f
         }
 
@@ -1563,9 +1595,9 @@ object PdfExportManager {
         val totalRetIvaClientUsd = sales.sumOf { it.retencionIvaUsd }
         val totalRetIslrClientUsd = sales.sumOf { it.retencionIslrUsd }
 
-        paint.color = Color.parseColor("#FEF3C7")
+        paint.color = COLOR_ROW_ALT
         paged.canvas.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, paint)
-        paint.color = Color.parseColor("#92400E")
+        paint.color = COLOR_TEXT_MUTED
         paint.textSize = TEXTO_CHICO
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         paint.textAlign = Paint.Align.LEFT
@@ -1689,9 +1721,9 @@ object PdfExportManager {
 
         fun drawSalesTableHeader(c: Canvas) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = Color.parseColor("#DCFCE7")
+            p.color = COLOR_ROW_ALT
             c.drawRect(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y + 18f, p)
-            p.color = Color.parseColor("#166534")
+            p.color = COLOR_TEXT_MUTED
             p.textSize = TEXTO_CHICO
             p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             p.textAlign = Paint.Align.LEFT

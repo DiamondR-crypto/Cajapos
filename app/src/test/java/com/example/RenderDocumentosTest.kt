@@ -80,7 +80,7 @@ class RenderDocumentosTest {
             baseTaxableUsd = 45.0 / 1.16,
             baseExemptUsd = 3.6,
             ivaUsd = 45.0 - 45.0 / 1.16,
-            totalUsd = totalUsd,
+            totalUsd = (totalUsd * tasa + 1200.0) / tasa,
             totalBs = totalUsd * tasa + 1200.0,
             igtfUsd = 1.27,
             igtfBs = 1200.0,
@@ -133,9 +133,9 @@ class RenderDocumentosTest {
                 timestamp = 1767225600000L, validityDays = 15,
                 validUntil = 1767225600000L + 15L * 86_400_000L,
                 rateBcv = tasa,
-                baseTaxableUsd = 120.0 / 1.16, baseExemptUsd = 15.0,
-                ivaUsd = 120.0 - 120.0 / 1.16,
-                discountUsd = 5.0, totalUsd = 130.0, totalBs = 130.0 * tasa,
+                baseTaxableUsd = 77.5 / 1.16, baseExemptUsd = 7.2,
+                ivaUsd = 77.5 - 77.5 / 1.16,
+                discountUsd = 0.0, totalUsd = 84.7, totalBs = 84.7 * tasa,
                 notesOrConditions = "Precios sujetos a cambio sin previo aviso. Entrega en 48 horas.",
                 cashierName = "admin", cashRegisterNumber = "01"
             ),
@@ -178,8 +178,9 @@ class RenderDocumentosTest {
                 venta,
                 venta.copy(
                     id = 17, fiscalDocNumber = "00000022", fiscalControlNumber = "00-00000022",
-                    totalUsd = 88.0, totalBs = 88.0 * tasa + 1200.0,
-                    paymentMobileBs = 88.0 * tasa + 1200.0 - 38.4 * tasa
+                    totalUsd = 88.0, totalBs = 88.0 * tasa,
+                    igtfUsd = 0.0, igtfBs = 0.0,
+                    paymentMobileBs = 88.0 * tasa - 38.4 * tasa
                 )
             ),
             saleItems = items() + items().map { it.copy(saleId = 17) },
