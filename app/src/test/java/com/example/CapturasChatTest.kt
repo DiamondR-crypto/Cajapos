@@ -159,15 +159,18 @@ class CapturasChatTest {
         canvas.drawColor(android.graphics.Color.BLACK)
         decor.draw(canvas)
 
-        // El panel usa el color de superficie del tema oscuro (#1E2D48). La ultima fila con ese
-        // color es el borde de abajo del panel: si queda arriba de la banda del teclado, el campo
-        // de escritura y el boton de enviar quedaron a la vista.
+        // El panel es lo unico que se dibuja sobre el velo: el fondo de la captura es negro, asi
+        // que cualquier pixel con color es el chat. La ultima fila con color es el borde de abajo
+        // del panel; si queda arriba de la banda del teclado, el campo de escritura quedo a la vista.
         val inicioTeclado = altoPantalla - teclado
-        val superficiePanel = android.graphics.Color.rgb(0x1E, 0x2D, 0x48)
         var finPanel = -1
         for (y in 0 until altoPantalla) {
-            for (x in 0 until ancho step 3) {
-                if (mapa.getPixel(x, y) == superficiePanel) {
+            for (x in 0 until ancho step 2) {
+                val color = mapa.getPixel(x, y)
+                val claro = android.graphics.Color.red(color) > 24 ||
+                    android.graphics.Color.green(color) > 24 ||
+                    android.graphics.Color.blue(color) > 24
+                if (claro) {
                     finPanel = y
                     break
                 }
