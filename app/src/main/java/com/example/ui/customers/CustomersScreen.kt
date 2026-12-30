@@ -40,10 +40,38 @@ fun CustomersScreen(viewModel: PosViewModel) {
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
     var deletingCustomer by remember { mutableStateOf<Customer?>(null) }
     var selectedFilterType by remember { mutableStateOf("TODOS") }
+    var busqueda by remember { mutableStateOf("") }
 
-    val filteredCustomers = remember(customers, selectedFilterType) {
-        if (selectedFilterType == "TODOS") customers
-        else customers.filter { it.clientType == selectedFilterType }
+    // Busqueda sin acentos ni mayusculas: "maria" encuentra a "María" y "jose" a "José".
+    fun normalizar(texto: String): String = java.text.Normalizer
+        .normalize(texto, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase()
+        .trim()
+
+    val filteredCustomers = remember(customers, selectedFilterType, busqueda) {
+        val porTipo = when (selectedFilterType) {
+            "TODOS" -> customers
+            "V" -> customers.filter {
+                it.clientType == "PERSONA_NATURAL" && it.documentId.trim().uppercase().startsWith("V")
+            }
+            "E" -> customers.filter {
+                it.clientType == "PERSONA_NATURAL" && it.documentId.trim().uppercase().startsWith("E")
+            }
+            "J" -> customers.filter { it.clientType == "PERSONA_JURIDICA" }
+            "G" -> customers.filter { it.clientType == "GOBIERNO" }
+            else -> customers
+        }
+        val texto = normalizar(busqueda)
+        if (texto.isBlank()) {
+            porTipo
+        } else {
+            porTipo.filter { cliente ->
+                normalizar(cliente.name).contains(texto) ||
+                    normalizar(cliente.documentId).contains(texto) ||
+                    normalizar(cliente.phone).contains(texto)
+            }
+        }
     }
 
     Scaffold(
@@ -96,32 +124,66 @@ fun CustomersScreen(viewModel: PosViewModel) {
                 }
             }
 
-            // Category Filter Chips
-            FlowRow(
+            // Busqueda + selector de tipo, en una sola fila
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedFilterType == "TODOS",
-                    onClick = { selectedFilterType = "TODOS" },
-                    label = { Text("Todos los Clientes") }
+                OutlinedTextField(
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.campoFondo,
+                        unfocusedContainerColor = MaterialTheme.campoFondo
+                    ),
+                    value = busqueda,
+                    onValueChange = { busqueda = it },
+                    placeholder = { Text("Buscar por nombre, cédula o RIF, teléfono…", fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (busqueda.isNotEmpty()) {
+                            IconButton(onClick = { busqueda = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
                 )
-                FilterChip(
-                    selected = selectedFilterType == "PERSONA_NATURAL",
-                    onClick = { selectedFilterType = "PERSONA_NATURAL" },
-                    label = { Text("Natural (V/E)") }
-                )
-                FilterChip(
-                    selected = selectedFilterType == "PERSONA_JURIDICA",
-                    onClick = { selectedFilterType = "PERSONA_JURIDICA" },
-                    label = { Text("Jurídica (J)") }
-                )
-                FilterChip(
-                    selected = selectedFilterType == "GOBIERNO",
-                    onClick = { selectedFilterType = "GOBIERNO" },
-                    label = { Text("Gobierno (G)") }
-                )
+
+                var menuTipo by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(
+                        onClick = { menuTipo = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                    ) {
+                        Text(if (selectedFilterType == "TODOS") "Todos" else selectedFilterType, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Tipo de cliente", modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(
+                        expanded = menuTipo,
+                        onDismissRequest = { menuTipo = false },
+                        containerColor = MaterialTheme.campoFondo
+                    ) {
+                        listOf(
+                            "TODOS" to "Todos",
+                            "V" to "V — Natural",
+                            "E" to "E — Extranjero",
+                            "J" to "J — Jurídico",
+                            "G" to "G — Gobierno"
+                        ).forEach { (valor, etiqueta) ->
+                            DropdownMenuItem(
+                                text = { Text(etiqueta) },
+                                onClick = {
+                                    selectedFilterType = valor
+                                    menuTipo = false
+                                }
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -154,7 +216,9 @@ fun CustomersScreen(viewModel: PosViewModel) {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 320.dp),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 80.dp),
+                    // Espacio suficiente para que la ultima tarjeta se pueda scrollear por
+                    // encima del boton flotante y no le tape Editar / Eliminar.
+                    contentPadding = PaddingValues(bottom = 130.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
