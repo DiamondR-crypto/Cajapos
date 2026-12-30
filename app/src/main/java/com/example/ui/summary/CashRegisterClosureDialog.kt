@@ -49,6 +49,9 @@ fun CashRegisterClosureDialog(
     val totalMobileBs = sales.sumOf { it.paymentMobileBs }
     val totalCardBs = sales.sumOf { it.paymentCardBs }
     val totalCasheaUsd = sales.sumOf { it.paymentCasheaUsd }
+    val totalCashBs = sales.sumOf { it.paymentCashBs }
+    val totalBiopagoBs = sales.sumOf { it.paymentBiopagoBs }
+    val totalDivisasElectronicasUsd = sales.sumOf { it.paymentDivisasElectronicasUsd }
 
     val generalTotalUsd = sales.sumOf { it.totalUsd }
     val generalTotalBs = sales.sumOf { it.totalBs }
@@ -143,6 +146,18 @@ fun CashRegisterClosureDialog(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Cashea ($ USD):", style = MaterialTheme.typography.bodySmall)
                             Text("\$${String.format(Locale.US, "%.2f", totalCasheaUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Efectivo Bolívares (Bs):", style = MaterialTheme.typography.bodySmall)
+                            Text("Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Biopago (Bs):", style = MaterialTheme.typography.bodySmall)
+                            Text("Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Divisas Electrónicas ($):", style = MaterialTheme.typography.bodySmall)
+                            Text("\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                         }
 
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))

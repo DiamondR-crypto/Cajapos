@@ -201,6 +201,11 @@ fun DashboardScreen(viewModel: PosViewModel) {
     val paymentMobileBs = remember(periodSales) { periodSales.sumOf { it.paymentMobileBs } }
     val paymentCardBs = remember(periodSales) { periodSales.sumOf { it.paymentCardBs } }
     val paymentCasheaUsd = remember(periodSales) { periodSales.sumOf { it.paymentCasheaUsd } }
+    val paymentCashBs = remember(periodSales) { periodSales.sumOf { it.paymentCashBs } }
+    val paymentBiopagoBs = remember(periodSales) { periodSales.sumOf { it.paymentBiopagoBs } }
+    val paymentDivisasElectronicasUsd = remember(periodSales) {
+        periodSales.sumOf { it.paymentDivisasElectronicasUsd }
+    }
     val paymentCreditUsd = remember(periodSales) { periodSales.sumOf { it.paymentCreditUsd } }
 
     val paymentBreakdown = remember(paymentCashUsd, paymentMobileBs, paymentCardBs, paymentCasheaUsd, paymentCreditUsd, effectiveRate) {
@@ -209,6 +214,9 @@ fun DashboardScreen(viewModel: PosViewModel) {
             "Pago Móvil" to (paymentMobileBs / effectiveRate),
             "Punto de Venta" to (paymentCardBs / effectiveRate),
             "Cashea" to paymentCasheaUsd,
+            "Efectivo Bs" to paymentCashBs / effectiveRate,
+            "Biopago" to paymentBiopagoBs / effectiveRate,
+            "Divisas Electrónicas" to paymentDivisasElectronicasUsd,
             "Ventas a Crédito" to paymentCreditUsd
         )
     }

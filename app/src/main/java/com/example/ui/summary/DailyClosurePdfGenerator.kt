@@ -55,6 +55,12 @@ object DailyClosurePdfGenerator {
         val countCardBs = sales.count { it.paymentCardBs > 0.001 }
 
         val totalCasheaUsd = sales.sumOf { it.paymentCasheaUsd }
+        val totalCashBs = sales.sumOf { it.paymentCashBs }
+        val countCashBs = sales.count { it.paymentCashBs > 0.001 }
+        val totalBiopagoBs = sales.sumOf { it.paymentBiopagoBs }
+        val countBiopagoBs = sales.count { it.paymentBiopagoBs > 0.001 }
+        val totalDivisasElectronicasUsd = sales.sumOf { it.paymentDivisasElectronicasUsd }
+        val countDivisasElectronicasUsd = sales.count { it.paymentDivisasElectronicasUsd > 0.001 }
         val countCasheaUsd = sales.count { it.paymentCasheaUsd > 0.001 }
 
         val totalCreditUsd = sales.sumOf { it.paymentCreditUsd }
@@ -242,6 +248,9 @@ object DailyClosurePdfGenerator {
             Triple("Pago Móvil (Bs.)", countMobileBs, Pair(totalMobileBs / rate, totalMobileBs)),
             Triple("Punto de Venta / Débito (Bs.)", countCardBs, Pair(totalCardBs / rate, totalCardBs)),
             Triple("Cashea ($ USD)", countCasheaUsd, Pair(totalCasheaUsd, totalCasheaUsd * rate)),
+            Triple("Efectivo Bolívares (Bs.)", countCashBs, Pair(totalCashBs / rate, totalCashBs)),
+            Triple("Biopago (Bs.)", countBiopagoBs, Pair(totalBiopagoBs / rate, totalBiopagoBs)),
+            Triple("Divisas Electrónicas ($ USD)", countDivisasElectronicasUsd, Pair(totalDivisasElectronicasUsd, totalDivisasElectronicasUsd * rate)),
             Triple("Ventas a Crédito ($ USD)", countCreditUsd, Pair(totalCreditUsd, totalCreditUsd * rate))
         )
 
