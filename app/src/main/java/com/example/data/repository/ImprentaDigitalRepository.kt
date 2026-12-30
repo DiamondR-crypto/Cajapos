@@ -34,6 +34,49 @@ class ImprentaDocumentoDuplicado(mensaje: String) : Exception(mensaje)
 const val MAX_INTENTOS_NUMERO_FISCAL = 10
 
 /**
+ * Como tratar la respuesta de la imprenta. Sale de la tabla de codigos del instructivo
+ * IT-21-01-01 de HKA, cruzada con el swagger del demo (que solo documenta el 200, el 201 y
+ * algunos usos sueltos del 205, el 206 y el 500).
+ *
+ * La regla de la casa: solo un rechazo definitivo del documento lo marca FALLIDA. Todo lo
+ * que puede pasar solo (numero de control, procesamiento, token, servidor) queda PENDIENTE y
+ * se reintenta, porque una factura que la imprenta no confirmo no esta rechazada.
+ */
+enum class ResultadoImprenta {
+    /** La imprenta acepto el documento. */
+    EMITIDO,
+
+    /** El numero ya existia: hay que probar con el siguiente. */
+    DUPLICADO,
+
+    /** Falla pasajera: la factura queda PENDIENTE y se reintenta. */
+    REINTENTABLE,
+
+    /** Rechazo definitivo del documento: los datos no pasan, reintentar no cambia nada. */
+    RECHAZADO
+}
+
+fun clasificarCodigoImprenta(codigo: String, detalle: String = ""): ResultadoImprenta {
+    val limpio = codigo.trim()
+    return when (limpio) {
+        "", "0", "00", "200" -> ResultadoImprenta.EMITIDO
+        // 99 no figura en el instructivo pero la imprenta lo usa para el documento repetido.
+        "99", "201" -> ResultadoImprenta.DUPLICADO
+        // 100 error de procesamiento / insercion, 202 revisar puntos de facturacion,
+        // 204 error al generar el numero de control, 401 token, 500 interno.
+        "100", "202", "204", "401", "500" -> ResultadoImprenta.REINTENTABLE
+        // 203 rechazo por validacion de campo, 205 validaciones minimas, 400 estructura.
+        "203", "205", "400" -> ResultadoImprenta.RECHAZADO
+        else -> if (detalle.contains("duplicad", ignoreCase = true)) {
+            ResultadoImprenta.DUPLICADO
+        } else {
+            // Un codigo que no conocemos no alcanza para dar la factura por rechazada.
+            ResultadoImprenta.REINTENTABLE
+        }
+    }
+}
+
+/**
  * Numero siguiente conservando el prefijo y los ceros a la izquierda: "00000012" -> "00000013",
  * "F-0007" -> "F-0008". Si no termina en digitos, se devuelve igual.
  */
@@ -573,21 +616,24 @@ class ImprentaDigitalRepository(
                 Log.i(TAG, "Respuesta numero=$numero http=${response.code()} cuerpo=$body")
                 val codigo = codigoDeRespuesta(body)
                 val detalle = mensajeDeValidaciones(body)
-                // La imprenta avisa del documento repetido de dos formas: codigo 99 y codigo 201
-                // con "Documento duplicado". Las dos son la senal para probar el numero siguiente.
-                val esDuplicado = codigo == "99" ||
-                    codigo == "201" ||
-                    detalle.contains("duplicad", ignoreCase = true)
-                return when {
-                    esDuplicado -> {
+                return when (clasificarCodigoImprenta(codigo, detalle)) {
+                    ResultadoImprenta.DUPLICADO -> {
                         Log.w(TAG, "El numero $numero ya estaba usado (codigo $codigo): $detalle")
                         Result.failure(ImprentaDocumentoDuplicado("El numero $numero ya estaba usado: $detalle"))
                     }
-                    codigo.isNotBlank() && codigo != "200" && codigo != "0" && codigo != "00" -> {
+                    ResultadoImprenta.RECHAZADO -> {
                         Log.w(TAG, "La imprenta rechazo el documento con codigo $codigo: $detalle")
                         Result.failure(ImprentaRechazadaFiscal("La imprenta rechazo el documento (codigo $codigo): $detalle"))
                     }
-                    else -> {
+                    ResultadoImprenta.REINTENTABLE -> {
+                        Log.w(TAG, "La imprenta no confirmo el documento con codigo $codigo: $detalle")
+                        Result.failure(
+                            ImprentaSinConfirmar(
+                                "La imprenta no confirmo el documento (codigo $codigo): $detalle. Queda pendiente para reintentar."
+                            )
+                        )
+                    }
+                    ResultadoImprenta.EMITIDO -> {
                         Log.i(TAG, "Documento fiscal emitido con el numero $numero: $body")
                         Result.success(body)
                     }
@@ -826,8 +872,9 @@ class ImprentaDigitalRepository(
         val errorBody = cuerpoLeido ?: response.errorBody()?.string() ?: "Error ${response.code()}"
         Log.w(TAG, "Error emitiendo documento fiscal en Imprenta Digital (${response.code()}): $errorBody")
         return when (response.code()) {
+            // Credenciales: no es un rechazo del documento, asi que la factura queda pendiente.
             401, 403 -> Result.failure(
-                ImprentaRechazadaFiscal("La imprenta rechazo las credenciales (HTTP ${response.code()}): $errorBody")
+                ImprentaSinConfirmar("La imprenta rechazo las credenciales (HTTP ${response.code()}): $errorBody")
             )
             429 -> Result.failure(
                 ImprentaSinConfirmar("La imprenta esta limitando las peticiones (HTTP 429). Se reintentara: $errorBody")
