@@ -6,6 +6,7 @@ import com.example.data.local.PreferencesManager
 import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.data.repository.ImprentaDigitalRepository
+import com.example.data.repository.ReservaNumeroControl
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -177,5 +178,72 @@ class FormasPagoTotalTest {
         val total = totalAPagar(json)
         println("IGTF: suma=$suma TotalAPagar=$total")
         assertEquals(total, String.format(java.util.Locale.US, "%.2f", suma))
+    }
+
+    @Test
+    fun `cashea va con forma 99 y descriptor Cashea, y el total la incluye`() = runBlocking {
+        val cuerpo = AtomicReference("")
+        capturarPayload(cuerpo)
+        val repo = ImprentaDigitalRepository(prefs)
+        val tasa = 100.0
+        val totalUsd = 100.0
+        // 60 dolares por Cashea y el resto por Pago Movil: el total tiene que dar 10.000 Bs.
+        val venta = sale(
+            id = 21,
+            totalUsd = totalUsd,
+            rate = tasa,
+            cashea = 60.0,
+            pagoMovil = 4000.0
+        )
+
+        val resultado = repo.emitirFacturaFiscal(venta, items(totalUsd))
+        assertTrue("deberia emitir: ${resultado.exceptionOrNull()?.message}", resultado.isSuccess)
+
+        val json = JSONObject(cuerpo.get())
+        val formas = formasPago(json)
+        val cashea = formas.firstOrNull { it.getString("Forma") == "99" }
+        assertTrue("Cashea tiene que ir en FormasPago con forma 99", cashea != null)
+        assertEquals("Cashea", cashea!!.getString("Descripcion"))
+        assertEquals("6000.00", cashea.getString("Monto"))
+        val suma = formas.sumOf { it.getString("Monto").toDouble() }
+        assertEquals(
+            "la suma de FormasPago tiene que dar el TotalAPagar",
+            totalAPagar(json),
+            String.format(java.util.Locale.US, "%.2f", suma)
+        )
+        assertEquals("10000.00", totalAPagar(json))
+    }
+
+    @Test
+    fun `un rechazo de la imprenta devuelve el numero reservado`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/Emision") { exchange ->
+            exchange.requestBody.bufferedReader().readText()
+            val bytes = """{"codigo":"203","mensaje":"Incoherencia en el monto total"}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(400, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        servidor = server
+        prefs.imprentaDigitalBaseUrl = "http://127.0.0.1:${server.address.port}"
+
+        val devueltos = mutableListOf<Long>()
+        val reserva = object : ReservaNumeroControl {
+            override suspend fun reservar(serie: String, sucursal: String, tipoDocumento: String, desde: Long) =
+                Result.success(77L)
+            override suspend fun confirmar(numero: Long, serie: String, sucursal: String, tipoDocumento: String) {}
+            override suspend fun devolver(numero: Long, serie: String, sucursal: String, tipoDocumento: String) {
+                devueltos.add(numero)
+            }
+            override suspend fun reiniciar(numero: Long, serie: String, sucursal: String, tipoDocumento: String) =
+                Result.success(numero)
+        }
+        val repo = ImprentaDigitalRepository(prefs, reserva)
+        val venta = sale(id = 22, totalUsd = 100.0, rate = 100.0, cashea = 0.0, pagoMovil = 10000.0)
+
+        val resultado = repo.emitirFacturaFiscal(venta, items(100.0))
+        assertTrue("la emision tiene que fallar", resultado.isFailure)
+        assertTrue("el numero reservado tiene que volver a la nube: $devueltos", devueltos.contains(77L))
     }
 }
