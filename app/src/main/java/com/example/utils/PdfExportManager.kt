@@ -170,16 +170,21 @@ object PdfExportManager {
             return true
         }
 
-        fun drawFooter() {
+        /**
+         * Pie de pagina. En la ultima hoja de un documento de una sola pagina no se numera:
+         * "Pagina 1" solo tiene sentido cuando hay mas de una.
+         */
+        fun drawFooter(esUltima: Boolean = false) {
             footerPaint.textAlign = Paint.Align.LEFT
             canvas.drawText(footerLeftLabel, LEFT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
+            if (esUltima && pageNumber == 1) return
             footerPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText("Página $pageNumber", RIGHT_MARGIN, PAGE_HEIGHT - 18f, footerPaint)
         }
 
         fun finishAndSave(outputFile: File): File? {
             return try {
-                drawFooter()
+                drawFooter(esUltima = true)
                 pdfDocument.finishPage(currentPage)
                 FileOutputStream(outputFile).use { fos ->
                     pdfDocument.writeTo(fos)
