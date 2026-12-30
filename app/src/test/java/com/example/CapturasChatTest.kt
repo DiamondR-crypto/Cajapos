@@ -104,62 +104,42 @@ class CapturasChatTest {
         val ancho = metricas.widthPixels
         val altoPantalla = metricas.heightPixels
         val teclado = (300 * metricas.density).toInt()
-        val altoVisible = altoPantalla - teclado
 
-        // La ventana del dialogo con el teclado abierto: el alto que le deja el sistema.
-        decor.measure(
-            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(altoVisible, View.MeasureSpec.EXACTLY)
-        )
-        decor.layout(0, 0, ancho, altoVisible)
-        shadowOf(Looper.getMainLooper()).idle()
-        // Compose mide con las restricciones de la ventana: hay que pedirle que vuelva a medir
-        // con el alto nuevo, si no sigue dibujando el tamaño viejo y la captura miente.
-        decor.requestLayout()
-        decor.measure(
-            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(altoVisible, View.MeasureSpec.EXACTLY)
-        )
-        decor.layout(0, 0, ancho, altoVisible)
-        shadowOf(Looper.getMainLooper()).idle()
-        decor.measure(
-            View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(altoVisible, View.MeasureSpec.EXACTLY)
-        )
-        decor.layout(0, 0, ancho, altoVisible)
+        // El teclado se simula por donde entra de verdad: el inset del sistema. La ventana no se
+        // toca; lo que cambia es el alto que el contenido tiene disponible.
+        val insets = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(
+                androidx.core.view.WindowInsetsCompat.Type.ime(),
+                android.graphics.Insets.of(0, 0, 0, teclado)
+            )
+            .build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(decor, insets)
         shadowOf(Looper.getMainLooper()).idle()
 
-        val mapa = Bitmap.createBitmap(ancho, altoPantalla, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(mapa)
-        canvas.drawColor(android.graphics.Color.BLACK)
-        canvas.save()
-        canvas.translate(0f, 0f)
-        decor.draw(canvas)
-        canvas.restore()
-        // La banda de abajo es el teclado: si algo del chat cae aca, esta tapado.
-        val pincel = android.graphics.Paint()
-        pincel.color = android.graphics.Color.parseColor("#334155")
-        canvas.drawRect(0f, altoVisible.toFloat(), ancho.toFloat(), altoPantalla.toFloat(), pincel)
-        pincel.color = android.graphics.Color.WHITE
-        pincel.textSize = 14f * metricas.density
-        pincel.textAlign = android.graphics.Paint.Align.CENTER
-        canvas.drawText("TECLADO ABIERTO (simulado)", ancho / 2f, altoVisible + teclado / 2f, pincel)
-
-        // Segunda foto, sin teclado: sirve para saber si el renglon de escritura existe y donde
-        // queda cuando la ventana tiene el alto completo.
         decor.measure(
             View.MeasureSpec.makeMeasureSpec(ancho, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(altoPantalla, View.MeasureSpec.EXACTLY)
         )
         decor.layout(0, 0, ancho, altoPantalla)
         shadowOf(Looper.getMainLooper()).idle()
-        val completa = Bitmap.createBitmap(ancho, altoPantalla, Bitmap.Config.ARGB_8888)
-        decor.draw(Canvas(completa))
-        val carpetaSin = File("build/reports/tests/testDebugUnitTest/capturas")
-        carpetaSin.mkdirs()
-        FileOutputStream(File(carpetaSin, "chat-sin-teclado.png")).use { salida ->
-            completa.compress(Bitmap.CompressFormat.PNG, 100, salida)
-        }
+
+        val mapa = Bitmap.createBitmap(ancho, altoPantalla, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(mapa)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        decor.draw(canvas)
+        // La banda de abajo marca donde estaria el teclado: si algo del chat cae aca, esta tapado.
+        val pincel = android.graphics.Paint()
+        pincel.color = android.graphics.Color.parseColor("#334155")
+        canvas.drawRect(0f, (altoPantalla - teclado).toFloat(), ancho.toFloat(), altoPantalla.toFloat(), pincel)
+        pincel.color = android.graphics.Color.WHITE
+        pincel.textSize = 14f * metricas.density
+        pincel.textAlign = android.graphics.Paint.Align.CENTER
+        canvas.drawText(
+            "TECLADO ABIERTO (simulado)",
+            ancho / 2f,
+            altoPantalla - teclado / 2f,
+            pincel
+        )
 
         val carpeta = File("build/reports/tests/testDebugUnitTest/capturas")
         carpeta.mkdirs()
