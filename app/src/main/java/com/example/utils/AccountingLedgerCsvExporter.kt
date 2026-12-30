@@ -89,6 +89,9 @@ object AccountingLedgerCsvExporter {
                 "${esc("Pago Móvil (Bs.)")}," +
                 "${esc("Punto/Tarjeta (Bs.)")}," +
                 "${esc("Cashea (Bs.)")}," +
+                "${esc("Efectivo Bolívares (Bs.)")}," +
+                "${esc("Biopago (Bs.)")}," +
+                "${esc("Divisas Electrónicas (Bs.)")}," +
                 "${esc("Crédito Concedido (Bs.)")}\n"
             )
 
@@ -104,6 +107,9 @@ object AccountingLedgerCsvExporter {
             var sumSalesMobileBs = 0.0
             var sumSalesCardBs = 0.0
             var sumSalesCasheaBs = 0.0
+            var sumSalesEfectivoBsBs = 0.0
+            var sumSalesBiopagoBs = 0.0
+            var sumSalesDivisasElectronicasBs = 0.0
             var sumSalesCreditBs = 0.0
 
             for (sale in sales) {
@@ -121,6 +127,9 @@ object AccountingLedgerCsvExporter {
                 val mobileBs = CurrencyMath.round2(sale.paymentMobileBs)
                 val cardBs = CurrencyMath.round2(sale.paymentCardBs)
                 val casheaBs = CurrencyMath.convertUsdToBs(sale.paymentCasheaUsd, r)
+                val cashBs2 = CurrencyMath.round2(sale.paymentCashBs)
+                val biopagoBs = CurrencyMath.round2(sale.paymentBiopagoBs)
+                val divisasElectronicasBs = CurrencyMath.convertUsdToBs(sale.paymentDivisasElectronicasUsd, r)
                 val creditBs = CurrencyMath.convertUsdToBs(sale.paymentCreditUsd, r)
 
                 sumSalesBaseTaxableBs += baseTaxableBs
@@ -135,6 +144,9 @@ object AccountingLedgerCsvExporter {
                 sumSalesMobileBs += mobileBs
                 sumSalesCardBs += cardBs
                 sumSalesCasheaBs += casheaBs
+                sumSalesEfectivoBsBs += cashBs2
+                sumSalesBiopagoBs += biopagoBs
+                sumSalesDivisasElectronicasBs += divisasElectronicasBs
                 sumSalesCreditBs += creditBs
 
                 writer.append(
@@ -176,6 +188,9 @@ object AccountingLedgerCsvExporter {
                 "${esc(fmtBsDirect(sumSalesMobileBs))}," +
                 "${esc(fmtBsDirect(sumSalesCardBs))}," +
                 "${esc(fmtBsDirect(sumSalesCasheaBs))}," +
+                "${esc(fmtBsDirect(sumSalesEfectivoBsBs))}," +
+                "${esc(fmtBsDirect(sumSalesBiopagoBs))}," +
+                "${esc(fmtBsDirect(sumSalesDivisasElectronicasBs))}," +
                 "${esc(fmtBsDirect(sumSalesCreditBs))}\n\n"
             )
 
