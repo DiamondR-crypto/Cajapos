@@ -1300,11 +1300,11 @@ object PdfExportManager {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textAlign = Paint.Align.LEFT
             paged.canvas.drawText(title, LEFT_MARGIN, paged.y, paint)
-            paged.y += 6f
+            paged.y += 7f
             paint.color = COLOR_BORDER
             paint.strokeWidth = 0.8f
             paged.canvas.drawLine(LEFT_MARGIN, paged.y, RIGHT_MARGIN, paged.y, paint)
-            paged.y += 8f
+            paged.y += 11f
         }
 
         drawSectionTitle("1. RESUMEN EJECUTIVO FINANCIERO")
@@ -1312,16 +1312,18 @@ object PdfExportManager {
         val kpiGap = 8f
         val kpiCount = if (includeAccountingSections) 4 else 3
         val kpiW = (CONTENT_WIDTH - kpiGap * (kpiCount - 1)) / kpiCount
-        val kpiH = 48f
+        // Cuadros del resumen mas bajos y sin relleno de color: el dato manda, el color solo
+        // distingue el concepto en el texto y en el borde.
+        val kpiH = 38f
 
         fun drawKpiBox(x: Float, title: String, primary: String, secondary: String, fgColor: Int, bgColor: Int) {
             val rect = RectF(x, paged.y, x + kpiW, paged.y + kpiH)
             paint.style = Paint.Style.FILL
-            paint.color = bgColor
+            paint.color = Color.WHITE
             paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
             paint.style = Paint.Style.STROKE
             paint.color = fgColor
-            paint.strokeWidth = 0.8f
+            paint.strokeWidth = 0.6f
             paged.canvas.drawRoundRect(rect, 6f, 6f, paint)
             paint.style = Paint.Style.FILL
 
@@ -1329,14 +1331,14 @@ object PdfExportManager {
             paint.color = fgColor
             paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 13f, paint)
+            paged.canvas.drawText(ellipsizeText(title, paint, kpiW - 12f), x + 7f, paged.y + 11f, paint)
 
             paint.textSize = TITULO_SECCION
-            paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 28f, paint)
+            paged.canvas.drawText(ellipsizeText(primary, paint, kpiW - 12f), x + 7f, paged.y + 23f, paint)
 
             paint.textSize = TEXTO_MINI
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paged.canvas.drawText(ellipsizeText(secondary, paint, kpiW - 12f), x + 7f, paged.y + 40f, paint)
+            paged.canvas.drawText(ellipsizeText(secondary, paint, kpiW - 12f), x + 7f, paged.y + 33f, paint)
         }
 
         drawKpiBox(
@@ -1384,7 +1386,7 @@ object PdfExportManager {
             )
         }
 
-        paged.y += kpiH + 10f
+        paged.y += kpiH + 16f
 
         if (casheaCommissionUsd > 0.001) {
             paint.color = COLOR_AMBER_BG
@@ -1562,7 +1564,7 @@ object PdfExportManager {
             paged.canvas.drawText(fmtBs(row.third), RIGHT_MARGIN - 8f, paged.y + 11f, paint)
             paged.y += 16f
         }
-        paged.y += 12f
+        paged.y += 18f
 
         // --- SECTION 4: PRODUCTOS VENDIDOS ---
         data class GroupedProd(val name: String, val exempt: Boolean, val qty: Double, val totalUsd: Double)
@@ -1627,7 +1629,7 @@ object PdfExportManager {
                 paged.canvas.drawText(fmtBs(prod.totalUsd * rate), RIGHT_MARGIN - 8f, paged.y + 11f, paint)
                 paged.y += 16f
             }
-            paged.y += 12f
+            paged.y += 18f
         }
 
         // --- SECTION 5: RELACIÓN DETALLADA DE FACTURAS ---
@@ -1760,7 +1762,7 @@ object PdfExportManager {
                 paged.canvas.drawText("-${fmtUsd(exp.amountUsd)}", RIGHT_MARGIN - 6f, paged.y + 11f, paint)
                 paged.y += 16f
             }
-            paged.y += 12f
+            paged.y += 18f
         }
 
         // --- SECTION 7: FIRMAS CONTABLES ---
