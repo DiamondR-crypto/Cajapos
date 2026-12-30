@@ -200,7 +200,8 @@ fun KeyboardAwareDialog(
     border: BorderStroke? = null,
     dismissOnClickOutside: Boolean = true,
     horizontalPadding: Dp = 14.dp,
-    verticalPadding: Dp = 12.dp,
+    // Margen con el borde de la pantalla: las ventanas terminan un poco mas arriba.
+    verticalPadding: Dp = 18.dp,
     content: @Composable () -> Unit
 ) {
     Dialog(
@@ -220,7 +221,7 @@ fun KeyboardAwareDialog(
                 // recibe los insets, los botones igual quedan separados del borde y de la barra
                 // de navegacion.
                 .windowInsetsPadding(
-                    WindowInsets.systemBars.union(WindowInsets(bottom = 12.dp))
+                    WindowInsets.systemBars.union(WindowInsets(bottom = 16.dp))
                 )
                 .imePadding()
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),

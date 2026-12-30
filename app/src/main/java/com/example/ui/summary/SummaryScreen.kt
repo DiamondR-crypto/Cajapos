@@ -94,12 +94,18 @@ fun SummaryScreen(viewModel: PosViewModel) {
     val totalCardBs = filteredSales.sumOf { it.paymentCardBs }
     val totalCreditUsd = filteredSales.sumOf { it.paymentCreditUsd }
     val totalCasheaUsd = filteredSales.sumOf { it.paymentCasheaUsd }
+    val totalCashBs = filteredSales.sumOf { it.paymentCashBs }
+    val totalBiopagoBs = filteredSales.sumOf { it.paymentBiopagoBs }
+    val totalDivisasElectronicasUsd = filteredSales.sumOf { it.paymentDivisasElectronicasUsd }
 
     val countCashUsd = filteredSales.count { it.paymentCashUsd > 0.001 }
     val countMobileBs = filteredSales.count { it.paymentMobileBs > 0.001 }
     val countCardBs = filteredSales.count { it.paymentCardBs > 0.001 }
     val countCreditUsd = filteredSales.count { it.paymentCreditUsd > 0.001 }
     val countCasheaUsd = filteredSales.count { it.paymentCasheaUsd > 0.001 }
+    val countCashBs = filteredSales.count { it.paymentCashBs > 0.001 }
+    val countBiopagoBs = filteredSales.count { it.paymentBiopagoBs > 0.001 }
+    val countDivisasElectronicasUsd = filteredSales.count { it.paymentDivisasElectronicasUsd > 0.001 }
 
     val totalBaseTaxableUsd = filteredSales.sumOf { it.baseTaxableUsd }
     val totalBaseExemptUsd = filteredSales.sumOf { it.baseExemptUsd }
@@ -243,6 +249,12 @@ fun SummaryScreen(viewModel: PosViewModel) {
                     countCreditUsd = countCreditUsd,
                     totalCasheaUsd = totalCasheaUsd,
                     countCasheaUsd = countCasheaUsd,
+                    totalCashBs = totalCashBs,
+                    countCashBs = countCashBs,
+                    totalBiopagoBs = totalBiopagoBs,
+                    countBiopagoBs = countBiopagoBs,
+                    totalDivisasElectronicasUsd = totalDivisasElectronicasUsd,
+                    countDivisasElectronicasUsd = countDivisasElectronicasUsd,
                     totalBaseTaxableUsd = totalBaseTaxableUsd,
                     totalBaseExemptUsd = totalBaseExemptUsd,
                     totalDiscountUsd = totalDiscountUsd,
@@ -347,6 +359,12 @@ fun GeneralSummaryTab(
     countCreditUsd: Int,
     totalCasheaUsd: Double,
     countCasheaUsd: Int,
+    totalCashBs: Double,
+    countCashBs: Int,
+    totalBiopagoBs: Double,
+    countBiopagoBs: Int,
+    totalDivisasElectronicasUsd: Double,
+    countDivisasElectronicasUsd: Int,
     totalBaseTaxableUsd: Double,
     totalBaseExemptUsd: Double,
     totalDiscountUsd: Double,
@@ -876,6 +894,49 @@ fun RetentionsAndInvoicesTab(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ResponsivePair(
+            breakpoint = 310.dp,
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+            first = { mod ->
+                SummaryCard(
+                    title = "Efectivo Bs",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalCashBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalCashBs / effectiveRate)} USD",
+                    count = countCashBs,
+                    icon = Icons.Filled.Payments,
+                    modifier = mod
+                )
+            },
+            second = { mod ->
+                SummaryCard(
+                    title = "Biopago",
+                    amount = "Bs. ${String.format(Locale.US, "%.2f", totalBiopagoBs)}",
+                    subAmount = "\$${String.format(Locale.US, "%.2f", totalBiopagoBs / effectiveRate)} USD",
+                    count = countBiopagoBs,
+                    icon = Icons.Filled.Fingerprint,
+                    modifier = mod
+                )
+            }
+        )
+        if (totalDivisasElectronicasUsd > 0.001) {
+            ResponsivePair(
+                breakpoint = 310.dp,
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp,
+                first = { mod ->
+                    SummaryCard(
+                        title = "Divisas Electrónicas",
+                        amount = "\$${String.format(Locale.US, "%.2f", totalDivisasElectronicasUsd)}",
+                        subAmount = "Bs. ${String.format(Locale.US, "%.0f", totalDivisasElectronicasUsd * effectiveRate)}",
+                        count = countDivisasElectronicasUsd,
+                        icon = Icons.Filled.AccountBalance,
+                        modifier = mod
+                    )
+                },
+                second = { _ -> }
+            )
+        }
+        ResponsivePair(
                         breakpoint = 240.dp,
                         horizontalSpacing = 6.dp,
                         verticalSpacing = 6.dp,
