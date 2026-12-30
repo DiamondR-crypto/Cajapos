@@ -87,16 +87,99 @@ data class DiscoveredPrinterDevice(
 class ThermalPrinterManager(private val context: Context) {
 
     companion object {
-        /** MTU que se pide al conectar: 247 deja 244 bytes utiles por trozo. */
-        private const val MTU_PEDIDO = 247
-        /** Tope de espera del acuse de cada escritura. */
-        private const val ACUSE_ESPERA_MS = 3000L
-        /** Tope de espera del aviso de buffer de la impresora. */
-        private const val CREDITO_ESPERA_MS = 1500L
-        /** Tope de espera de la confirmacion del ultimo paquete. */
-        private const val CIERRE_ESPERA_MS = 3000L
-        /** Pausa entre trozos cuando la impresora no manda avisos de buffer. */
-        private const val PAUSA_SIN_CREDITO_MS = 15L
+        // --- Protocolo MXW01 (jeremy46231/MXW01-catprinter) ---
+        /** Servicio principal de la impresora; en algunos equipos aparece como AF30. */
+        val SERVICE_UUID_MXW01: UUID = UUID.fromString("0000ae30-0000-1000-8000-00805f9b34fb")
+        val SERVICE_UUID_MXW01_ALT: UUID = UUID.fromString("0000af30-0000-1000-8000-00805f9b34fb")
+        /** AE01: comandos de control. */
+        val CHAR_CONTROL_MXW01: UUID = UUID.fromString("0000ae01-0000-1000-8000-00805f9b34fb")
+        /** AE02: avisos y acuses de la impresora. */
+        val CHAR_NOTIFY_MXW01: UUID = UUID.fromString("0000ae02-0000-1000-8000-00805f9b34fb")
+        /** AE03: datos de imagen. */
+        val CHAR_DATA_MXW01: UUID = UUID.fromString("0000ae03-0000-1000-8000-00805f9b34fb")
+
+        /** Ancho del cabezal y bytes por linea. */
+        const val ANCHO_MXW01_PX = 384
+        const val BYTES_POR_LINEA = ANCHO_MXW01_PX / 8
+        /** El protocolo pide rellenar el buffer hasta 90 lineas como minimo. */
+        const val MIN_BYTES_DATOS_MXW01 = 90 * BYTES_POR_LINEA
+        /** Intensidad recomendada por el protocolo. */
+        const val INTENSIDAD_MXW01 = 0x5D.toByte()
+        /** Los datos van de a una linea (48 bytes) por escritura. */
+        const val TROZO_DATOS_MXW01 = BYTES_POR_LINEA
+        const val PAUSA_ENTRE_TROZOS_MS = 15L
+        const val ESPERA_NOTIFICACION_MS = 7000L
+        const val ESPERA_FIN_BASE_MS = 15000L
+        const val ESPERA_FIN_MAXIMA_MS = 120000L
+        const val LINEAS_POR_SEGUNDO = 15.0
+
+        const val CMD_ESTADO_MXW01 = 0xA1
+        const val CMD_INTENSIDAD_MXW01 = 0xA2
+        const val CMD_IMPRIMIR_MXW01 = 0xA9
+        const val CMD_FIN_MXW01 = 0xAA
+        const val CMD_VACIAR_MXW01 = 0xAD
+        const val MODO_MONOCROMO_MXW01 = 0x00.toByte()
+        const val UMBRAL_NEGRO_MXW01 = 160
+
+        /**
+         * Trama de comando: [0x22 0x21 cmd 0x00 len_lo len_hi carga... crc8 carga 0xFF].
+         * El CRC va solo sobre la carga.
+         */
+        fun buildMxw01Command(comando: Int, carga: ByteArray): ByteArray {
+            val trama = ByteArray(6 + carga.size + 2)
+            trama[0] = 0x22
+            trama[1] = 0x21
+            trama[2] = (comando and 0xFF).toByte()
+            trama[3] = 0x00
+            trama[4] = (carga.size and 0xFF).toByte()
+            trama[5] = ((carga.size shr 8) and 0xFF).toByte()
+            System.arraycopy(carga, 0, trama, 6, carga.size)
+            trama[6 + carga.size] = calculateCrc8(carga)
+            trama[6 + carga.size + 1] = 0xFF.toByte()
+            return trama
+        }
+
+        /**
+         * Convierte el ticket a los datos que espera la impresora: 384 px de ancho, un bit por
+         * pixel con el bit menos significativo a la izquierda, y relleno hasta 4320 bytes.
+         */
+        fun encodeImageMxw01(bitmap: Bitmap): ByteArray {
+            val escalado = if (bitmap.width != ANCHO_MXW01_PX) {
+                val alto = (bitmap.height * (ANCHO_MXW01_PX.toFloat() / bitmap.width))
+                    .toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(bitmap, ANCHO_MXW01_PX, alto, true)
+            } else {
+                bitmap
+            }
+
+            val ancho = escalado.width
+            val alto = escalado.height
+            val pixeles = IntArray(ancho * alto)
+            escalado.getPixels(pixeles, 0, ancho, 0, 0, ancho, alto)
+
+            val datos = ByteArray(alto * BYTES_POR_LINEA)
+            for (y in 0 until alto) {
+                for (x in 0 until ancho) {
+                    val pixel = pixeles[y * ancho + x]
+                    val luminancia = (
+                        0.299 * ((pixel shr 16) and 0xFF) +
+                            0.587 * ((pixel shr 8) and 0xFF) +
+                            0.114 * (pixel and 0xFF)
+                        ).toInt()
+                    if (luminancia < UMBRAL_NEGRO_MXW01) {
+                        val indice = y * BYTES_POR_LINEA + (x / 8)
+                        val bit = x % 8 // el bit 0 es el pixel de la izquierda
+                        datos[indice] = (datos[indice].toInt() or (1 shl bit)).toByte()
+                    }
+                }
+            }
+
+            return if (datos.size < MIN_BYTES_DATOS_MXW01) {
+                datos + ByteArray(MIN_BYTES_DATOS_MXW01 - datos.size)
+            } else {
+                datos
+            }
+        }
         private const val TAG = "ThermalPrinterManager"
         const val ACTION_USB_PERMISSION = "com.example.pos.USB_PERMISSION"
 
@@ -104,11 +187,6 @@ class ThermalPrinterManager(private val context: Context) {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
         // UUIDs para BLE Fun Print
-        val SERVICE_UUID_FUNPRINT: UUID = UUID.fromString("0000ff00-0000-1000-8000-00805f9b34fb")
-        val WRITE_CHAR_UUID_FUNPRINT: UUID = UUID.fromString("0000ff02-0000-1000-8000-00805f9b34fb")
-        val SERVICE_UUID_ALT: UUID = UUID.fromString("0000ae30-0000-1000-8000-00805f9b34fb")
-        val WRITE_CHAR_UUID_ALT: UUID = UUID.fromString("0000ae01-0000-1000-8000-00805f9b34fb")
-
         private val CRC8_TABLE = intArrayOf(
             0x00, 0x07, 0x0e, 0x09, 0x1c, 0x1b, 0x12, 0x15, 0x38, 0x3f, 0x36, 0x31, 0x24, 0x23, 0x2a, 0x2d,
             0x70, 0x77, 0x7e, 0x79, 0x6c, 0x6b, 0x62, 0x65, 0x48, 0x4f, 0x46, 0x41, 0x54, 0x53, 0x5a, 0x5d,
@@ -136,15 +214,6 @@ class ThermalPrinterManager(private val context: Context) {
             return (crc and 0xFF).toByte()
         }
 
-        fun buildFunPrintPacket(cmd: Byte, payload: ByteArray): ByteArray {
-            val len = payload.size
-            val lenLow = (len and 0xFF).toByte()
-            val lenHigh = ((len shr 8) and 0xFF).toByte()
-            val header = byteArrayOf(0x51, 0x78, cmd, 0x00, lenLow, lenHigh)
-            val crcData = header + payload
-            val crc = calculateCrc8(crcData)
-            return header + payload + byteArrayOf(crc, 0xFF.toByte())
-        }
     }
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -406,40 +475,6 @@ class ThermalPrinterManager(private val context: Context) {
         return header + monoData + footer
     }
 
-    /**
-     * Convierte Bitmap a trama Fun Print BLE (384px)
-     */
-    fun convertBitmapToFunPrintPayload(bitmap: Bitmap): ByteArray {
-        val (monoData, height) = convertBitmapTo1BitMono(bitmap, 384)
-        val bytesPerRow = 48
-        val out = mutableListOf<Byte>()
-
-        // 1. Comando de velocidad / energía térmica
-        val speedPacket = buildFunPrintPacket(0xBD.toByte(), byteArrayOf(0x00.toByte()))
-        out.addAll(speedPacket.toList())
-
-        // 2. Envío de líneas térmicas en bloques de 1 a 4 líneas (código 0xA2)
-        val linesPerBlock = 1
-        var y = 0
-        while (y < height) {
-            val linesInThisBlock = minOf(linesPerBlock, height - y)
-            val blockBytes = ByteArray(linesInThisBlock * bytesPerRow)
-            System.arraycopy(monoData, y * bytesPerRow, blockBytes, 0, blockBytes.size)
-
-            val linePacket = buildFunPrintPacket(0xA2.toByte(), blockBytes)
-            out.addAll(linePacket.toList())
-            y += linesInThisBlock
-        }
-
-        // 3. Avance de papel final (código 0xA1): el primer byte va en cero y el segundo es
-        // la cantidad de lineas, como en las implementaciones conocidas de esta familia.
-        val feedPayload = byteArrayOf(0x00, 0x50) // 80 lineas de avance
-        val feedPacket = buildFunPrintPacket(0xA1.toByte(), feedPayload)
-        out.addAll(feedPacket.toList())
-
-        return out.toByteArray()
-    }
-
     // =========================================================================
     // IMPRESIÓN UNIVERSAL (DISPATCHER)
     // =========================================================================
@@ -466,8 +501,7 @@ class ThermalPrinterManager(private val context: Context) {
                 if (mac.isBlank()) {
                     Result.failure(Exception("No se ha configurado la dirección MAC de la impresora BLE"))
                 } else {
-                    val payload = convertBitmapToFunPrintPayload(bitmap)
-                    printBlePayload(mac, payload, onStatus)
+                    printBleImage(mac, bitmap, onStatus)
                 }
             }
             PrinterConnectionType.BLUETOOTH_CLASSIC -> {
@@ -693,10 +727,40 @@ class ThermalPrinterManager(private val context: Context) {
     // IMPRESIÓN BLE FUN PRINT (MX06 / GB01 / C9 / POS)
     // =========================================================================
 
+    /**
+     * Imprime un ticket en la MXW01 siguiendo el protocolo del repositorio de referencia
+     * (jeremy46231/MXW01-catprinter, PROTOCOL.md y catprinter/ble.py).
+     *
+     * Secuencia: notificaciones -> intensidad (A2) -> estado (A1) -> pedido de impresion (A9)
+     * -> datos de imagen por AE03 en trozos de 48 bytes -> vaciado (AD) -> espera del fin (AA).
+     */
+    @SuppressLint("MissingPermission")
+    suspend fun printBleImage(
+        macAddress: String,
+        bitmap: Bitmap,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<Unit> {
+        val datos = encodeImageMxw01(bitmap)
+        return imprimirMxw01(macAddress, datos, onStatus)
+    }
+
+    /**
+     * Manda a imprimir un buffer de imagen ya codificado (48 bytes por linea, 384 px de ancho).
+     * Se conserva para no romper llamadas existentes.
+     */
     @SuppressLint("MissingPermission")
     suspend fun printBlePayload(
         macAddress: String,
         payload: ByteArray,
+        onStatus: ((String) -> Unit)? = null
+    ): Result<Unit> = imprimirMxw01(macAddress, payload, onStatus)
+
+    private class NotificacionMxw01(val comando: Int, val carga: ByteArray)
+
+    @SuppressLint("MissingPermission")
+    private suspend fun imprimirMxw01(
+        macAddress: String,
+        datosImagen: ByteArray,
         onStatus: ((String) -> Unit)? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         if (!hasBluetoothPermissions()) {
@@ -707,15 +771,15 @@ class ThermalPrinterManager(private val context: Context) {
         if (!adapter.isEnabled) {
             return@withContext Result.failure(Exception("El Bluetooth está apagado"))
         }
+        if (datosImagen.isEmpty() || datosImagen.size % BYTES_POR_LINEA != 0) {
+            return@withContext Result.failure(
+                Exception("Los datos de la imagen no están en el formato de la impresora (48 bytes por línea).")
+            )
+        }
 
         onStatus?.invoke("Conectando con impresora BLE...")
 
-        // Cada onCharacteristicWrite deja su resultado aca: es el acuse real del envio.
-        val acuses = Channel<Boolean>(Channel.UNLIMITED)
-        // Notificaciones de la impresora: en este protocolo son el credito de buffer.
-        val creditos = Channel<Unit>(Channel.UNLIMITED)
-        val huboCredito = AtomicBoolean(false)
-        val mtuNegociado = CompletableDeferred<Int>()
+        val notificaciones = Channel<NotificacionMxw01>(Channel.UNLIMITED)
         var gattRef: BluetoothGatt? = null
 
         val resultado = suspendCoroutine<Result<Unit>> { continuacion ->
@@ -756,26 +820,14 @@ class ThermalPrinterManager(private val context: Context) {
                     }
                 }
 
-                override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-                    if (!mtuNegociado.isCompleted) {
-                        mtuNegociado.complete(if (status == BluetoothGatt.GATT_SUCCESS) mtu else 0)
-                    }
-                }
-
-                override fun onCharacteristicWrite(
-                    gatt: BluetoothGatt,
-                    characteristic: BluetoothGattCharacteristic,
-                    status: Int
-                ) {
-                    acuses.trySend(status == BluetoothGatt.GATT_SUCCESS)
-                }
-
                 override fun onCharacteristicChanged(
                     gatt: BluetoothGatt,
                     characteristic: BluetoothGattCharacteristic
                 ) {
-                    huboCredito.set(true)
-                    creditos.trySend(Unit)
+                    @Suppress("DEPRECATION")
+                    val crudo = characteristic.value ?: return
+                    val leido = leerNotificacionMxw01(crudo) ?: return
+                    notificaciones.trySend(leido)
                 }
 
                 override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
@@ -784,44 +836,38 @@ class ThermalPrinterManager(private val context: Context) {
                         return
                     }
 
-                    val canal = buscarCanales(gatt)
-                    val caracteristica = canal.first
-                    val aviso = canal.second
+                    val servicio = gatt.getService(SERVICE_UUID_MXW01) ?: gatt.getService(SERVICE_UUID_MXW01_ALT)
+                    val control = servicio?.getCharacteristic(CHAR_CONTROL_MXW01)
+                    val avisos = servicio?.getCharacteristic(CHAR_NOTIFY_MXW01)
+                    val datos = servicio?.getCharacteristic(CHAR_DATA_MXW01)
 
-                    if (caracteristica == null) {
-                        terminar(Result.failure(Exception("La impresora no ofrece un canal de escritura.")))
+                    if (control == null || avisos == null || datos == null) {
+                        terminar(
+                            Result.failure(
+                                Exception(
+                                    "Esta impresora no responde al protocolo MXW01: falta el servicio AE30 o sus " +
+                                        "características AE01, AE02 o AE03. Revisa que sea la impresora correcta."
+                                )
+                            )
+                        )
                         return
                     }
 
-                    activarAvisos(gatt, aviso)
-                    try {
-                        gatt.requestMtu(MTU_PEDIDO)
-                    } catch (_: Exception) {
-                    }
+                    activarAvisos(gatt, avisos)
 
                     CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-                        val mtu = withTimeoutOrNull(2000) { mtuNegociado.await() } ?: 0
-                        val tamTrozo = if (mtu >= 23) (mtu - 3).coerceAtMost(244) else 20
-                        onStatus?.invoke(
-                            "Enviando ${payload.size} bytes" +
-                                if (tamTrozo > 20) " en trozos de $tamTrozo..." else " (la impresora no negoció un MTU mayor)..."
-                        )
                         try {
-                            enviarPorTrozos(
+                            imprimirSecuenciaMxw01(
                                 gatt = gatt,
-                                caracteristica = caracteristica,
-                                aviso = aviso,
-                                payload = payload,
-                                tamTrozo = tamTrozo,
-                                acuses = acuses,
-                                creditos = creditos,
-                                huboCredito = huboCredito,
+                                control = control,
+                                datos = datos,
+                                datosImagen = datosImagen,
+                                notificaciones = notificaciones,
                                 onStatus = onStatus
                             )
-                            onStatus?.invoke("La impresora confirmó todos los paquetes.")
                             terminar(Result.success(Unit))
                         } catch (e: Exception) {
-                            terminar(Result.failure(Exception(e.message ?: "Falló el envío a la impresora.")))
+                            terminar(Result.failure(Exception(e.message ?: "Falló la impresión.")))
                         }
                     }
                 }
@@ -841,48 +887,149 @@ class ThermalPrinterManager(private val context: Context) {
         return@withContext resultado
     }
 
-    /**
-     * Busca por donde escribir y por donde escuchar los avisos de la impresora.
-     * Fun Print: servicio FF00, escritura en FF02 y avisos en FF01. Si no aparece, prueba el
-     * juego alternativo (AE30/AE01) y recien despues el primer canal que acepte escritura,
-     * evitando las caracteristicas que solo avisan.
-     */
-    private fun buscarCanales(
-        gatt: BluetoothGatt
-    ): Pair<BluetoothGattCharacteristic?, BluetoothGattCharacteristic?> {
-        val servicios = listOfNotNull(gatt.getService(SERVICE_UUID_FUNPRINT), gatt.getService(SERVICE_UUID_ALT))
-        for (servicio in servicios) {
-            val escritura = servicio.characteristics.firstOrNull { ch ->
-                (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
-                    (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-            } ?: continue
-            val aviso = servicio.characteristics.firstOrNull { ch ->
-                ch.uuid != escritura.uuid &&
-                    (ch.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or
-                        BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
-            }
-            return escritura to aviso
+    @SuppressLint("MissingPermission")
+    private suspend fun imprimirSecuenciaMxw01(
+        gatt: BluetoothGatt,
+        control: BluetoothGattCharacteristic,
+        datos: BluetoothGattCharacteristic,
+        datosImagen: ByteArray,
+        notificaciones: Channel<NotificacionMxw01>,
+        onStatus: ((String) -> Unit)?
+    ) {
+        val lineas = datosImagen.size / BYTES_POR_LINEA
+
+        // 1. Intensidad de impresion (A2). 0x5D es el valor recomendado por el protocolo.
+        onStatus?.invoke("Configurando la impresora...")
+        escribirControl(gatt, control, CMD_INTENSIDAD_MXW01, byteArrayOf(INTENSIDAD_MXW01))
+        delay(100)
+
+        // 2. Estado (A1): si la impresora avisa un problema, no se manda nada.
+        escribirControl(gatt, control, CMD_ESTADO_MXW01, byteArrayOf(0x00))
+        val estado = esperarNotificacion(notificaciones, CMD_ESTADO_MXW01, ESPERA_NOTIFICACION_MS)
+            ?: throw Exception("La impresora no respondió al pedido de estado. Apágala y préndela de nuevo.")
+        verificarEstadoMxw01(estado)
+
+        // 3. Pedido de impresion (A9): cantidad de lineas, 0x30 fijo y modo 0 = 1 bit por pixel.
+        onStatus?.invoke("Enviando pedido de impresión ($lineas líneas)...")
+        val pedido = byteArrayOf(
+            (lineas and 0xFF).toByte(),
+            ((lineas shr 8) and 0xFF).toByte(),
+            0x30,
+            MODO_MONOCROMO_MXW01
+        )
+        escribirControl(gatt, control, CMD_IMPRIMIR_MXW01, pedido)
+        val respuestaPedido = esperarNotificacion(notificaciones, CMD_IMPRIMIR_MXW01, ESPERA_NOTIFICACION_MS)
+            ?: throw Exception("La impresora no contestó el pedido de impresión.")
+        if (respuestaPedido.isEmpty() || respuestaPedido[0] != 0x00.toByte()) {
+            throw Exception(
+                "La impresora rechazó el trabajo (respuesta ${respuestaPedido.joinToString(" ") { b -> "%02X".format(b) }})."
+            )
         }
 
-        for (servicio in gatt.services) {
-            val escritura = servicio.characteristics.firstOrNull { ch ->
-                (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE) != 0 ||
-                    (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-            } ?: continue
-            val aviso = servicio.characteristics.firstOrNull { ch ->
-                ch.uuid != escritura.uuid &&
-                    (ch.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or
-                        BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
+        // 4. Datos de imagen por AE03, en trozos de 48 bytes (una linea) y con pausa.
+        onStatus?.invoke("Enviando ${datosImagen.size} bytes de imagen...")
+        var offset = 0
+        var enviados = 0
+        val totalTrozos = (datosImagen.size + TROZO_DATOS_MXW01 - 1) / TROZO_DATOS_MXW01
+        while (offset < datosImagen.size) {
+            val len = minOf(TROZO_DATOS_MXW01, datosImagen.size - offset)
+            val trozo = ByteArray(len)
+            System.arraycopy(datosImagen, offset, trozo, 0, len)
+
+            @Suppress("DEPRECATION")
+            datos.value = trozo
+            @Suppress("DEPRECATION")
+            val aceptado = gatt.writeCharacteristic(datos)
+            if (!aceptado) {
+                throw Exception("La impresora rechazó el envío en el byte $offset de ${datosImagen.size}.")
             }
-            return escritura to aviso
+            offset += len
+            enviados++
+            delay(PAUSA_ENTRE_TROZOS_MS)
+            if (enviados % 50 == 0) {
+                onStatus?.invoke("Enviando imagen... $enviados de $totalTrozos trozos")
+            }
         }
-        return null to null
+
+        // 5. Vaciado (AD): avisa que no hay mas datos.
+        escribirControl(gatt, control, CMD_VACIAR_MXW01, byteArrayOf(0x00))
+        delay(100)
+
+        // 6. Fin de impresion (AA). El protocolo espera 15 s mas el tiempo de impresion.
+        onStatus?.invoke("Imprimiendo...")
+        val esperaFin = (ESPERA_FIN_BASE_MS + (lineas / LINEAS_POR_SEGUNDO * 1000).toLong())
+            .coerceAtMost(ESPERA_FIN_MAXIMA_MS)
+        val fin = esperarNotificacion(notificaciones, CMD_FIN_MXW01, esperaFin)
+        if (fin == null) {
+            throw Exception(
+                "La impresora no confirmó el final del ticket. Revisa si salió completo antes de volver a imprimir."
+            )
+        }
+        delay(500)
     }
 
-    /** Activa las notificaciones de la impresora: son las que dan credito de buffer. */
+    /** Manda un comando de control (AE01). El acuse real llega como notificacion (AE02). */
     @SuppressLint("MissingPermission")
-    private fun activarAvisos(gatt: BluetoothGatt, aviso: BluetoothGattCharacteristic?) {
-        if (aviso == null) return
+    private fun escribirControl(
+        gatt: BluetoothGatt,
+        caracteristica: BluetoothGattCharacteristic,
+        comando: Int,
+        carga: ByteArray
+    ) {
+        val trama = buildMxw01Command(comando, carga)
+        @Suppress("DEPRECATION")
+        caracteristica.value = trama
+        @Suppress("DEPRECATION")
+        val aceptado = gatt.writeCharacteristic(caracteristica)
+        if (!aceptado) {
+            throw Exception("La impresora rechazó un comando de control (0x%02X).".format(comando))
+        }
+    }
+
+    private suspend fun esperarNotificacion(
+        notificaciones: Channel<NotificacionMxw01>,
+        comando: Int,
+        esperaMs: Long
+    ): ByteArray? = withTimeoutOrNull(esperaMs) {
+        var encontrada: ByteArray? = null
+        while (encontrada == null) {
+            val notificacion = notificaciones.receive()
+            if (notificacion.comando == comando) {
+                encontrada = notificacion.carga
+            }
+        }
+        encontrada
+    }
+
+    /** Lee una notificacion de la impresora: [0x22 0x21 cmd 0x00 len_lo len_hi carga... crc 0xFF]. */
+    private fun leerNotificacionMxw01(crudo: ByteArray): NotificacionMxw01? {
+        if (crudo.size < 6) return null
+        if (crudo[0] != 0x22.toByte() || crudo[1] != 0x21.toByte()) return null
+        val comando = crudo[2].toInt() and 0xFF
+        val largo = (crudo[4].toInt() and 0xFF) or ((crudo[5].toInt() and 0xFF) shl 8)
+        if (crudo.size < 6 + largo) return null
+        val carga = crudo.copyOfRange(6, 6 + largo)
+        return NotificacionMxw01(comando, carga)
+    }
+
+    /** Traduce el estado de la impresora (A1) a un mensaje claro para el usuario. */
+    private fun verificarEstadoMxw01(carga: ByteArray) {
+        if (carga.size < 13) return
+        val bandera = carga[12].toInt() and 0xFF
+        if (bandera == 0) return
+        val codigo = if (carga.size >= 14) carga[13].toInt() and 0xFF else 0
+        val motivo = when (codigo) {
+            1, 9 -> "no tiene papel"
+            4 -> "está sobrecalentada, déjala enfriar"
+            8 -> "tiene la batería baja, ponla a cargar"
+            else -> "reportó un problema (código $codigo)"
+        }
+        throw Exception("La impresora $motivo.")
+    }
+
+    /** Activa las notificaciones de la impresora (AE02): por ahi llegan los acuses. */
+    @SuppressLint("MissingPermission")
+    private fun activarAvisos(gatt: BluetoothGatt, aviso: BluetoothGattCharacteristic) {
         try {
             gatt.setCharacteristicNotification(aviso, true)
             val cccd = aviso.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))
@@ -896,96 +1043,6 @@ class ThermalPrinterManager(private val context: Context) {
                 gatt.writeDescriptor(cccd)
             }
         } catch (_: Exception) {
-        }
-    }
-
-    /**
-     * Manda el trabajo en trozos y espera el acuse del GATT de cada uno antes de seguir.
-     * Si la impresora manda avisos de buffer, el envio va al ritmo de esos avisos; si no los
-     * manda, se usa una pausa corta. Un rechazo o un acuse fallido cortan el envio con error.
-     */
-    @SuppressLint("MissingPermission")
-    private suspend fun enviarPorTrozos(
-        gatt: BluetoothGatt,
-        caracteristica: BluetoothGattCharacteristic,
-        aviso: BluetoothGattCharacteristic?,
-        payload: ByteArray,
-        tamTrozo: Int,
-        acuses: Channel<Boolean>,
-        creditos: Channel<Unit>,
-        huboCredito: AtomicBoolean,
-        onStatus: ((String) -> Unit)?
-    ) {
-        val soportaSinRespuesta =
-            (caracteristica.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
-        caracteristica.writeType = if (soportaSinRespuesta) {
-            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        } else {
-            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-        }
-
-        var offset = 0
-        var enviados = 0
-        var esperarAcuse = true
-        var esperarCredito = aviso != null
-
-        while (offset < payload.size) {
-            // Credito de buffer: la impresora avisa cuando puede recibir otro paquete.
-            if (esperarCredito && huboCredito.get()) {
-                val credito = withTimeoutOrNull(CREDITO_ESPERA_MS) { creditos.receive() }
-                if (credito == null) {
-                    esperarCredito = false
-                    onStatus?.invoke("La impresora dejó de avisar el buffer; se sigue con pausa corta.")
-                }
-            } else if (!esperarCredito) {
-                delay(PAUSA_SIN_CREDITO_MS)
-            }
-
-            val len = minOf(tamTrozo, payload.size - offset)
-            val trozo = ByteArray(len)
-            System.arraycopy(payload, offset, trozo, 0, len)
-
-            // Se descartan los acuses viejos para esperar el de este trozo.
-            while (acuses.tryReceive().isSuccess) {
-            }
-
-            @Suppress("DEPRECATION")
-            caracteristica.value = trozo
-            @Suppress("DEPRECATION")
-            val aceptado = gatt.writeCharacteristic(caracteristica)
-            if (!aceptado) {
-                throw Exception("La impresora rechazó el envío en el byte $offset de ${payload.size}.")
-            }
-
-            if (esperarAcuse) {
-                val acuse = withTimeoutOrNull(ACUSE_ESPERA_MS) { acuses.receive() }
-                if (acuse == null) {
-                    if (enviados == 0) {
-                        esperarAcuse = false
-                        onStatus?.invoke("El teléfono no entrega acuses de esta impresora; se envía con pausa.")
-                    } else {
-                        throw Exception("La impresora no confirmó el paquete en el byte $offset de ${payload.size}.")
-                    }
-                } else if (!acuse) {
-                    throw Exception("El envío falló en el byte $offset de ${payload.size}.")
-                }
-            }
-
-            offset += len
-            enviados++
-            if (enviados % 40 == 0) {
-                onStatus?.invoke("Enviando... ${offset * 100 / payload.size}%")
-            }
-        }
-
-        // El ultimo paquete tiene que estar consumido antes de cerrar la conexion.
-        if (aviso != null && huboCredito.get()) {
-            val ultimo = withTimeoutOrNull(CIERRE_ESPERA_MS) { creditos.receive() }
-            if (ultimo == null) {
-                throw Exception("La impresora no confirmó el último paquete. El ticket puede haber salido incompleto.")
-            }
-        } else {
-            delay(300)
         }
     }
 
