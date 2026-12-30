@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingWrite::class,
         CloudIdMapping::class
     ],
-    version = 42,
+    version = 43,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -357,6 +357,16 @@ abstract class AppDatabase : RoomDatabase() {
          * Datos del comprobante de retencion de IVA e ISLR que el cliente aplico sobre la factura.
          * Columnas nuevas con valor por defecto: no se toca nada existente.
          */
+        /**
+         * Codigo de barras separado del SKU. Columna nueva con valor por defecto: los productos
+         * que ya existen conservan su codigo como SKU y quedan sin codigo de barras.
+         */
+        val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `products` ADD COLUMN `barcode` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_41_42 = object : Migration(41, 42) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `sales` ADD COLUMN `retencionIvaComprobante` TEXT NOT NULL DEFAULT ''")
@@ -435,6 +445,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_35_36,
                     MIGRATION_36_37,
                     MIGRATION_38_39,
+                    MIGRATION_42_43,
                     MIGRATION_41_42,
                     MIGRATION_40_41,
                     MIGRATION_39_40,
