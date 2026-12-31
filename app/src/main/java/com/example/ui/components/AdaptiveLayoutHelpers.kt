@@ -187,6 +187,21 @@ fun ResponsiveFlowGroup(
 }
 
 /**
+ * Medidas reales de la ventana de la actividad, en pixeles: barra del sistema abajo y teclado.
+ *
+ * Una ventana de dialogo no recibe estos insets en el telefono: por eso el contenido se metia
+ * abajo de la barra de navegacion y el teclado tapaba los campos. La pantalla principal si los
+ * recibe, asi que se publican desde ahi y las ventanas los usan como margen inferior.
+ */
+data class InsetsVentanaApp(
+    val sistemaAbajoPx: Int = 0,
+    val sistemaArribaPx: Int = 0,
+    val tecladoPx: Int = 0
+)
+
+val LocalInsetsVentanaApp = androidx.compose.runtime.compositionLocalOf { InsetsVentanaApp() }
+
+/**
  * Diálogo modal consciente del teclado suave (IME) y barras del sistema.
  * Se redimensiona dinámicamente para permanecer visible sobre el teclado al escribir.
  */
@@ -205,6 +220,14 @@ fun KeyboardAwareDialog(
     verticalPadding: Dp = 18.dp,
     content: @Composable () -> Unit
 ) {
+    // Margen inferior propio: la ventana del dialogo no recibe estos insets en el telefono,
+    // asi que se toman de la ventana de la actividad. Con el teclado abierto manda el teclado;
+    // sin teclado, la barra del sistema. Asi la hoja entera (y su fila de botones) queda arriba.
+    val insetsApp = LocalInsetsVentanaApp.current
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val margenAbajoDp = with(densidad) {
+        maxOf(insetsApp.sistemaAbajoPx, insetsApp.tecladoPx).toDp()
+    }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
@@ -212,20 +235,19 @@ fun KeyboardAwareDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        // El teclado de un Dialog no redimensiona su ventana por si solo: sin esto
-        // el contenido queda detras del teclado (el imePadding nunca llega).
+        // El teclado de un Dialog no redimensiona su ventana por si solo.
         DialogImeResizeEffect()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                // Inset del sistema con un minimo propio: cuando la ventana del dialogo no
-                // recibe los insets, los botones igual quedan separados del borde y de la barra
-                // de navegacion.
-                .windowInsetsPadding(
-                    WindowInsets.systemBars.union(WindowInsets(bottom = 16.dp))
-                )
+                .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding()
-                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                .padding(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    top = verticalPadding,
+                    bottom = verticalPadding + margenAbajoDp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
