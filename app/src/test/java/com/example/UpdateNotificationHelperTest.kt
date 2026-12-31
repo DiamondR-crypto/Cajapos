@@ -22,10 +22,12 @@ import org.robolectric.annotation.Config
 class UpdateNotificationHelperTest {
 
     private val contexto: Context get() = ApplicationProvider.getApplicationContext()
+    private val app: android.app.Application
+        get() = ApplicationProvider.getApplicationContext<android.app.Application>()
 
     @Test
     fun `la notificacion de version nueva sale con su canal y abre la descarga`() {
-        shadowOf(contexto).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         UpdateNotificationHelper.notificarVersionNueva(contexto, "2.86")
 
         val manager = contexto.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -34,12 +36,13 @@ class UpdateNotificationHelperTest {
         val notificacion = sombra.getNotification(28602)
         assertNotNull("tiene que haber una notificacion de actualizacion", notificacion)
         assertEquals("app_updates_channel", notificacion.channelId)
-        assertTrue(notificacion.contentTitle.toString().contains("versión nueva"))
+        val titulo = notificacion.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString()
+        assertTrue("el titulo tiene que avisar de la version nueva: $titulo", titulo.contains("versión nueva"))
     }
 
     @Test
     fun `sin permiso no se manda nada`() {
-        shadowOf(contexto).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         UpdateNotificationHelper.notificarVersionNueva(contexto, "2.86")
 
         val manager = contexto.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
