@@ -60,6 +60,11 @@ class PreferencesManager(
         set(value) = prefs.edit().putLong("ultimaRevisionActualizaciones", value).apply()
 
     /** Resultado de la ultima busqueda, en texto, para mostrarlo en Ajustes. */
+    /** Fecha de publicacion de la ultima version que ya se aviso por notificacion. */
+    var ultimaActualizacionAvisadaMs: Long
+        get() = prefs.getLong("ultimaActualizacionAvisadaMs", 0L)
+        set(value) = prefs.edit().putLong("ultimaActualizacionAvisadaMs", value).apply()
+
     var ultimoResultadoActualizaciones: String
         get() = prefs.getString("ultimoResultadoActualizaciones", "") ?: ""
         set(value) = prefs.edit().putString("ultimoResultadoActualizaciones", value.take(200)).apply()

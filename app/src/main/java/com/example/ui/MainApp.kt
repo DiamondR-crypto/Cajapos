@@ -184,6 +184,12 @@ fun MainApp(viewModel: PosViewModel) {
     val lowStockAlertProducts by viewModel.lowStockAlertProducts.collectAsStateWithLifecycle()
     val systemNotifications by viewModel.systemNotifications.collectAsStateWithLifecycle()
 
+    // Aviso de version nueva por notificacion: al abrir la app, como mucho una vez por dia y
+    // sin bloquear el arranque. Si la consulta falla, no se avisa nada.
+    LaunchedEffect(Unit) {
+        viewModel.chequearActualizacionesAlAbrir(context)
+    }
+
     val navController = rememberNavController()
     var showAssistantChat by remember { mutableStateOf(false) }
     var showStockAlertsDialog by remember { mutableStateOf(false) }
