@@ -1239,12 +1239,28 @@ fun FondoDeApp(
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
 ) {
     val color = if (isDark) WinBackground else WinSkyBackground
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(color),
-        content = content
-    )
+    // Medidas reales de la ventana, publicadas para las ventanas de dialogo: adentro de un
+    // dialogo estos insets no llegan, y por eso el contenido se metia abajo de la barra del
+    // sistema o el teclado tapaba los campos.
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val sistemaAbajo = androidx.compose.foundation.layout.WindowInsets.systemBars
+        .getBottom(densidad)
+    val tecladoAbajo = androidx.compose.foundation.layout.WindowInsets.ime
+        .getBottom(densidad)
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.example.ui.components.LocalInsetsVentanaApp provides
+            com.example.ui.components.InsetsVentanaApp(
+                sistemaAbajoPx = sistemaAbajo,
+                tecladoPx = tecladoAbajo
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(color),
+            content = content
+        )
+    }
 }
 
 @Composable

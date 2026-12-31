@@ -1557,7 +1557,7 @@ colors = FilterChipDefaults.filterChipColors(
                 }
 
                 scannedExistingProduct?.let { existente ->
-                    AlertDialog(
+                    KeyboardAwareAlertDialog(
                         onDismissRequest = { scannedExistingProduct = null },
                         icon = { Icon(Icons.Filled.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                         title = { Text("Ese código ya es de un producto", fontWeight = FontWeight.Bold) },

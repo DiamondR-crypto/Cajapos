@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
+import com.example.ui.components.KeyboardAwareAlertDialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -87,7 +88,7 @@ fun PagoMovilDialog(
         }
     }
 
-    AlertDialog(
+    KeyboardAwareAlertDialog(
         onDismissRequest = { if (!consultando) onDismiss() },
         icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Color(0xFF059669)) },
         title = { Text("Confirmar pago movil", fontWeight = FontWeight.Bold) },
