@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -176,105 +177,17 @@ fun InventoryScreen(viewModel: PosViewModel) {
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            // Actions bar (Export/Import buttons)
-            FlowRow(
+            // Acciones secundarias: van en el menu de tres puntos, al lado de la busqueda.
+            var isOrganizingInventory by remember { mutableStateOf(false) }
+            var organizingProgressText by remember { mutableStateOf("Organizando IA...") }
+            var menuAcciones by remember { mutableStateOf(false) }
+
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = { showCsvImportDialog = true },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Cargar CSV", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                }
-
-                var isOrganizingInventory by remember { mutableStateOf(false) }
-                var organizingProgressText by remember { mutableStateOf("Organizando IA...") }
-                var menuAcciones by remember { mutableStateOf(false) }
-
-                // Las acciones secundarias van en un menu: en botones sueltos se comian tres
-                // renglones de alto.
-                Box {
-                    IconButton(
-                        onClick = { menuAcciones = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("inventory_actions_menu")
-                    ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "Más acciones",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuAcciones,
-                        onDismissRequest = { menuAcciones = false },
-                        containerColor = MaterialTheme.campoFondo
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Exportar / Respaldos") },
-                            leadingIcon = { Icon(Icons.Filled.ImportExport, contentDescription = null) },
-                            onClick = {
-                                menuAcciones = false
-                                showImportExportDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Exportar PDF") },
-                            leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
-                            enabled = sortedAndFilteredProducts.isNotEmpty(),
-                            onClick = {
-                                menuAcciones = false
-                                showInventoryPdfDialog = true
-                            }
-                        )
-                        if (canUseAiFeatures) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(if (isOrganizingInventory) organizingProgressText else "Organización IA")
-                                },
-                                leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
-                                enabled = !isOrganizingInventory && products.isNotEmpty(),
-                                onClick = {
-                                    menuAcciones = false
-                                    if (!canEdit) {
-                                        Toast.makeText(context, "Se requiere rol de Administrador o Supervisor", Toast.LENGTH_SHORT).show()
-                                        return@DropdownMenuItem
-                                    }
-                                    isOrganizingInventory = true
-                                    organizingProgressText = "Organizando IA..."
-                                    viewModel.smartOrganizeInventory(
-                                        onProgress = { progressMsg -> organizingProgressText = progressMsg },
-                                        onResult = { _, msg ->
-                                            isOrganizingInventory = false
-                                            organizingProgressText = "Organizando IA..."
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
-                                }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Ver alertas de stock") },
-                            leadingIcon = { Icon(Icons.Filled.NotificationsActive, contentDescription = null) },
-                            onClick = {
-                                menuAcciones = false
-                                showAlertsDialog = true
-                            }
-                        )
-                    }
-                }
-            }
-
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = {
@@ -311,20 +224,103 @@ fun InventoryScreen(viewModel: PosViewModel) {
                 keyboardActions = KeyboardActions(onSearch = { appliedQuery = searchQuery.trim() }),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .weight(1f)
                     .bringIntoViewOnFocus()
             )
 
+            Box {
+                IconButton(
+                    onClick = { menuAcciones = true },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("inventory_actions_menu")
+                ) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "Más acciones",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuAcciones,
+                    onDismissRequest = { menuAcciones = false },
+                    containerColor = MaterialTheme.campoFondo
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Cargar CSV") },
+                        leadingIcon = { Icon(Icons.Filled.UploadFile, contentDescription = null) },
+                        onClick = {
+                            menuAcciones = false
+                            showCsvImportDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Exportar / Respaldos") },
+                        leadingIcon = { Icon(Icons.Filled.ImportExport, contentDescription = null) },
+                        onClick = {
+                            menuAcciones = false
+                            showImportExportDialog = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Exportar PDF") },
+                        leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                        enabled = sortedAndFilteredProducts.isNotEmpty(),
+                        onClick = {
+                            menuAcciones = false
+                            showInventoryPdfDialog = true
+                        }
+                    )
+                    if (canUseAiFeatures) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(if (isOrganizingInventory) organizingProgressText else "Organización IA")
+                            },
+                            leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                            enabled = !isOrganizingInventory && products.isNotEmpty(),
+                            onClick = {
+                                menuAcciones = false
+                                if (!canEdit) {
+                                    Toast.makeText(context, "Se requiere rol de Administrador o Supervisor", Toast.LENGTH_SHORT).show()
+                                    return@DropdownMenuItem
+                                }
+                                isOrganizingInventory = true
+                                organizingProgressText = "Organizando IA..."
+                                viewModel.smartOrganizeInventory(
+                                    onProgress = { progressMsg -> organizingProgressText = progressMsg },
+                                    onResult = { _, msg ->
+                                        isOrganizingInventory = false
+                                        organizingProgressText = "Organizando IA..."
+                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Ver alertas de stock") },
+                        leadingIcon = { Icon(Icons.Filled.NotificationsActive, contentDescription = null) },
+                        onClick = {
+                            menuAcciones = false
+                            showAlertsDialog = true
+                        }
+                    )
+                }
+            }
+            }
+
             // Categorías y Filtros de Ordenación
+            val estadoFiltros = rememberLazyListState()
+            val estadoOrden = rememberLazyListState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                    .padding(start = 16.dp, end = 6.dp, top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 LazyRow(
+                    state = estadoFiltros,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -381,13 +377,27 @@ colors = FilterChipDefaults.filterChipColors(
                         )
                     }
                 }
+                // Si hay mas filtros de los que entran, la flecha avisa que la fila se desliza.
+                if (estadoFiltros.canScrollForward) {
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = "Hay más filtros: desliza la fila",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             // Barra de Criterios de Ordenación
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                state = estadoOrden,
+                contentPadding = PaddingValues(start = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                modifier = Modifier.weight(1f).padding(bottom = 6.dp)
             ) {
                 item {
                     Text(
@@ -479,6 +489,16 @@ colors = FilterChipDefaults.filterChipColors(
                                                 selected = sortOption == "STOCK_ASC",
                         onClick = { sortOption = "STOCK_ASC" },
                         label = { Text("Stock (Menor)") }
+                    )
+                }
+            }
+                // Misma ayuda que en los filtros: si quedan opciones afuera, la flecha lo dice.
+                if (estadoOrden.canScrollForward) {
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = "Hay más formas de ordenar: desliza la fila",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
