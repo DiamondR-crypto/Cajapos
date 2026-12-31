@@ -194,7 +194,10 @@ fun InventoryScreen(viewModel: PosViewModel) {
                     searchQuery = it
                     if (it.isBlank()) appliedQuery = ""
                 },
-                label = { Text("Buscar por nombre, código, factura o proveedor...") },
+                // Con el menu al lado el campo es mas angosto: etiqueta corta y una sola linea.
+                label = { Text("Buscar producto...") },
+                placeholder = { Text("Nombre, código, factura o proveedor") },
+                singleLine = true,
                 // Fondo propio: el campo no puede quedar transparente sobre el fondo de la pantalla.
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.campoFondo,
