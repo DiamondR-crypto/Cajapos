@@ -139,7 +139,10 @@ class CapturasCobroTest {
         actividad.setContentView(vista)
         shadowOf(Looper.getMainLooper()).idle()
 
-        val decor = actividad.window.decorView
+        // La hoja vive en su propia ventana: hay que dibujar esa, no la de la actividad.
+        val dialogo = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            ?: error("la hoja de cobro tiene que abrir su ventana")
+        val decor = dialogo.window?.decorView ?: error("la ventana de la hoja no tiene vista")
         val metricas = actividad.resources.displayMetrics
         val ancho = if (decor.width > 0) decor.width else metricas.widthPixels
         val alto = if (decor.height > 0) decor.height else metricas.heightPixels
@@ -160,9 +163,12 @@ class CapturasCobroTest {
         val blanco = android.graphics.Color.WHITE
         var ultimaBlanca = -1
         for (y in 0 until alto) {
+            var cuenta = 0
             for (x in 0 until ancho step 2) {
-                if (mapa.getPixel(x, y) == blanco) { ultimaBlanca = y; break }
+                if (mapa.getPixel(x, y) == blanco) cuenta++
             }
+            // La barra de botones es una franja blanca de ancho completo, no un pixel suelto.
+            if (cuenta > ancho / 2 / 2) ultimaBlanca = y
         }
         val limite = alto - tecladoPx
         assertTrue("no se encontro la barra de botones blanca de la hoja", ultimaBlanca > 0)
