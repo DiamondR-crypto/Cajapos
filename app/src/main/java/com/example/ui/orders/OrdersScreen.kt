@@ -1,6 +1,7 @@
 package com.example.ui.orders
 
 import android.widget.Toast
+import com.example.ui.components.KeyboardAwareAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -526,7 +527,7 @@ colors = FilterChipDefaults.filterChipColors(
 
     // Cancel confirmation dialog
     orderPendingCancel?.let { ord ->
-        AlertDialog(
+        KeyboardAwareAlertDialog(
             onDismissRequest = { orderPendingCancel = null },
             title = { Text("Cancelar pedido #${ord.orderNumber}", fontWeight = FontWeight.Bold) },
             text = {
@@ -749,7 +750,7 @@ private fun CreateManualOrderDialog(
         }.take(20)
     }
 
-    AlertDialog(
+    KeyboardAwareAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nuevo pedido (Por cobrar)", fontWeight = FontWeight.Bold) },
         text = {

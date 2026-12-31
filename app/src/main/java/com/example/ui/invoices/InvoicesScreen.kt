@@ -1161,7 +1161,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     notaParaEmitir?.let { (sale, tipo) ->
         val esCredito = tipo == com.example.data.repository.TIPO_NOTA_CREDITO
         var motivo by remember(sale.id, tipo) { mutableStateOf("") }
-        AlertDialog(
+        KeyboardAwareAlertDialog(
             onDismissRequest = { notaParaEmitir = null },
             title = {
                 Text(
@@ -1315,7 +1315,7 @@ private fun RetencionFiscalDialog(
     var porcentaje by remember { mutableStateOf("") }
     var operacion by remember { mutableStateOf("") }
 
-    AlertDialog(
+    KeyboardAwareAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Retención de la factura #${sale.id}", fontWeight = FontWeight.Bold) },
         text = {
