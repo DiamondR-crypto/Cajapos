@@ -1207,6 +1207,39 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Chequeo automatico al abrir la app: como mucho una vez por dia, sin bloquear el arranque.
+     *
+     * Si hay version nueva y esa publicacion todavia no se aviso, manda una notificacion. Si la
+     * consulta falla no hace nada: no se molesta al usuario por algo que no se pudo confirmar.
+     */
+    fun chequearActualizacionesAlAbrir(context: Context) {
+        if (!com.example.data.update.AvisoActualizacion.tocaConsultar(
+                ahoraMs = System.currentTimeMillis(),
+                ultimaConsultaMs = prefs.ultimaRevisionActualizaciones
+            )
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val estado = com.example.data.update.Actualizaciones.consultar(context)
+            prefs.ultimaRevisionActualizaciones = System.currentTimeMillis()
+            if (!estado.consultado) return@launch
+            _hayVersionNueva.value = estado.hayNueva
+            if (com.example.data.update.AvisoActualizacion.tocaAvisar(
+                    estado = estado,
+                    fechaAvisadaMs = prefs.ultimaActualizacionAvisadaMs
+                )
+            ) {
+                com.example.utils.UpdateNotificationHelper.notificarVersionNueva(
+                    context = context,
+                    versionInstalada = BuildConfig.VERSION_NAME
+                )
+                prefs.ultimaActualizacionAvisadaMs = estado.fechaPublicadaMs ?: 0L
+            }
+        }
+    }
+
     /** Vuelve a evaluar la version minima contra la instalada, con lo ultimo que se leyo. */
     fun evaluarVersionMinima() {
         _bloqueoVersion.value = com.example.data.update.VersionMinima.decidir(
