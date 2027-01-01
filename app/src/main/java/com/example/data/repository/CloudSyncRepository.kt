@@ -25,6 +25,7 @@ import com.example.data.remote.SupabasePosMappers.toSupaSaleItem
 import com.example.data.remote.SupabasePosMappers.toSupaSupplier
 import com.example.data.remote.SupabasePosMappers.toSupaTerminalRecord
 import com.example.data.remote.SupabasePosMappers.toSupaUser
+import com.example.utils.EncryptedPosBackupPackage
 import com.example.utils.SecureEncryptedBackupManager
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -661,7 +662,11 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             val db = AppDatabase.getDatabase(localRepository.prefs.appContext)
             val backupMgr = SecureEncryptedBackupManager(localRepository.prefs.appContext, db)
             val encryptedBytes = Base64.decode(fsBackup.encryptedPayload, Base64.NO_WRAP)
-            val pkg = backupMgr.decryptBackupPackage(encryptedBytes).getOrElse {
+            val pkg = descifrarPaquete(
+                gestor = backupMgr,
+                bytes = encryptedBytes,
+                claveDelUsuario = localRepository.prefs.backupPassphrase
+            ).getOrElse {
                 return@withContext Result.failure(it)
             }
             val snapshot = SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock(
@@ -1247,6 +1252,30 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
     }
 
     /**
+     * Descifra el paquete probando la contraseña de respaldo de la cuenta y, si no abre, la clave
+     * del sistema con la que se hacian los respaldos viejos.
+     *
+     * Antes se descifraba solo con la clave del sistema: si el dueño habia puesto su propia
+     * contraseña, el respaldo se bajaba y no abria ("esta dañado"), aunque estuviera perfecto.
+     */
+    private fun descifrarPaquete(
+        gestor: SecureEncryptedBackupManager,
+        bytes: ByteArray,
+        claveDelUsuario: String?
+    ): Result<EncryptedPosBackupPackage> {
+        val claves = listOfNotNull(claveDelUsuario?.takeIf { it.isNotBlank() }, null)
+        var ultimoError: Throwable? = null
+        for (clave in claves) {
+            val intento = gestor.decryptBackupPackage(bytes, clave)
+            if (intento.isSuccess) return intento
+            ultimoError = intento.exceptionOrNull()
+        }
+        return Result.failure(
+            ultimoError ?: IllegalStateException("No se pudo abrir el respaldo.")
+        )
+    }
+
+    /**
      * Descifra un paquete de respaldo y lo aplica al telefono. Es la parte sin red: se prueba con
      * un paquete de verdad, sin Supabase de por medio.
      */
@@ -1261,8 +1290,17 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         val db = AppDatabase.getDatabase(localRepository.prefs.appContext)
         val backupMgr = SecureEncryptedBackupManager(localRepository.prefs.appContext, db)
         val encryptedBytes = Base64.decode(payloadBase64, Base64.NO_WRAP)
-        val pkg = backupMgr.decryptBackupPackage(encryptedBytes).getOrElse {
-            return@withContext Result.failure(it)
+        val pkg = descifrarPaquete(
+            gestor = backupMgr,
+            bytes = encryptedBytes,
+            claveDelUsuario = localRepository.prefs.backupPassphrase
+        ).getOrElse {
+            return@withContext Result.failure(
+                IllegalStateException(
+                    "No se pudo abrir el respaldo. Revisá la contraseña de respaldo de tu cuenta.",
+                    it
+                )
+            )
         }
         val snapshot = SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock(
             pkg = pkg,

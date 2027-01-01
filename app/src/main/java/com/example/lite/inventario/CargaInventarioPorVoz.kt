@@ -178,6 +178,15 @@ object Numeros {
         val limpio = texto.trim()
         if (limpio.isEmpty()) return null
 
+        // "12 con 50" son doce con cincuenta centavos: la parte entera y los centavos van dichos
+        // por separado, y no es lo mismo que "12".
+        val enteroYCentavos = Regex("(\\d+)\\s+con\\s+(\\d+)").find(limpio)
+        if (enteroYCentavos != null) {
+            val entero = enteroYCentavos.groupValues[1].toDoubleOrNull() ?: return null
+            val centavos = enteroYCentavos.groupValues[2].toDoubleOrNull() ?: return null
+            return entero + centavos / 100.0
+        }
+
         val conDigitos = Regex("(\\d+)(?:[.,](\\d+))?").find(limpio)
         if (conDigitos != null) {
             val entero = conDigitos.groupValues[1].toDoubleOrNull() ?: return null
