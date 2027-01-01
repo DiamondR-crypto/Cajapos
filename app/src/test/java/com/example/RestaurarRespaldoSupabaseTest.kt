@@ -114,7 +114,12 @@ class RestaurarRespaldoSupabaseTest {
         // --- Restauracion: mismo camino que usa el boton ---
         val bytes = Base64.decode(comoSeGuardaEnSupabase, Base64.NO_WRAP)
         val gestorDestino = SecureEncryptedBackupManager(contexto, dbDestino)
-        val descifrado = gestorDestino.decryptBackupPackage(bytes).getOrThrow()
+        // El telefono nuevo tiene la contraseña de respaldo de la cuenta, como cuando el dueño la
+        // configura. El repositorio prueba esa clave y, si no abre, la clave vieja del sistema.
+        repoDestino.prefs.backupPassphrase = clave
+        val descifrado = gestorDestino
+            .decryptBackupPackage(bytes, repoDestino.prefs.backupPassphrase)
+            .getOrThrow()
         SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock(
             pkg = descifrado,
             localRepository = repoDestino,
