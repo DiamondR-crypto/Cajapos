@@ -85,7 +85,7 @@ class RestaurarRespaldoSupabaseTest {
             listOf(
                 SaleItem(
                     saleId = idVenta.toInt(),
-                    productId = idCargador,
+                    productId = idCargador.toInt(),
                     productName = "Cargador iPhone 14",
                     quantity = 1.0,
                     priceUsd = 20.0
