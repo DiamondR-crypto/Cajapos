@@ -3376,6 +3376,26 @@ colors = ButtonDefaults.outlinedButtonColors(
                         }
                     }
                 )
+
+                // El respaldo que se sube a Supabase antes no se podia recuperar: este boton lo
+                // baja del ultimo guardado y lo restaura igual que el de la nube de Google.
+                OutlinedButton(
+                    onClick = {
+                        viewModel.restoreSupabaseBackup { ok, msg ->
+                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("restaurar_desde_supabase"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                ) {
+                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Restaurar desde Supabase")
+                }
             }
         }
 

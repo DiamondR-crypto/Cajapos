@@ -7502,6 +7502,31 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Restaura el ultimo respaldo cifrado guardado en Supabase.
+     *
+     * Es el camino que faltaba: hasta ahora Supabase solo sabia subir respaldos y la unica
+     * restauracion leia de Firestore. Suma, no borra.
+     */
+    fun restoreSupabaseBackup(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val res = cloudSyncRepository.restoreLatestSupabaseBackup()
+            refreshCompanyAndLicenseStateFromPrefs()
+            res.fold(
+                onSuccess = { m ->
+                    onResult(
+                        true,
+                        "Respaldo restaurado desde Supabase (${m.productsCount} productos, " +
+                            "${m.salesCount} ventas, ${m.customersCount} clientes)."
+                    )
+                },
+                onFailure = { err ->
+                    onResult(false, err.localizedMessage ?: "No se pudo restaurar el respaldo de Supabase.")
+                }
+            )
+        }
+    }
+
     fun smartOrganizeInventory(onResult: (Boolean, String) -> Unit) {
         smartOrganizeInventory(null, onResult)
     }
