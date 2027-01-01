@@ -10,6 +10,7 @@ import com.example.data.local.SaleItem
 import com.example.data.local.Supplier
 import com.example.data.repository.AssistantApiResponse
 import com.example.data.repository.GeminiRepository
+import com.example.ui.navigation.Screen
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -1135,7 +1136,10 @@ class ConversationalAssistantEngine(
             "navigateToModule" -> {
                 val rawMod = (args["module"] as? String).orEmpty().trim().lowercase(Locale.ROOT)
                 val route = mapModuleToRoute(rawMod)
-                    ?: return ProcessResult.DirectReply("No reconocí el módulo '$rawMod'. Módulos disponibles: Facturación, Presupuestos, Inventario, Facturas, Cashea, Gastos, Resumen, Clientes, Proveedores y Ajustes.")
+                    ?: return ProcessResult.DirectReply(
+                        "No encontré '$rawMod' en la app. Lo que hay es: " +
+                            Screen.allSubModules.joinToString(", ") { it.title } + "."
+                    )
                 ProcessResult.Navigate(route, "🚀 Abriendo el módulo de **${routeDisplayName(route)}**.")
             }
             else -> {
@@ -2847,35 +2851,65 @@ class ConversationalAssistantEngine(
                 "Puedes corregirme por voz en vivo, pulsar **'Modificar / Agregar Info'** o confirmar para guardar."
         }
 
+        /**
+         * Las formas de nombrar cada pantalla al hablar. Las rutas y los nombres salen de
+         * [Screen.allSubModules]: esta lista solo agrega los sinonimos, asi una pantalla nueva se
+         * puede abrir sin tocar esto.
+         */
+        private val sinonimosDePantalla: List<Pair<String, String>> = listOf(
+            "inicio" to Screen.Home.route,
+            "menu principal" to Screen.Home.route,
+            "facturacion" to Screen.Pos.route,
+            "facturar" to Screen.Pos.route,
+            "cobrar" to Screen.Pos.route,
+            "caja" to Screen.Pos.route,
+            "vender" to Screen.Pos.route,
+            "presupuesto" to Screen.Quotes.route,
+            "cotizacion" to Screen.Quotes.route,
+            "nota de entrega" to Screen.DeliveryNotes.route,
+            "pedido" to Screen.Orders.route,
+            "factura" to Screen.Invoices.route,
+            "inventario" to Screen.Inventory.route,
+            "producto" to Screen.Inventory.route,
+            "stock" to Screen.Inventory.route,
+            "retencion" to Screen.Withholdings.route,
+            "proveedor" to Screen.Suppliers.route,
+            "cliente" to Screen.Customers.route,
+            "puntos de venta" to Screen.PosTerminals.route,
+            "punto de venta" to Screen.PosTerminals.route,
+            "terminal" to Screen.PosTerminals.route,
+            "gasto" to Screen.Expenses.route,
+            "catalogo" to Screen.SmartList.route,
+            "smartlist" to Screen.SmartList.route,
+            "cashea" to Screen.Cashea.route,
+            "dashboard" to Screen.Dashboard.route,
+            "tablero" to Screen.Dashboard.route,
+            "resumen" to Screen.Summary.route,
+            "usuario" to Screen.Users.route,
+            "ajuste" to Screen.Settings.route,
+            "configuracion" to Screen.Settings.route
+        )
+
+        private fun sinAcentos(texto: String): String = java.text.Normalizer
+            .normalize(texto, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .lowercase(Locale.ROOT)
+
         fun mapModuleToRoute(raw: String): String? {
-            return when {
-                raw.contains("pos") || raw.contains("facturación") || raw.contains("facturacion") || raw.contains("caja") || raw.contains("vender") -> "pos"
-                raw.contains("presupuesto") || raw.contains("cotizacion") || raw.contains("cotización") || raw == "quotes" -> "quotes"
-                raw.contains("inventario") || raw.contains("producto") || raw == "inventory" -> "inventory"
-                raw.contains("cashea") -> "cashea"
-                raw.contains("factura") || raw == "invoices" -> "invoices"
-                raw.contains("gasto") || raw == "expenses" -> "expenses"
-                raw.contains("resumen") || raw == "summary" -> "summary"
-                raw.contains("cliente") || raw == "customers" -> "customers"
-                raw.contains("proveedor") || raw == "suppliers" -> "suppliers"
-                raw.contains("ajuste") || raw.contains("configuraci") || raw == "settings" -> "settings"
-                else -> null
-            }
+            val limpio = sinAcentos(raw.trim())
+            if (limpio.isBlank()) return null
+            val rutas = Screen.allSubModules.map { it.route } + Screen.Home.route
+            if (limpio in rutas) return limpio
+            sinonimosDePantalla.firstOrNull { limpio.contains(it.first) }?.let { return it.second }
+            val pantallas = listOf(Screen.Home) + Screen.allSubModules
+            pantallas.firstOrNull { sinAcentos(it.title) == limpio }?.let { return it.route }
+            pantallas.firstOrNull { sinAcentos(it.title).contains(limpio) && limpio.length >= 5 }?.let { return it.route }
+            pantallas.firstOrNull { limpio.contains(sinAcentos(it.title)) }?.let { return it.route }
+            return null
         }
 
-        fun routeDisplayName(route: String): String = when (route) {
-            "pos" -> "Facturación / POS"
-            "quotes" -> "Presupuestos"
-            "inventory" -> "Inventario"
-            "cashea" -> "Cashea"
-            "invoices" -> "Facturas"
-            "expenses" -> "Gastos"
-            "summary" -> "Resumen Diario"
-            "customers" -> "Clientes"
-            "suppliers" -> "Proveedores"
-            "settings" -> "Ajustes"
-            else -> route
-        }
+        fun routeDisplayName(route: String): String =
+            (listOf(Screen.Home) + Screen.allSubModules).firstOrNull { it.route == route }?.title ?: route
     }
 }
 

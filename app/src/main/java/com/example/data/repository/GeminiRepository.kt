@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.BuildConfig
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.*
+import com.example.ui.navigation.MapaApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -333,7 +334,8 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
                 properties = mapOf(
                     "module" to PropertySchema(
                         type = "STRING",
-                        description = "Nombre del módulo: 'pos' (facturación), 'quotes' (presupuestos), 'inventory' (inventario), 'invoices' (facturas), 'cashea' (cashea), 'expenses' (gastos), 'summary' (resumen), 'customers' (clientes), 'suppliers' (proveedores), 'settings' (ajustes)"
+                        description = "Pantalla a abrir, por su nombre o su ruta. Pantallas que existen: " +
+                            MapaApp.rutas().joinToString(", ") + ". Si piden otra cosa, no existe."
                     )
                 ),
                 required = listOf("module")
@@ -398,6 +400,8 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             3. Confirmaciones: "sí/confirma/guárdalo" -> 'confirmCurrentAction'; "no/cancela" -> 'cancelCurrentAction'.
             4. Facturas: 'getLastInvoiceDetail', 'queryInvoicesByDate', 'inspectListedInvoice', 'queryInvoice'.
             5. Finanzas/Inventario: 'queryCasheaStatus', 'queryPendingCredits', 'queryExpensesSummary', 'getInventoryValuation', 'queryLowStock', 'queryInventory', 'queryQuotes', 'queryCustomers', 'addStock', 'registerCustomer', 'registerExpense', 'registerPurchaseInvoice', 'updateBcvRate', 'navigateToModule'.
+            6. Pantallas: 'navigateToModule' abre cualquiera de las pantallas del MAPA DE LA APP que va abajo.
+            7. Lo que no esta en el mapa no existe: no lo inventes ni lo niegues, deci que no lo encontras y ofrece lo parecido que si este. Nunca mandes al navegador, al menu de Android ni a otro sistema.
         """.trimIndent()
 
         // Dynamic block ALWAYS at the end
@@ -427,7 +431,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             }
         }.trimEnd()
 
-        return staticPrefix + "\n" + dynamicTail
+        // El mapa se arma del codigo (pantallas + catalogo de acciones) y es igual entre turnos, asi
+        // que va pegado al prefijo estable y no rompe el cache.
+        return staticPrefix + "\n" + MapaApp.texto() + "\n" + dynamicTail
     }
 
     fun getToolDeclarationsJson(): JSONArray {
