@@ -51,6 +51,20 @@ jobs:
             if [ -n "${GEMINI_API_KEY:-}" ]; then printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY"; fi
           } > .env
 
+      - name: Restaurar keystore de depuracion
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto ANDROID_DEBUG_KEYSTORE_B64."
+            exit 1
+          fi
+          mkdir -p app
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > app/debug.keystore
+          test -s app/debug.keystore
+          # La configuracion de firma de depuracion del proyecto busca el keystore en la raiz.
+          cp app/debug.keystore ./debug.keystore
+
       # El modelo de Vosk no se guarda en el repositorio: son 39 MB. Se baja aca, en cada compilacion.
       - name: Bajar el modelo de Vosk en español
         run: |
