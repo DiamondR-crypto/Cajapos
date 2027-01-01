@@ -99,6 +99,28 @@ fun InvoicesScreen(viewModel: PosViewModel) {
         quotes.filter { dateFilter.matches(it.timestamp) }
     }
 
+    // Buscador: por nombre de cliente o por numero de factura. Se aplica a lo que muestra la
+    // pestaña de facturas y a la de pendientes de imprenta.
+    var busquedaFacturas by remember { mutableStateOf("") }
+    fun coincideBusqueda(sale: com.example.data.local.Sale): Boolean {
+        val q = busquedaFacturas.trim()
+        if (q.isBlank()) return true
+        val numero = sale.fiscalDocNumber.ifBlank { sale.id.toString() }
+        return sale.customerName.contains(q, ignoreCase = true) ||
+            numero.contains(q, ignoreCase = true) ||
+            sale.id.toString() == q
+    }
+
+    // Pendientes de imprenta: todo lo que todavia no salio, o sea lo que espera emision y lo que
+    // fallo. Una fallida esta mas pendiente que una pendiente, asi que van juntas pero marcadas.
+    val pendientesImprenta = remember(listedSales) {
+        listedSales.filter { it.fiscalStatus == "PENDIENTE" || it.fiscalStatus == "FALLIDA" }
+    }
+    val pendientesCount = pendientesImprenta.count { it.fiscalStatus == "PENDIENTE" }
+    val fallidasCount = pendientesImprenta.count { it.fiscalStatus == "FALLIDA" }
+    val ventasDelTab = (if (selectedTab == 4) pendientesImprenta else listedSales)
+        .filter { coincideBusqueda(it) }
+
     val dayStart = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -240,6 +262,29 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                 }
             }
 
+            // Buscador por cliente o numero de factura.
+            OutlinedTextField(
+                value = busquedaFacturas,
+                onValueChange = { busquedaFacturas = it },
+                singleLine = true,
+                placeholder = { Text("Buscar por cliente o número de factura...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (busquedaFacturas.isNotEmpty()) {
+                        IconButton(onClick = { busquedaFacturas = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "Limpiar búsqueda")
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.campoFondo,
+                    unfocusedContainerColor = MaterialTheme.campoFondo
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("invoices_search")
+            )
+            
+
             // Compact Date / Range Filter Bar
             DateRangeFilterBar(
                 state = dateFilter,
@@ -326,6 +371,21 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                 }
                             }
                         )
+                        Tab(
+                            selected = selectedTab == 4,
+                            onClick = { selectedTab = 4 },
+                            modifier = Modifier.testTag("invoices_tab_imprenta"),
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        "Imprenta ($pendientesCount P / $fallidasCount F)",
+                                        fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        )
                     }
 
                     // Slim summary line for the current filtered tab
@@ -397,9 +457,13 @@ fun InvoicesScreen(viewModel: PosViewModel) {
             }
 
             when (selectedTab) {
-                0 -> {
-                    if (filteredSales.isEmpty()) {
-                        EmptyPeriodBox(Icons.Filled.ReceiptLong, "No hay facturas para el período seleccionado.")
+                0, 4 -> {
+                    if (ventasDelTab.isEmpty()) {
+                        EmptyPeriodBox(
+                            Icons.Filled.ReceiptLong,
+                            if (selectedTab == 4) "No hay facturas pendientes de imprenta."
+                            else "No hay facturas para el período seleccionado."
+                        )
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 320.dp),
@@ -407,7 +471,7 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(listedSales, key = { it.id }) { sale ->
+                            items(ventasDelTab, key = { it.id }) { sale ->
                                 val paidBs = sale.paymentMobileBs + sale.paymentCardBs
                                 val paidUsd = sale.paymentCashUsd
                                 val paidCashea = sale.paymentCasheaUsd
@@ -433,6 +497,30 @@ fun InvoicesScreen(viewModel: PosViewModel) {
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
+                                        // En la pestaña de imprenta, la que fallo se marca y muestra el motivo del
+                                        // ultimo intento: eso es lo que hay que mirar antes de reintentar.
+                                        if (selectedTab == 4) {
+                                            val esFallida = sale.fiscalStatus == "FALLIDA"
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (esFallida) Color(0xFFE11D48).copy(alpha = 0.12f)
+                                                        else Color(0xFFF59E0B).copy(alpha = 0.15f),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                                    Text(
+                                                        if (esFallida) "FALLÓ AL SUBIR" else "PENDIENTE DE SUBIR",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (esFallida) Color(0xFFBE123C) else Color(0xFFB45309)
+                                                    )
+                                                    if (esFallida && sale.fiscalErrorMessage.isNotBlank()) {
+                                                        Text(sale.fiscalErrorMessage, fontSize = 10.sp, color = Color(0xFFBE123C))
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         ResponsiveActionRow(
                                             breakpoint = 290.dp,
                                             content = {
