@@ -67,6 +67,21 @@ android {
     }
   }
 
+  // Dos perfiles con el mismo codigo: "normal" es el de siempre y "lite" es el del equipo lento
+  // (sin animaciones, resolucion fija y comandos por voz locales con Vosk).
+  flavorDimensions += "perfil"
+  productFlavors {
+    create("normal") {
+      dimension = "perfil"
+      buildConfigField("boolean", "PERFIL_LITE", "false")
+    }
+    create("lite") {
+      dimension = "perfil"
+      buildConfigField("boolean", "PERFIL_LITE", "true")
+      versionNameSuffix = "-lite"
+    }
+  }
+
   buildTypes {
     release {
       isCrunchPngs = false
@@ -183,6 +198,9 @@ dependencies {
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
   implementation(libs.logback.android)
+  // Vosk solo en el perfil lite: el perfil normal no lleva el motor de voz ni el modelo.
+  "liteImplementation"("com.alphacephei:vosk-android:0.3.75")
+
   implementation(platform(libs.firebase.bom))
   implementation(libs.firebase.firestore)
   implementation(libs.mlkit.text.recognition)

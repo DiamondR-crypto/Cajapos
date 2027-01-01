@@ -78,7 +78,7 @@ jobs:
             gradle wrapper
           fi
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --stacktrace
+          ./gradlew testNormalDebugUnitTest --stacktrace
 
       - name: Guardar reporte de pruebas
         if: always()
@@ -96,12 +96,12 @@ jobs:
             gradle wrapper
           fi
           chmod +x gradlew
-          ./gradlew assembleRelease -PtrialSigning --stacktrace
+          ./gradlew assembleNormalRelease -PtrialSigning --stacktrace
 
       - name: Tamaño del APK
         run: |
-          ls -l app/build/outputs/apk/release/*.apk
-          du -h app/build/outputs/apk/release/*.apk
+          ls -l app/build/outputs/apk/normal/release/*.apk
+          du -h app/build/outputs/apk/normal/release/*.apk
 
       - name: Subir APK kiosco release
         if: github.event_name == 'push' || inputs.upload_artifact
@@ -109,4 +109,4 @@ jobs:
         with:
           name: app-release-kiosco
           path: |
-               app/build/outputs/apk/release/*.apk
+               app/build/outputs/apk/normal/release/*.apk
