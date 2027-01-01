@@ -4,6 +4,10 @@ name: Compilar APK perfil lite (kiosko, con Vosk)
 # voz locales con Vosk. No publica nada: deja el APK como artifact y muestra el tamaño al lado del
 # perfil normal, para decidir con el numero a la vista.
 on:
+  # Se dispara tambien al empujar a una rama de medicion, para poder compilarlo sin depender del
+  # boton de Actions (que solo funciona con el archivo en la rama principal).
+  push:
+    branches: [ 'lite-build/**' ]
   workflow_dispatch:
     inputs:
       upload_artifact:
