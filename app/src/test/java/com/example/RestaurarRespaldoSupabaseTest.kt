@@ -60,7 +60,14 @@ class RestaurarRespaldoSupabaseTest {
         repoOrigen.insertProductAndGetId(
             Product(code = "P-00002", name = "Harina PAN 1kg", category = "Víveres", priceUsd = 1.2, stock = 40.0)
         )
-        repoOrigen.insertCustomer(Customer(name = "Diana Ramirez", documentId = "V-30275628"))
+        repoOrigen.insertCustomer(
+            Customer(
+                name = "Diana Ramirez",
+                documentId = "V-30275628",
+                address = "Av. Principal de Alta Vista, Casa 12",
+                phone = "0414-1234567"
+            )
+        )
         val idVenta = dbOrigen.saleDao().insertSale(
             Sale(
                 customerName = "Diana Ramirez",
@@ -77,7 +84,7 @@ class RestaurarRespaldoSupabaseTest {
         dbOrigen.saleDao().insertSaleItems(
             listOf(
                 SaleItem(
-                    saleId = idVenta,
+                    saleId = idVenta.toInt(),
                     productId = idCargador,
                     productName = "Cargador iPhone 14",
                     quantity = 1.0,
