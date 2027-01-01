@@ -1199,6 +1199,108 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
     }
 
+    /**
+     * Baja el ultimo respaldo cifrado guardado en `pos_backups` para esta cuenta.
+     *
+     * Hasta ahora Supabase solo sabia subir respaldos: se podian mandar pero no recuperar, y la
+     * unica restauracion leia de Firestore. Devuelve null si no hay sesion, si no hay fila o si la
+     * consulta falla.
+     */
+    suspend fun fetchLatestSupabaseBackup(): SupaBackup? = withContext(Dispatchers.IO) {
+        val (ownerEmail, _) = resolvedOwnerIdentity() ?: return@withContext null
+        if (!hasActiveSupabaseSession() || !isHostReachable()) return@withContext null
+        val client = supabase ?: return@withContext null
+        try {
+            // La clave de la tabla es (cuenta, origen), asi que puede haber mas de una fila:
+            // se toma la mas nueva por fecha de exportacion.
+            val filas = client.postgrest["pos_backups"]
+                .select { filter { eq("ownerEmail", ownerEmail) } }
+                .decodeList<SupaBackup>()
+            filas.filter { it.encryptedPayload.isNotBlank() }.maxByOrNull { it.exportedAtMs }
+        } catch (e: Exception) {
+            markHostUnreachableIfNetworkError(e)
+            Log.w(TAG, "No se pudo leer pos_backups: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Restaura el ultimo respaldo de Supabase en este telefono.
+     *
+     * Suma, no borra: usa el mismo restaurador que el respaldo de Firestore
+     * ([SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock]).
+     */
+    suspend fun restoreLatestSupabaseBackup(): Result<MigrationResult> = withContext(Dispatchers.IO) {
+        val backup = fetchLatestSupabaseBackup()
+            ?: return@withContext Result.failure(
+                IllegalStateException("No hay respaldo guardado en Supabase para esta cuenta.")
+            )
+        if (backup.encryptedPayload.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("El respaldo guardado en Supabase está vacío."))
+        }
+        restaurarPaqueteCifrado(
+            payloadBase64 = backup.encryptedPayload,
+            deviceId = backup.deviceId,
+            exportedAtMs = backup.exportedAtMs,
+            origen = "supabase_backup"
+        )
+    }
+
+    /**
+     * Descifra un paquete de respaldo y lo aplica al telefono. Es la parte sin red: se prueba con
+     * un paquete de verdad, sin Supabase de por medio.
+     */
+    suspend fun restaurarPaqueteCifrado(
+        payloadBase64: String,
+        deviceId: String = "",
+        exportedAtMs: Long = 0L,
+        origen: String = "supabase_backup"
+    ): Result<MigrationResult> = withContext(Dispatchers.IO) {
+        val (ownerEmail, ownerUid) = resolvedOwnerIdentity()
+            ?: return@withContext Result.failure(IllegalStateException("Inicia sesión para restaurar."))
+        val db = AppDatabase.getDatabase(localRepository.prefs.appContext)
+        val backupMgr = SecureEncryptedBackupManager(localRepository.prefs.appContext, db)
+        val encryptedBytes = Base64.decode(payloadBase64, Base64.NO_WRAP)
+        val pkg = backupMgr.decryptBackupPackage(encryptedBytes).getOrElse {
+            return@withContext Result.failure(it)
+        }
+        val snapshot = SupabaseMigrationHelper.restorePackageIntoRoomWithoutTouchingStock(
+            pkg = pkg,
+            localRepository = localRepository,
+            ownerEmail = ownerEmail,
+            ownerUid = ownerUid
+        ).copy(
+            source = origen,
+            sourceDeviceId = deviceId.ifBlank { localRepository.prefs.deviceUniqueId },
+            exportedAtMs = exportedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
+        val client = supabase
+        if (client == null || !isHostReachable()) {
+            // Queda restaurado en el telefono; se sube cuando vuelva la señal.
+            return@withContext Result.success(
+                MigrationResult(
+                    migrationId = "",
+                    alreadyApplied = false,
+                    productsCount = snapshot.products.size,
+                    customersCount = snapshot.customers.size,
+                    salesCount = snapshot.sales.size,
+                    expensesCount = snapshot.expenses.size,
+                    purchasesCount = snapshot.purchaseInvoices.size
+                )
+            )
+        }
+        val gateway = PostgrestMigrationGateway(client)
+        val result = SupabaseMigrationHelper.migrateSnapshotToSupabase(
+            snapshot = snapshot,
+            ownerEmail = ownerEmail,
+            ownerUid = ownerUid,
+            mappingDao = localRepository.cloudIdMappingDao(),
+            gateway = gateway
+        )
+        result.onSuccess { localRepository.prefs.lastSupabaseMigrationId = it.migrationId }
+        result
+    }
+
     // ---- Bloque 6: Single Source of Truth `user_licenses` (Read-Only from App) ----
 
     /**
