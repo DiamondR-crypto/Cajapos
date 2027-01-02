@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -386,6 +387,18 @@ data class SupaDevice(
     val ownerUid: String,
     val deviceModel: String = "",
     val storeName: String = ""
+)
+
+/**
+ * Fila de `chat_devices`, la tabla que lee NOMA Chat. La escribe la app del POS cuando se registra
+ * el equipo, asi el equipo aparece en el chat sin tener que registrarlo dos veces.
+ */
+@Serializable
+data class SupaChatDevice(
+    val id: String,
+    @SerialName("owner_email") val ownerEmail: String,
+    val name: String,
+    val platform: String = "android"
 )
 
 @Serializable

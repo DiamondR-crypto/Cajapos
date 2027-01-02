@@ -1160,6 +1160,30 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             outboxHelper.enqueueUpsert("pos_devices", dto.id, json.encodeToString(dto))
             flushPendingWrites(ignoreBackoff = true)
         }
+        // El mismo equipo, en la tabla que lee NOMA Chat.
+        registerChatDevice()
+    }
+
+    /**
+     * Registra el equipo en `chat_devices`, que es la tabla que lee NOMA Chat.
+     *
+     * El id es el mismo `deviceUniqueId` que usa el limite de equipos, asi el equipo es el mismo en
+     * los dos lados y no hay que registrarlo dos veces. Va por la cola de escrituras, que reintenta
+     * si no hay red.
+     */
+    fun registerChatDevice() {
+        val (ownerEmail, _) = resolvedOwnerIdentity() ?: return
+        val prefs = localRepository.prefs
+        val id = prefs.deviceUniqueId.trim()
+        if (id.isBlank()) return
+        val nombre = prefs.deviceUser.trim()
+            .ifBlank { prefs.storeName.trim() }
+            .ifBlank { "Equipo" }
+        val dto = SupaChatDevice(id = id, ownerEmail = ownerEmail.lowercase(), name = nombre.take(60))
+        scope.launch {
+            outboxHelper.enqueueUpsert("chat_devices", id, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
+        }
     }
 
     /**

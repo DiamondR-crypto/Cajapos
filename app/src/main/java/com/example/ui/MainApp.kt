@@ -122,6 +122,22 @@ fun MainApp(viewModel: PosViewModel) {
         )
     }
 
+    // Primera vez que abre este equipo: quien lo va a usar. Con ese nombre se registra el
+    // dispositivo en la nube y es el que despues muestra NOMA Chat. Se pregunta una sola vez.
+    val preguntarUsuarioDispositivo by viewModel.preguntarUsuarioDelDispositivo.collectAsStateWithLifecycle()
+    val usuariosDelNegocio by viewModel.allUsers.collectAsStateWithLifecycle()
+    val usuarioActual by viewModel.currentUser.collectAsStateWithLifecycle()
+    if (preguntarUsuarioDispositivo && usuarioActual != null) {
+        com.example.ui.components.DispositivoUsuarioDialog(
+            sugerencias = usuariosDelNegocio
+                .map { it.username.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(5),
+            onGuardar = { viewModel.guardarUsuarioDelDispositivo(it) }
+        )
+    }
+
     // Version minima que fija el panel de licencias: si la app quedo por debajo y el margen ya
     // se cumplio, no deja seguir hasta actualizar. Si el chequeo fallo, no bloquea nunca.
     com.example.ui.update.BloqueoPorVersionDialog(viewModel = viewModel)

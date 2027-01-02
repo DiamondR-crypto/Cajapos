@@ -137,6 +137,24 @@ class PosViewModel(
     private val _currentUser = MutableStateFlow<User?>(null)
     val currentUser = _currentUser.asStateFlow()
 
+    /**
+     * Hay que preguntar quien usa este equipo: solo la primera vez, o si se borraron los datos de
+     * la app (la preferencia vuelve a estar vacia). Liberar el equipo desde el panel no la borra:
+     * al volver a abrir, el equipo se registra solo otra vez con el mismo nombre.
+     */
+    private val _preguntarUsuarioDelDispositivo = MutableStateFlow(prefs.deviceUser.isBlank())
+    val preguntarUsuarioDelDispositivo = _preguntarUsuarioDelDispositivo.asStateFlow()
+
+    /** Guarda quien usa el equipo y lo registra en la nube, incluida la tabla que lee NOMA Chat. */
+    fun guardarUsuarioDelDispositivo(nombre: String) {
+        val limpio = nombre.trim().take(60)
+        if (limpio.isBlank()) return
+        prefs.deviceUser = limpio
+        _preguntarUsuarioDelDispositivo.value = false
+        cloudSyncRepository.registerDeviceInSupabase(prefs.storeName)
+        cloudSyncRepository.registerChatDevice()
+    }
+
     private val _bcvRate = MutableStateFlow(prefs.lastBcvRate.toDouble())
     val bcvRate = _bcvRate.asStateFlow()
 

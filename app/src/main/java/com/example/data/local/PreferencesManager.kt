@@ -658,6 +658,14 @@ class PreferencesManager(
 
     // --- DEVICE REGISTRATION & PERIODIC BACKUP ---
 
+    /**
+     * Quien usa este equipo. Se pregunta la primera vez que abre la app y queda guardado; vacio
+     * significa que todavia no se pregunto.
+     */
+    var deviceUser: String
+        get() = prefs.getString("deviceUser", "") ?: ""
+        set(value) = prefs.edit().putString("deviceUser", value.trim().take(60)).apply()
+
     var deviceUniqueId: String
         get() {
             var id = prefs.getString("deviceUniqueId", "") ?: ""
