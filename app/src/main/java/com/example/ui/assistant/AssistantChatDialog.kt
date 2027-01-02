@@ -72,6 +72,7 @@ import java.util.Locale
 fun AssistantChatDialog(
     viewModel: PosViewModel,
     onNavigateToRoute: (String) -> Unit = {},
+    onEjecutarAccion: (com.example.ui.navigation.OrdenApp) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -98,6 +99,7 @@ fun AssistantChatDialog(
     val liveModelTranscript by viewModel.liveModelTranscript.collectAsStateWithLifecycle()
     val liveAudioLevel by viewModel.liveAudioLevel.collectAsStateWithLifecycle()
     val navigationRequest by viewModel.assistantNavigationRequest.collectAsStateWithLifecycle()
+    val actionRequest by viewModel.assistantActionRequest.collectAsStateWithLifecycle()
     val assistantModeState by viewModel.assistantModeState.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
@@ -120,6 +122,16 @@ fun AssistantChatDialog(
     val ttsManager = remember { TextToSpeechManager(context) }
 
     var pendingAudioAction by remember { mutableStateOf<String?>(null) } // "STT" or "LIVE"
+
+    // Puente de acciones: Oli pidio abrir, filtrar o exportar algo del catalogo.
+    LaunchedEffect(actionRequest) {
+        val orden = actionRequest
+        if (orden != null) {
+            viewModel.consumeAssistantActionRequest()
+            onEjecutarAccion(orden)
+            onDismiss()
+        }
+    }
 
     // Navigation bridge from Assistant -> MainApp
     LaunchedEffect(navigationRequest) {

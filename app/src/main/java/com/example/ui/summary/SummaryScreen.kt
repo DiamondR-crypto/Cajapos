@@ -43,7 +43,11 @@ import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SummaryScreen(viewModel: PosViewModel) {
+fun SummaryScreen(
+    viewModel: PosViewModel,
+    abrirReporte: Boolean = false,
+    onReporteAbierto: () -> Unit = {}
+) {
     val context = LocalContext.current
     val sales by viewModel.allSales.collectAsStateWithLifecycle()
     val deliveryNotes by viewModel.allDeliveryNotes.collectAsStateWithLifecycle()
@@ -136,6 +140,14 @@ fun SummaryScreen(viewModel: PosViewModel) {
 
     fun triggerExportPdf() {
         showPdfExportDialog = true
+    }
+
+    // Si Oli pidio el reporte, se abre solo.
+    LaunchedEffect(abrirReporte) {
+        if (abrirReporte) {
+            triggerExportPdf()
+            onReporteAbierto()
+        }
     }
 
     fun triggerExportCsv() {

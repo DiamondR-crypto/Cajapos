@@ -45,7 +45,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(viewModel: PosViewModel) {
+fun DashboardScreen(
+    viewModel: PosViewModel,
+    abrirReporte: Boolean = false,
+    onReporteAbierto: () -> Unit = {}
+) {
     val context = LocalContext.current
     val allSales by viewModel.allSales.collectAsStateWithLifecycle()
     val allSaleItems by viewModel.allSaleItems.collectAsStateWithLifecycle()
@@ -59,6 +63,14 @@ fun DashboardScreen(viewModel: PosViewModel) {
     var calendarState by remember { mutableStateOf(Calendar.getInstance()) }
     var dateFilter by remember { mutableStateOf(DateFilterUtils.thisMonth(calendarState.timeInMillis)) }
     var showPdfExportDialog by remember { mutableStateOf(false) }
+
+    // Si Oli pidio el reporte, el dialogo se abre solo y se avisa que ya se consumio el pedido.
+    LaunchedEffect(abrirReporte) {
+        if (abrirReporte) {
+            showPdfExportDialog = true
+            onReporteAbierto()
+        }
+    }
 
     val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale("es", "ES")) }
     val monthTitle = remember(calendarState) {

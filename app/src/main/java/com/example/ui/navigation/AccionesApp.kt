@@ -64,7 +64,7 @@ object AccionesApp {
         AccionApp("abrir_facturas", Screen.Invoices, "Abrir Facturas", TipoAccion.NAVEGAR, listOf("facturas", "historial de ventas"), "ui/invoices/InvoicesScreen.kt"),
         AccionApp("buscar_factura", Screen.Invoices, "Buscar una factura por nombre de cliente o numero", TipoAccion.EJECUTAR, listOf("buscar la factura", "buscar por cliente"), "ui/invoices/InvoicesScreen.kt (buscador)"),
         AccionApp("filtro_imprenta", Screen.Invoices, "Ver las facturas pendientes de subir a la imprenta y las que fallaron", TipoAccion.EJECUTAR, listOf("pendientes de imprenta", "facturas fallidas"), "ui/invoices/InvoicesScreen.kt (pestana Imprenta)"),
-        AccionApp("reporte_ventas_pdf", Screen.Invoices, "Exportar el reporte de ventas del periodo a PDF", TipoAccion.EJECUTAR, listOf("reporte de ventas", "pdf de ventas"), "ui/invoices/InvoicesScreen.kt:1262"),
+        AccionApp("reporte_ventas_pdf", Screen.Invoices, "Exportar el reporte de ventas del periodo a PDF", TipoAccion.INFORMATIVA, listOf("reporte de ventas", "pdf de ventas"), "ui/invoices/InvoicesScreen.kt:1262"),
         AccionApp("pdf_factura", Screen.Invoices, "Imprimir o compartir una factura concreta", TipoAccion.INFORMATIVA, listOf("pdf de la factura"), "ui/invoices/InvoicesScreen.kt:1227"),
         AccionApp("anular_venta", Screen.Invoices, "Anular una venta ya emitida", TipoAccion.INFORMATIVA, listOf("anular la venta"), "ui/invoices/InvoicesScreen.kt"),
         AccionApp("ultima_factura", Screen.Invoices, "Consultar la ultima factura y su detalle", TipoAccion.CONSULTAR, listOf("ultima factura"), "GeminiRepository: getLastInvoiceDetail"),
@@ -73,7 +73,7 @@ object AccionesApp {
         AccionApp("abrir_inventario", Screen.Inventory, "Abrir Inventario", TipoAccion.NAVEGAR, listOf("inventario", "productos"), "ui/inventory/InventoryScreen.kt"),
         AccionApp("consultar_stock", Screen.Inventory, "Consultar stock y precio de un producto", TipoAccion.CONSULTAR, listOf("cuanto hay de", "stock de"), "GeminiRepository: queryInventory"),
         AccionApp("bajo_stock", Screen.Inventory, "Listar los productos con stock bajo o agotados", TipoAccion.CONSULTAR, listOf("bajo stock", "agotados"), "GeminiRepository: queryLowStock"),
-        AccionApp("exportar_inventario_pdf", Screen.Inventory, "Exportar el inventario a PDF", TipoAccion.EJECUTAR, listOf("pdf del inventario", "exportar inventario"), "ui/inventory/InventoryScreen.kt:700"),
+        AccionApp("exportar_inventario_pdf", Screen.Inventory, "Exportar el inventario a PDF", TipoAccion.INFORMATIVA, listOf("pdf del inventario", "exportar inventario"), "ui/inventory/InventoryScreen.kt:700"),
         AccionApp("escanear_codigo", Screen.Inventory, "Escanear un codigo de barras con la camara", TipoAccion.INFORMATIVA, listOf("escanear el codigo"), "ui/inventory/BarcodeScanDialog.kt"),
         AccionApp("importar_csv_inventario", Screen.Inventory, "Importar productos desde un archivo CSV", TipoAccion.INFORMATIVA, listOf("importar csv"), "ui/inventory/CsvInventoryImportDialog.kt"),
         AccionApp("alertas_inventario", Screen.Inventory, "Ver y ajustar los minimos de stock", TipoAccion.INFORMATIVA, listOf("alertas de stock"), "ui/inventory/InventoryAlertsDialog.kt"),
@@ -91,7 +91,7 @@ object AccionesApp {
         AccionApp("deuda_cliente", Screen.Customers, "Ver la deuda de un cliente y registrar un abono", TipoAccion.CONSULTAR, listOf("cuanto debe"), "ui/components/DebtsAndRemindersDialog.kt"),
 
         AccionApp("abrir_puntos_venta", Screen.PosTerminals, "Abrir Puntos de Venta", TipoAccion.NAVEGAR, listOf("puntos de venta", "punto de venta"), "ui/posterminal/PosTerminalRecordsScreen.kt"),
-        AccionApp("exportar_puntos_venta_pdf", Screen.PosTerminals, "Exportar los registros de puntos de venta a PDF", TipoAccion.EJECUTAR, listOf("pdf de los puntos de venta"), "ui/posterminal/PosTerminalExportDialog.kt:357"),
+        AccionApp("exportar_puntos_venta_pdf", Screen.PosTerminals, "Exportar los registros de puntos de venta a PDF", TipoAccion.INFORMATIVA, listOf("pdf de los puntos de venta"), "ui/posterminal/PosTerminalExportDialog.kt:357"),
 
         AccionApp("abrir_gastos", Screen.Expenses, "Abrir Gastos", TipoAccion.NAVEGAR, listOf("gastos"), "ui/expenses/ExpensesScreen.kt"),
         AccionApp("registrar_gasto", Screen.Expenses, "Registrar un gasto operativo", TipoAccion.EJECUTAR, listOf("registrar un gasto"), "GeminiRepository: registerExpense", funcion = "registerExpense"),

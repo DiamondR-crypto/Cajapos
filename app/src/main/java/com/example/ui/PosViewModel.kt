@@ -256,6 +256,10 @@ class PosViewModel(
     private val _assistantNavigationRequest = MutableStateFlow<String?>(null)
     val assistantNavigationRequest = _assistantNavigationRequest.asStateFlow()
 
+    /** Una accion del catalogo de la app pedida por Oli (abrir, filtrar, exportar un reporte). */
+    private val _assistantActionRequest = MutableStateFlow<com.example.ui.navigation.OrdenApp?>(null)
+    val assistantActionRequest = _assistantActionRequest.asStateFlow()
+
     private var geminiLiveManager: GeminiLiveManager? = null
     private var continuousSttManager: SpeechToTextManager? = null
 
@@ -6050,6 +6054,10 @@ class PosViewModel(
         _assistantNavigationRequest.value = null
     }
 
+    fun consumeAssistantActionRequest() {
+        _assistantActionRequest.value = null
+    }
+
     fun toggleGeminiLive(context: Context) {
         if (_isGeminiLiveActive.value) {
             stopGeminiLive()
@@ -6381,6 +6389,15 @@ class PosViewModel(
                 )
                 mapOf("status" to "navigated", "route" to result.route)
             }
+            is ProcessResult.EjecutarAccion -> {
+                val orden = com.example.ui.navigation.EjecutorAcciones.ejecutar(result.id, result.args)
+                if (orden != null) _assistantActionRequest.value = orden
+                _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                    sender = AssistantSender.ASSISTANT,
+                    text = if (orden != null) result.text else "Eso no lo puedo ejecutar desde acá. Te digo dónde está: ${result.text}"
+                )
+                mapOf("status" to if (orden != null) "executed" else "not_executable", "action" to result.id)
+            }
             is ProcessResult.DirectReply -> {
                 mapOf("status" to "ok", "message" to result.text)
             }
@@ -6577,6 +6594,14 @@ class PosViewModel(
                         _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
                             sender = AssistantSender.ASSISTANT,
                             text = result.text
+                        )
+                    }
+                    is ProcessResult.EjecutarAccion -> {
+                        val orden = com.example.ui.navigation.EjecutorAcciones.ejecutar(result.id, result.args)
+                        if (orden != null) _assistantActionRequest.value = orden
+                        _assistantMessages.value = _assistantMessages.value + AssistantChatMessage(
+                            sender = AssistantSender.ASSISTANT,
+                            text = if (orden != null) result.text else "Eso no lo puedo ejecutar desde acá. Te digo dónde está: ${result.text}"
                         )
                     }
                 }

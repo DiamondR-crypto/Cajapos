@@ -47,7 +47,12 @@ import java.util.*
 @OptIn(ExperimentalLayoutApi::class)
 
 @Composable
-fun InvoicesScreen(viewModel: PosViewModel) {
+fun InvoicesScreen(
+    viewModel: PosViewModel,
+    busquedaInicial: String? = null,
+    abrirImprenta: Boolean = false,
+    onFiltroAplicado: () -> Unit = {}
+) {
     val context = LocalContext.current
     // Se incluyen las anuladas para poder verlas marcadas en la lista; los totales usan solo las activas.
     val sales by viewModel.allSalesIncludingVoided.collectAsStateWithLifecycle()
@@ -102,6 +107,15 @@ fun InvoicesScreen(viewModel: PosViewModel) {
     // Buscador: por nombre de cliente o por numero de factura. Se aplica a lo que muestra la
     // pestaña de facturas y a la de pendientes de imprenta.
     var busquedaFacturas by remember { mutableStateOf("") }
+
+    // Si Oli pidio buscar algo o abrir la pestaña de imprenta, se aplica al entrar.
+    LaunchedEffect(busquedaInicial, abrirImprenta) {
+        if (busquedaInicial != null || abrirImprenta) {
+            if (busquedaInicial != null) busquedaFacturas = busquedaInicial
+            if (abrirImprenta) selectedTab = 4
+            onFiltroAplicado()
+        }
+    }
     fun coincideBusqueda(sale: com.example.data.local.Sale): Boolean {
         val q = busquedaFacturas.trim()
         if (q.isBlank()) return true

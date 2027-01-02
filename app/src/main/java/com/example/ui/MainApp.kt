@@ -192,6 +192,10 @@ fun MainApp(viewModel: PosViewModel) {
 
     val navController = rememberNavController()
     var showAssistantChat by remember { mutableStateOf(false) }
+    // Lo que Oli pidio ejecutar y todavia no consumio la pantalla destino.
+    var reportePendiente by remember { mutableStateOf<com.example.ui.navigation.ReporteApp?>(null) }
+    var busquedaFacturasPendiente by remember { mutableStateOf<String?>(null) }
+    var pestanaImprentaPendiente by remember { mutableStateOf(false) }
     var showStockAlertsDialog by remember { mutableStateOf(false) }
     // Calculadora de dolares: solo consulta, no toca el cobro. Acceso rapido en la barra.
     var showCalculadoraDivisas by remember { mutableStateOf(false) }
@@ -962,14 +966,36 @@ fun MainApp(viewModel: PosViewModel) {
                             }
                         )
                     }
-                    composable(Screen.Dashboard.route) { DashboardScreen(viewModel) }
+                    composable(Screen.Dashboard.route) {
+                        DashboardScreen(
+                            viewModel = viewModel,
+                            abrirReporte = reportePendiente == com.example.ui.navigation.ReporteApp.DASHBOARD,
+                            onReporteAbierto = { reportePendiente = null }
+                        )
+                    }
                     composable(Screen.Inventory.route) { InventoryScreen(viewModel) }
-                    composable(Screen.Invoices.route) { InvoicesScreen(viewModel) }
+                    composable(Screen.Invoices.route) {
+                        InvoicesScreen(
+                            viewModel = viewModel,
+                            busquedaInicial = busquedaFacturasPendiente,
+                            abrirImprenta = pestanaImprentaPendiente,
+                            onFiltroAplicado = {
+                                busquedaFacturasPendiente = null
+                                pestanaImprentaPendiente = false
+                            }
+                        )
+                    }
                     composable(Screen.Cashea.route) { CasheaScreen(viewModel) }
                     composable(Screen.PosTerminals.route) { PosTerminalRecordsScreen(viewModel) }
                     composable(Screen.Expenses.route) { ExpensesScreen(viewModel) }
                     composable(Screen.Withholdings.route) { WithholdingsScreen(viewModel) }
-                    composable(Screen.Summary.route) { SummaryScreen(viewModel) }
+                    composable(Screen.Summary.route) {
+                        SummaryScreen(
+                            viewModel = viewModel,
+                            abrirReporte = reportePendiente == com.example.ui.navigation.ReporteApp.RESUMEN,
+                            onReporteAbierto = { reportePendiente = null }
+                        )
+                    }
                     composable(Screen.Customers.route) { CustomersScreen(viewModel) }
                     composable(Screen.Suppliers.route) { SuppliersScreen(viewModel) }
                     composable(Screen.Users.route) { UsersScreen(viewModel) }
@@ -1145,6 +1171,28 @@ fun MainApp(viewModel: PosViewModel) {
             AssistantChatDialog(
                 viewModel = viewModel,
                 onNavigateToRoute = { route -> navigateToRoute(route) },
+                onEjecutarAccion = { orden ->
+                    when (orden) {
+                        is com.example.ui.navigation.OrdenApp.Navegar -> navigateToRoute(orden.ruta)
+                        is com.example.ui.navigation.OrdenApp.Filtrar -> {
+                            busquedaFacturasPendiente = orden.texto
+                            navigateToRoute(orden.ruta)
+                        }
+                        is com.example.ui.navigation.OrdenApp.AbrirPestana -> {
+                            if (orden.pestana == "imprenta") pestanaImprentaPendiente = true
+                            navigateToRoute(orden.ruta)
+                        }
+                        is com.example.ui.navigation.OrdenApp.ExportarPdf -> {
+                            reportePendiente = orden.reporte
+                            val ruta = when (orden.reporte) {
+                                com.example.ui.navigation.ReporteApp.DASHBOARD -> Screen.Dashboard.route
+                                com.example.ui.navigation.ReporteApp.RESUMEN -> Screen.Summary.route
+                                else -> Screen.Home.route
+                            }
+                            navigateToRoute(ruta)
+                        }
+                    }
+                },
                 onDismiss = { showAssistantChat = false }
             )
         }

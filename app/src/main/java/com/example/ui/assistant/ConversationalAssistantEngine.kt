@@ -300,6 +300,10 @@ class ConversationalAssistantEngine(
             return queryMatch
         }
 
+        // Comandos de la app: si la frase pide algo que existe en el catalogo (abrir una pantalla,
+        // buscar una factura, exportar un reporte), se ejecuta en vez de explicarlo.
+        comandoDeApp(trimmed)?.let { return it }
+
         // 27. Hard gate: LOCAL-only mode never touches Gemini or network
         if (!allowCloud) {
             return ProcessResult.DirectReply(
@@ -462,6 +466,29 @@ class ConversationalAssistantEngine(
             "- ${it.name}$codeInfo | ${it.category} | S:${if (it.isRecipe) "Rec" else "${it.stock}"} | C:$${it.costPriceUsd} | V:$${it.priceUsd}$wholesaleInfo$exemptInfo"
         }
         return if (rows.isNotBlank()) "$totalsLine\n$rows" else totalsLine
+    }
+
+    /**
+     * Traduce una frase a una accion ejecutable del catalogo de la app, si la hay.
+     *
+     * Solo devuelve algo cuando la accion existe y se puede ejecutar sin ayuda; si la frase es una
+     * consulta normal, devuelve null y sigue el camino de siempre.
+     */
+    fun comandoDeApp(frase: String): ProcessResult? {
+        val accion = com.example.ui.navigation.EjecutorAcciones.porFrase(frase) ?: return null
+        val args = if (accion.id == "buscar_factura") {
+            mapOf("texto" to frase.trim())
+        } else {
+            emptyMap()
+        }
+        val orden = com.example.ui.navigation.EjecutorAcciones.ejecutar(accion.id, args) ?: return null
+        val texto = when (orden) {
+            is com.example.ui.navigation.OrdenApp.Navegar -> orden.mensaje
+            is com.example.ui.navigation.OrdenApp.Filtrar -> orden.mensaje
+            is com.example.ui.navigation.OrdenApp.AbrirPestana -> orden.mensaje
+            is com.example.ui.navigation.OrdenApp.ExportarPdf -> orden.mensaje
+        }
+        return ProcessResult.EjecutarAccion(accion.id, args, texto)
     }
 
     fun needsWebSearch(rawPrompt: String, products: List<Product>): Boolean {
@@ -2967,4 +2994,7 @@ sealed class ProcessResult {
     data class ConfirmAction(val action: PendingAssistantAction) : ProcessResult()
     data class CancelAction(val cancellationText: String) : ProcessResult()
     data class Navigate(val route: String, val text: String) : ProcessResult()
+
+    /** Una accion del catalogo de la app (abrir, filtrar, exportar) que hay que ejecutar. */
+    data class EjecutarAccion(val id: String, val args: Map<String, Any>, val text: String) : ProcessResult()
 }

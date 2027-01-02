@@ -25,6 +25,8 @@ sealed class OrdenApp {
 enum class ReporteApp(val accion: String, val titulo: String, val donde: String) {
     DASHBOARD("exportar_dashboard_pdf", "reporte gerencial del Dashboard", "ui/dashboard/DashboardScreen.kt:601"),
     RESUMEN("exportar_resumen_pdf", "resumen de ventas", "ui/summary/SummaryScreen.kt:314"),
+    // Inventario, puntos de venta y el reporte de ventas todavia se disparan solo desde su pantalla:
+    // por eso sus acciones quedan como informativas hasta conectarlas.
     INVENTARIO("exportar_inventario_pdf", "inventario", "ui/inventory/InventoryScreen.kt:700"),
     PUNTOS_DE_VENTA("exportar_puntos_venta_pdf", "registros de puntos de venta", "ui/posterminal/PosTerminalExportDialog.kt:357"),
     VENTAS("reporte_ventas_pdf", "reporte de ventas del periodo", "ui/invoices/InvoicesScreen.kt:1262")
@@ -91,7 +93,10 @@ object EjecutorAcciones {
         val limpio = frase.trim().lowercase()
         if (limpio.isBlank()) return null
         return AccionesApp.todas
-            .filter { puedeEjecutar(it) }
+            // Solo las acciones que la app puede disparar sola. Navegar ya tiene su propio camino
+            // (navigateToModule) y colarlo aca haria que "resumen de facturas de hoy" abriera la
+            // pantalla de Resumen en vez de contestar.
+            .filter { it.tipo == TipoAccion.EJECUTAR && puedeEjecutar(it) }
             .flatMap { accion -> accion.frases.map { it.lowercase() to accion } }
             .filter { (texto, _) -> limpio.contains(texto) }
             .maxByOrNull { (texto, _) -> texto.length }
