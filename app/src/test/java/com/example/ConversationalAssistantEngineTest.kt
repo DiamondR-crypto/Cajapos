@@ -276,13 +276,16 @@ class ConversationalAssistantEngineTest {
     @Test
     fun processMessage_lastInvoiceAndDateRangeWithFollowUp_returnsItemsAndSpecificInvoice() = runBlocking {
         val engine = createEngine()
-        val now = System.currentTimeMillis()
+        // Las ventas se arman contra el comienzo del dia, no contra "ahora": si la prueba corre
+        // entre las 00:00 y la 01:00 UTC, "hace una hora" cae en el dia anterior y la de hoy queda
+        // con una sola factura.
+        val inicioHoy = DateFilterUtils.startOfDay(System.currentTimeMillis())
         val sales = listOf(
             Sale(
                 id = 101,
                 customerName = "María López",
                 customerDocument = "V-11111111",
-                timestamp = now - 3600_000L,
+                timestamp = inicioHoy + 3_600_000L,
                 rateBcv = 50.0,
                 totalUsd = 10.0,
                 totalBs = 500.0,
@@ -294,7 +297,7 @@ class ConversationalAssistantEngineTest {
                 id = 102,
                 customerName = "Carlos Ruiz",
                 customerDocument = "V-22222222",
-                timestamp = now - 60_000L,
+                timestamp = inicioHoy + 7_200_000L,
                 rateBcv = 50.0,
                 totalUsd = 25.0,
                 totalBs = 1250.0,
