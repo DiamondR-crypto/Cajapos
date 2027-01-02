@@ -1839,6 +1839,48 @@ colors = ButtonDefaults.outlinedButtonColors(
                 }
             }
 
+            // --- MEDIOS DE PAGO DE LA IMPRESORA FISCAL ---
+            if (viewModel.prefs.isFiscalPrinter) {
+                var mediosDraft by remember { mutableStateOf(viewModel.prefs.fiscalMediosPago) }
+                val medios = com.example.fiscal.MediosPagoHka.desde(mediosDraft)
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("fiscal_medios_pago"),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Medios de pago de la impresora",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Cada forma de pago de la app va a un medio de la impresora, en este orden: " +
+                                com.example.fiscal.MediosPagoHka.orden.joinToString(", ") +
+                                ". Dejalo vacío para usar los de fábrica (01 a 09). Si la impresora está programada distinto, escribí los números separados por coma.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = mediosDraft,
+                            onValueChange = {
+                                mediosDraft = it
+                                viewModel.prefs.fiscalMediosPago = it
+                            },
+                            label = { Text("Números de medio (01,02,03,…)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("fiscal_medios_pago_campo"),
+                            colors = OutlinedTextFieldDefaults.colors(containerColor = MaterialTheme.campoFondo)
+                        )
+                        Text(
+                            com.example.fiscal.MediosPagoHka.descripcion(medios),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             }
             // --- ASISTENTE OLI & IA ADAPTATIVA ---
             val isLearningEnabled by viewModel.isGeminiLearningAiEnabled.collectAsStateWithLifecycle()

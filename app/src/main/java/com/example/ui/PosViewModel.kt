@@ -4721,6 +4721,7 @@ class PosViewModel(
                 cajero = sale.cashRegisterNumber.ifBlank { "00001" },
                 sale = sale,
                 items = items,
+                medios = com.example.fiscal.MediosPagoHka.desde(prefs.fiscalMediosPago),
                 igtfBs = sale.igtfUsd * (if (sale.rateBcv > 0.001) sale.rateBcv else 1.0)
             )
             val emisor = com.example.fiscal.EmisorFiscal(

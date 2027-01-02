@@ -504,6 +504,15 @@ class PreferencesManager(
         get() = prefs.getString("printerName", "") ?: ""
         set(value) = prefs.edit().putString("printerName", value).apply()
 
+    /**
+     * Los numeros de medio de pago de la impresora fiscal, en el orden de MediosPagoHka.orden
+     * ("01,02,03,..."). Vacio = los de fabrica. Se edita desde Ajustes porque depende de como este
+     * programada cada impresora.
+     */
+    var fiscalMediosPago: String
+        get() = prefs.getString("fiscalMediosPago", "") ?: ""
+        set(value) = prefs.edit().putString("fiscalMediosPago", value).apply()
+
     var printerUsbVendorId: Int
         get() = prefs.getInt("printerUsbVendorId", -1)
         set(value) = prefs.edit().putInt("printerUsbVendorId", value).apply()

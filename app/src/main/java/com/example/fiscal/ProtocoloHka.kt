@@ -64,13 +64,15 @@ object ProtocoloHka {
     )
 
     /**
-     * Una forma de pago. [codigoHka] es el codigo del protocolo; si es null no se inventa: la venta
-     * queda pendiente con el motivo, porque emitir con un codigo equivocado es peor que no emitir.
+     * Una forma de pago con su numero de medio de la impresora.
+     *
+     * En este protocolo las formas de pago no son codigos fijos: la impresora maneja medios numerados
+     * desde 01 y cada uno tiene un descriptor programable. [medio] es ese numero, con dos digitos.
      */
     data class FormaPagoFiscal(
         val nombre: String,
         val montoBs: Double,
-        val codigoHka: String?
+        val medio: String
     )
 
     data class DatosEmision(
@@ -125,17 +127,32 @@ object ProtocoloHka {
      * para que la venta quede pendiente en vez de salir con un pago inventado.
      */
     fun secuencia(datos: DatosEmision): Plan {
-        val sinCodigo = datos.formasPago.filter { it.codigoHka.isNullOrBlank() }
-        if (sinCodigo.isNotEmpty()) {
-            return Plan(
-                comandos = emptyList(),
-                motivoPendiente = "Falta el código de impresora para: " +
-                    sinCodigo.joinToString(", ") { it.nombre } +
-                    ". Está en el Manual de Protocolos y Comandos; no se emite con un código inventado."
-            )
-        }
         if (datos.items.isEmpty()) {
             return Plan(comandos = emptyList(), motivoPendiente = "La venta no tiene renglones.")
+        }
+        val mediosInvalidos = datos.formasPago.filter { !Regex("""\d{2}""").matches(it.medio) }
+        if (mediosInvalidos.isNotEmpty()) {
+            return Plan(
+                comandos = emptyList(),
+                motivoPendiente = "Hay formas de pago sin número de medio de dos dígitos: " +
+                    mediosInvalidos.joinToString(", ") { it.nombre } + "."
+            )
+        }
+
+        // Lo que tiene que dar el ticket: la base de cada renglón, su IVA cuando corresponde, y el
+        // IGTF. Si los medios no suman eso, la factura no se emite: saldría con un total distinto al
+        // cobrado.
+        val totalConIva = totalConIva(datos.items) + datos.igtfBs
+        val totalMedios = datos.formasPago.sumOf { it.montoBs }
+        if (Math.abs(totalConIva - totalMedios) > 0.05) {
+            return Plan(
+                comandos = emptyList(),
+                motivoPendiente = String.format(
+                    Locale.US,
+                    "Las formas de pago suman %.2f Bs y el total con IVA e IGTF es %.2f Bs: no cierra.",
+                    totalMedios, totalConIva
+                )
+            )
         }
 
         val comandos = mutableListOf<String>()
@@ -154,17 +171,37 @@ object ProtocoloHka {
         // IGTF: comando propio, como en FACT_IGTF.txt.
         if (datos.igtfBs > 0.004) comandos.add("120")
 
-        val total = datos.formasPago.sumOf { it.montoBs }
-        if (datos.formasPago.size == 1 && Math.abs(total - datos.items.sumOf { it.precioBs * it.cantidad }) < 0.05) {
-            // Pago total en un solo comando, como en FACT.txt.
-            comandos.add("101")
+        if (datos.formasPago.size == 1) {
+            // Pago directo: cierra la factura asignando el total a ese medio.
+            comandos.add(pagoDirecto(datos.formasPago.first().medio))
         } else {
-            datos.formasPago.forEach { forma ->
-                comandos.add(forma.codigoHka!! + monto12(forma.montoBs))
-            }
-            comandos.add("199")
+            // Pago mixto: un pago parcial por medio y despues el cierre.
+            datos.formasPago.forEach { comandos.add(pagoParcial(it.medio, it.montoBs)) }
+            comandos.add(CIERRE_MIXTO)
         }
         return Plan(comandos)
+    }
+
+    /** Pago directo: comando 1 con el numero de medio; cierra la factura con el total. */
+    fun pagoDirecto(medio: String): String = "1" + medio
+
+    /** Pago parcial: comando 2, numero de medio y el monto en 12 digitos con dos decimales. */
+    fun pagoParcial(medio: String, montoBs: Double): String = "2" + medio + monto12(montoBs)
+
+    /** Cierre de una factura con pagos parciales, como en FACT_PP.txt. */
+    const val CIERRE_MIXTO = "199"
+
+    /**
+     * Programa el descriptor de un medio de pago (comando 6): asi el ticket sale con el nombre del
+     * medio y no con el que traiga la impresora de fabrica.
+     */
+    fun descriptorMedio(medio: String, nombre: String): String =
+        "6" + medio + nombre.trim().take(20)
+
+    /** Base de cada renglon mas su IVA: lo que tiene que dar el ticket. */
+    fun totalConIva(items: List<ItemFiscal>): Double = items.sumOf { item ->
+        val base = item.precioBs * item.cantidad
+        if (item.alicuota == Alicuota.EXENTO) base else base * 1.16
     }
 
     /** El estado que devuelve la impresora al pedirlo con ENQ: 5 bytes con control por XOR. */

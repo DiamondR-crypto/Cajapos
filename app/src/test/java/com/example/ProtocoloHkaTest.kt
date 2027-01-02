@@ -78,11 +78,12 @@ class ProtocoloHkaTest {
         direccion2 = "PUERTO ORDAZ",
         cajero = "00001",
         items = listOf(
-            ItemFiscal(nombre = "cargador iPhone 14 Pro Max", precioBs = 42680.87, cantidad = 1.0, alicuota = Alicuota.GENERAL)
+            // El precio va sin IVA: 42.680,87 / 1,16. La impresora le suma el 16% y da el total cobrado.
+            ItemFiscal(nombre = "cargador iPhone 14 Pro Max", precioBs = 36793.85, cantidad = 1.0, alicuota = Alicuota.GENERAL)
         ),
         formasPago = listOf(
-            FormaPagoFiscal(nombre = "Pago Móvil", montoBs = 4268.09, codigoHka = "207"),
-            FormaPagoFiscal(nombre = "Cashea", montoBs = 38412.78, codigoHka = "213")
+            FormaPagoFiscal(nombre = "Pago Móvil", montoBs = 4268.09, medio = "03"),
+            FormaPagoFiscal(nombre = "Cashea", montoBs = 38412.78, medio = "06")
         )
     )
 
@@ -119,35 +120,117 @@ class ProtocoloHkaTest {
             "i00C.C. ALTA VISTA 1, PB, PUERTA 4",
             "i01PUERTO ORDAZ",
             "i02CAJERO: 00001",
-            "!000426808700001000cargador iPhone 14 Pro Max",
+            "!000367938500001000cargador iPhone 14 Pro Max",
             "3",
-            "207000000426809",
-            "213000003841278",
+            "203000000426809",
+            "206000003841278",
             "199"
         )
         assertEquals(esperado, plan.comandos)
     }
 
     @Test
-    fun `con una sola forma de pago se totaliza con 101`() {
+    fun `con una sola forma de pago va el pago directo al medio`() {
         val datos = venta16().copy(
-            items = listOf(ItemFiscal("Harina PAN 1kg", precioBs = 10.0, cantidad = 1.0)),
-            formasPago = listOf(FormaPagoFiscal("Efectivo", montoBs = 10.0, codigoHka = "101"))
+            items = listOf(ItemFiscal("Harina PAN 1kg", precioBs = 10.0, cantidad = 1.0, alicuota = Alicuota.EXENTO)),
+            formasPago = listOf(FormaPagoFiscal("Efectivo Bs", montoBs = 10.0, medio = "01"))
         )
         val plan = ProtocoloHka.secuencia(datos)
+        assertTrue(plan.sePuedeEmitir)
         assertEquals("101", plan.comandos.last())
-        assertFalse(plan.comandos.any { it == "199" })
+        assertFalse(plan.comandos.any { it == ProtocoloHka.CIERRE_MIXTO })
     }
 
     @Test
-    fun `una forma de pago sin codigo confirmado no emite`() {
+    fun `si los medios no suman el total con IVA no emite`() {
         val datos = venta16().copy(
-            formasPago = listOf(FormaPagoFiscal("Biopago", montoBs = 100.0, codigoHka = null))
+            formasPago = listOf(FormaPagoFiscal("Pago Móvil", montoBs = 100.0, medio = "03"))
         )
         val plan = ProtocoloHka.secuencia(datos)
         assertFalse(plan.sePuedeEmitir)
         assertTrue(plan.comandos.isEmpty())
-        assertTrue(plan.motivoPendiente!!.contains("Biopago"))
+        assertTrue(plan.motivoPendiente!!.contains("no cierra"))
+    }
+
+    @Test
+    fun `con IGTF la suma de medios tiene que incluir el IGTF`() {
+        val datos = venta16().copy(igtfBs = 1280.43)
+        // Los medios de la venta 16 suman el total sin IGTF: con IGTF ya no cierran.
+        assertFalse(ProtocoloHka.secuencia(datos).sePuedeEmitir)
+        val conIgtf = datos.copy(
+            formasPago = listOf(
+                FormaPagoFiscal("Pago Móvil", montoBs = 4268.09, medio = "03"),
+                FormaPagoFiscal("Cashea", montoBs = 38412.78, medio = "06"),
+                FormaPagoFiscal("Efectivo USD", montoBs = 1280.43, medio = "02")
+            )
+        )
+        val plan = ProtocoloHka.secuencia(conIgtf)
+        assertTrue(plan.sePuedeEmitir)
+        assertTrue(plan.comandos.contains("120"))
+    }
+
+    @Test
+    fun `un medio de pago con formato invalido no emite`() {
+        val datos = venta16().copy(
+            formasPago = listOf(FormaPagoFiscal("Pago Móvil", montoBs = 42680.87, medio = "x"))
+        )
+        val plan = ProtocoloHka.secuencia(datos)
+        assertFalse(plan.sePuedeEmitir)
+        assertTrue(plan.motivoPendiente!!.contains("número de medio"))
+    }
+
+    @Test
+    fun `la venta 16 armada desde la venta cierra y va con pagos parciales`() {
+        val tasa = 948.46
+        val totalUsd = 42680.87 / tasa
+        val venta = com.example.data.local.Sale(
+            id = 16,
+            customerName = "María López",
+            customerDocument = "V-11111111",
+            timestamp = 1_767_000_000_000L,
+            rateBcv = tasa,
+            totalUsd = totalUsd,
+            totalBs = 42680.87,
+            paymentCashUsd = 0.0,
+            paymentMobileBs = 4268.09,
+            paymentCardBs = 0.0,
+            paymentCasheaUsd = 38412.78 / tasa
+        )
+        val items = listOf(
+            com.example.data.local.SaleItem(
+                id = 1, saleId = 16, productId = 1,
+                productName = "cargador iPhone 14 Pro Max",
+                quantity = 1.0, priceUsd = totalUsd, isTaxExempt = false
+            )
+        )
+        val datos = com.example.fiscal.EmisionFiscalVenta.datos(
+            rifEmisor = "J-29520165-5",
+            razonSocial = "C.C.C. ALTA VISTA 1",
+            direccion = "C.C. ALTA VISTA 1",
+            telefono = "04249512007",
+            cajero = "00001",
+            sale = venta,
+            items = items
+        )
+        val plan = ProtocoloHka.secuencia(datos)
+        assertTrue("deberia poder emitir: ${plan.motivoPendiente}", plan.sePuedeEmitir)
+        // Pago mixto: pago movil (medio 03) y Cashea (medio 06), y cierre.
+        assertTrue(plan.comandos.any { it.startsWith("203") })
+        assertTrue(plan.comandos.any { it.startsWith("206") })
+        assertEquals(ProtocoloHka.CIERRE_MIXTO, plan.comandos.last())
+        // El renglon va sin IVA: 36.793,85 Bs.
+        assertTrue(plan.comandos.any { it.startsWith("!0003679385") })
+    }
+
+    @Test
+    fun `los medios por defecto son los de fabrica y se pueden cambiar`() {
+        val porDefecto = com.example.fiscal.MediosPagoHka.desde("")
+        assertEquals("03", porDefecto[com.example.fiscal.MediosPagoHka.PAGO_MOVIL])
+        val cambiados = com.example.fiscal.MediosPagoHka.desde("07,08,09,10,11,12,13,14,15")
+        assertEquals("09", cambiados[com.example.fiscal.MediosPagoHka.PAGO_MOVIL])
+        assertEquals("07", cambiados[com.example.fiscal.MediosPagoHka.EFECTIVO_BS])
+        // Un valor roto cae en el de fabrica en vez de romper la venta.
+        assertEquals("01", com.example.fiscal.MediosPagoHka.desde("xx")[com.example.fiscal.MediosPagoHka.EFECTIVO_BS])
     }
 
     @Test
