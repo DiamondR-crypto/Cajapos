@@ -76,6 +76,50 @@ class EmisorFiscal(
         }
     }
 
+    /**
+     * Manda una secuencia y devuelve la traza cruda, comando por comando, con lo que contesto la
+     * impresora. Es para el modo prueba de Ajustes: no actualiza ninguna venta.
+     */
+    fun probar(comandos: List<String>): String {
+        val traza = StringBuilder()
+        if (!transporte.abrir()) {
+            return "No se pudo abrir el puerto USB. Revisá el cable OTG, que la impresora esté prendida y el permiso USB."
+        }
+        try {
+            comandos.forEachIndexed { indice, comando ->
+                val trama = ProtocoloHka.trama(comando)
+                traza.append("→ ").append(indice + 1).append(". ").append(comando).append("\n")
+                traza.append("   bytes: ").append(enHexa(trama)).append("\n")
+                if (!transporte.escribir(trama)) {
+                    traza.append("   no se pudo enviar\n")
+                    return traza.toString()
+                }
+                val respuesta = transporte.leer(1, esperaMs)
+                traza.append("   respuesta: ").append(describirRespuesta(respuesta)).append("\n")
+            }
+            val cierre = transporte.leer(256, esperaMs * 2)
+            traza.append("← cierre: ").append(enHexa(cierre)).append("\n")
+            traza.append("   texto: ").append(String(cierre, Charsets.ISO_8859_1).replace("\u0002", "<STX>").replace("\u0003", "<ETX>")).append("\n")
+            traza.append("   número de control detectado: ").append(ProtocoloHka.numeroControlEn(String(cierre, Charsets.ISO_8859_1)) ?: "ninguno").append("\n")
+            val estado = pedirEstado()
+            traza.append("estado: ").append(estado?.descripcion ?: "sin respuesta al ENQ").append("\n")
+            if (estado != null) traza.append("   ok: ").append(if (estado.ok) "sí" else "no").append("\n")
+            return traza.toString()
+        } finally {
+            transporte.cerrar()
+        }
+    }
+
+    private fun enHexa(bytes: ByteArray): String =
+        bytes.joinToString(" ") { String.format("%02X", it.toInt() and 0xFF) }
+
+    private fun describirRespuesta(bytes: ByteArray): String = when {
+        bytes.isEmpty() -> "nada"
+        (bytes[0].toInt() and 0xFF) == ProtocoloHka.ACK -> "ACK (0x06)"
+        (bytes[0].toInt() and 0xFF) == ProtocoloHka.NAK -> "NAK (0x15)"
+        else -> enHexa(bytes)
+    }
+
     /** Pide el estado con ENQ, como hace el SDK del fabricante. */
     fun pedirEstado(): ProtocoloHka.Estado? {
         if (!transporte.escribir(byteArrayOf(ProtocoloHka.ENQ.toByte()))) return null

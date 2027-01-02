@@ -2386,6 +2386,35 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Modo prueba de la impresora fiscal: manda la secuencia de ejemplo y devuelve la traza cruda
+     * (comandos, bytes, lo que contesto cada uno y el estado). No toca ninguna venta.
+     */
+    fun probarImpresoraFiscal(
+        context: android.content.Context,
+        onTraza: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val emisor = com.example.fiscal.EmisorFiscal(
+                    com.example.fiscal.TransporteUsbFiscal(
+                        context = context,
+                        vendorId = prefs.printerUsbVendorId,
+                        productId = prefs.printerUsbProductId
+                    )
+                )
+                val comandos = com.example.fiscal.ProtocoloHka.secuenciaDePrueba(
+                    rifEmisor = prefs.storeRif,
+                    razonSocial = prefs.storeName,
+                    direccion = prefs.storeAddress
+                )
+                onTraza(emisor.probar(comandos))
+            } catch (e: Exception) {
+                onTraza("Error en la prueba: ${e.message}")
+            }
+        }
+    }
+
     fun printFiscalTestTicket(
         context: android.content.Context,
         onStatus: (String) -> Unit,

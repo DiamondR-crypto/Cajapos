@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -1781,6 +1782,9 @@ colors = FilterChipDefaults.filterChipColors(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
+                    // Traza cruda del modo prueba de la impresora fiscal.
+                    var trazaFiscal by remember { mutableStateOf<String?>(null) }
+
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1819,13 +1823,10 @@ colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = MaterialTheme.campoFondo
                                 ),
                                                                 onClick = {
-                                    viewModel.printFiscalTestTicket(
-                                        context = context,
-                                        onStatus = { },
-                                        onResult = { success, msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        }
-                                    )
+                                    trazaFiscal = "Consultando la impresora..."
+                                    viewModel.probarImpresoraFiscal(context) { texto ->
+                                        trazaFiscal = texto
+                                    }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 shape = RoundedCornerShape(12.dp)
@@ -1837,6 +1838,24 @@ colors = ButtonDefaults.outlinedButtonColors(
                         }
                     }
                 }
+            }
+
+            if (trazaFiscal != null) {
+                AlertDialog(
+                    onDismissRequest = { trazaFiscal = null },
+                    title = { Text("Respuesta de la impresora fiscal", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Text(
+                            trazaFiscal.orEmpty(),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { trazaFiscal = null }) { Text("Cerrar") }
+                    }
+                )
             }
 
             // --- MEDIOS DE PAGO DE LA IMPRESORA FISCAL ---

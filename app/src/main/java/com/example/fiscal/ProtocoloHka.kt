@@ -204,6 +204,28 @@ object ProtocoloHka {
         if (item.alicuota == Alicuota.EXENTO) base else base * 1.16
     }
 
+    /**
+     * La secuencia de prueba: la misma que publica el fabricante en FACT.txt, con dos renglones, un
+     * gravado y uno exento, para ver si la impresora contesta. No es una factura de la tienda: no
+     * lleva datos reales del negocio salvo el emisor.
+     */
+    fun secuenciaDePrueba(
+        rifEmisor: String,
+        razonSocial: String,
+        direccion: String,
+        cajero: String = "00001"
+    ): List<String> = listOf(
+        "iR*" + rifEmisor.trim().ifBlank { "J-00000000-0" },
+        "iS*" + razonSocial.trim().ifBlank { "PRUEBA" }.take(40),
+        "i00" + direccion.trim().ifBlank { "DIRECCION" }.take(40),
+        "i02CAJERO: " + cajero.trim().ifBlank { "00001" },
+        "@PRUEBA DE CONEXION",
+        lineaItem(ItemFiscal("Producto gravado", precioBs = 10.0, cantidad = 1.0, alicuota = Alicuota.GENERAL)),
+        lineaItem(ItemFiscal("Producto exento", precioBs = 5.0, cantidad = 1.0, alicuota = Alicuota.EXENTO)),
+        "3",
+        "101"
+    )
+
     /** El estado que devuelve la impresora al pedirlo con ENQ: 5 bytes con control por XOR. */
     data class Estado(val status: Int, val error: Int) {
         val ok: Boolean get() = status == 0 && error == 0
