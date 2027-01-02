@@ -169,9 +169,23 @@ class PreferencesManager(
         get() = prefs.getString("paymentMobileData", "Banco / Telf / Cédula") ?: "Banco / Telf / Cédula"
         set(value) = prefs.edit().putString("paymentMobileData", value).apply()
 
+    /**
+     * La ultima tasa BCV conocida. Arranca en 0 (sin tasa): antes arrancaba en 1,0 y un equipo sin
+     * red mostraba 1 Bs por dolar como si fuera la tasa del BCV.
+     */
     var lastBcvRate: Float
-        get() = prefs.getFloat("lastBcvRate", 1.0f)
+        get() = prefs.getFloat("lastBcvRate", 0f)
         set(value) = prefs.edit().putFloat("lastBcvRate", value).apply()
+
+    /** Fecha de valor de esa tasa (aaaa-mm-dd), tal como la publica el BCV. */
+    var lastBcvRateDate: String
+        get() = prefs.getString("lastBcvRateDate", "") ?: ""
+        set(value) = prefs.edit().putString("lastBcvRateDate", value).apply()
+
+    /** Si la ultima actualizacion vino de la red. Si es false, la tasa que se muestra es vieja. */
+    var lastBcvRateFromNetwork: Boolean
+        get() = prefs.getBoolean("lastBcvRateFromNetwork", false)
+        set(value) = prefs.edit().putBoolean("lastBcvRateFromNetwork", value).apply()
 
     var appTheme: String
         get() = prefs.getString("appTheme", "DARK") ?: "DARK"

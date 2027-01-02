@@ -215,7 +215,9 @@ class CatalogoRepository(
                 }
                 if (tasaBcv > 0.0) {
                     put("tasa", CatalogoLogic.round2(tasaBcv))
-                    put("tasa_fecha", currentIsoDate())
+                    // La fecha que se publica es la de VALOR de la tasa del BCV, no la de hoy: el
+                    // BCV publica la del dia habil siguiente y la tienda mostraba la fecha de sync.
+                    put("tasa_fecha", prefs.lastBcvRateDate.trim().ifBlank { currentIsoDate() })
                     put("tasa_fuente", "cajapos-android")
                 }
             }

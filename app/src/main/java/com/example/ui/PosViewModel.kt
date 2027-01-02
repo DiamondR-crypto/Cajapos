@@ -3360,6 +3360,14 @@ class PosViewModel(
         refreshAssistantAccessState()
     }
 
+    /** Aviso para la pantalla cuando la tasa no se pudo actualizar: no se queda callado. */
+    private val _avisoTasaBcv = MutableStateFlow<String?>(null)
+    val avisoTasaBcv = _avisoTasaBcv.asStateFlow()
+
+    fun consumirAvisoTasaBcv() {
+        _avisoTasaBcv.value = null
+    }
+
     private fun checkAndForceDailyBcvRateUpdate() {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
@@ -3372,7 +3380,14 @@ class PosViewModel(
                         _bcvRate.value = rate
                         prefs.lastBcvRate = rate.toFloat()
                         prefs.lastBcvAutoUpdateTimestamp = now
-                        android.util.Log.i("PosViewModel", "Tasa BCV actualizada automáticamente al ingresar (Diaria): $rate")
+                        if (prefs.lastBcvRateFromNetwork) {
+                            android.util.Log.i("PosViewModel", "Tasa BCV actualizada: $rate (valor ${prefs.lastBcvRateDate})")
+                        } else {
+                            // Quedo la tasa vieja: se avisa en vez de mostrarla como si fuera de hoy.
+                            _avisoTasaBcv.value =
+                                "No se pudo consultar la tasa del BCV. Se está usando la última conocida" +
+                                    (if (prefs.lastBcvRateDate.isNotBlank()) " (valor ${prefs.lastBcvRateDate})" else "") + "."
+                        }
                     }
                 } catch (e: Throwable) {
                     android.util.Log.w("PosViewModel", "No se pudo actualizar tasa BCV automáticamente al ingresar: ${e.message}")

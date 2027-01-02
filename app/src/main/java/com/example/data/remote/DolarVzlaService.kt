@@ -10,7 +10,9 @@ data class BcvRateResponse(
 
 @JsonClass(generateAdapter = true)
 data class CurrentRate(
-    val usd: Double?
+    val usd: Double?,
+    /** Fecha de valor de la tasa (aaaa-mm-dd). Puede ser futura: el BCV publica la del dia habil siguiente. */
+    val date: String? = null
 )
 
 interface DolarVzlaService {

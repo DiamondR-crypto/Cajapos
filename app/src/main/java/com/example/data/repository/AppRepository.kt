@@ -392,27 +392,46 @@ class AppRepository(
 
     suspend fun getBcvRate(): Double = fetchCurrentBcvRate()
 
+    /**
+     * La tasa del BCV, con su fecha de valor.
+     *
+     * Antes, si la respuesta venia sin el valor, se guardaba 1,0 como tasa: un dolar a un bolivar,
+     * que arruina todos los precios en bolivares. Ahora solo se guarda una tasa que sirva, y cuando
+     * no se puede consultar queda la ultima conocida marcada como vieja, para que la app lo avise.
+     */
     suspend fun fetchCurrentBcvRate(): Double {
-        return try {
-            val response = RetrofitClient.dolarVzlaService.getCurrentRate()
-            val rate = response.current?.usd ?: 1.0
-            prefs.lastBcvRate = rate.toFloat()
-            rate
+        val respuesta = try {
+            RetrofitClient.dolarVzlaService.getCurrentRate()
         } catch (e: Exception) {
-            prefs.lastBcvRate.toDouble()
+            prefs.lastBcvRateFromNetwork = false
+            return prefs.lastBcvRate.toDouble()
         }
+        val valor = respuesta.current?.usd
+        if (valor == null || valor <= 1.0) {
+            prefs.lastBcvRateFromNetwork = false
+            return prefs.lastBcvRate.toDouble()
+        }
+        prefs.lastBcvRate = valor.toFloat()
+        respuesta.current?.date?.trim()?.takeIf { it.isNotBlank() }?.let { prefs.lastBcvRateDate = it }
+        prefs.lastBcvRateFromNetwork = true
+        return valor
     }
 
     suspend fun fetchLatestBcvRateOrNull(): Double? {
         return try {
-            val rate = RetrofitClient.dolarVzlaService.getCurrentRate().current?.usd
+            val respuesta = RetrofitClient.dolarVzlaService.getCurrentRate()
+            val rate = respuesta.current?.usd
             if (rate != null && rate > 1.0) {
                 prefs.lastBcvRate = rate.toFloat()
+                respuesta.current?.date?.trim()?.takeIf { it.isNotBlank() }?.let { prefs.lastBcvRateDate = it }
+                prefs.lastBcvRateFromNetwork = true
                 rate
             } else {
+                prefs.lastBcvRateFromNetwork = false
                 null
             }
         } catch (_: Exception) {
+            prefs.lastBcvRateFromNetwork = false
             null
         }
     }

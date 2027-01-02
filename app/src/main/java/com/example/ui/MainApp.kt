@@ -83,6 +83,17 @@ import kotlin.math.roundToInt
 @Composable
 fun MainApp(viewModel: PosViewModel) {
     val pendingEmail by viewModel.pendingBackendChoiceEmail.collectAsStateWithLifecycle()
+
+    // Aviso de tasa BCV: si no se pudo consultar, se dice; no se muestra la tasa vieja en silencio.
+    val avisoTasaBcv by viewModel.avisoTasaBcv.collectAsStateWithLifecycle()
+    val contextoAvisoTasa = LocalContext.current
+    LaunchedEffect(avisoTasaBcv) {
+        val aviso = avisoTasaBcv
+        if (!aviso.isNullOrBlank()) {
+            android.widget.Toast.makeText(contextoAvisoTasa, aviso, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.consumirAvisoTasaBcv()
+        }
+    }
     if (pendingEmail != null) {
         AlertDialog(
             onDismissRequest = {},
