@@ -172,6 +172,8 @@ fun SettingsScreen(viewModel: PosViewModel) {
     val currentPrinterName by viewModel.printerName.collectAsStateWithLifecycle()
     val currentUsbVid by viewModel.printerUsbVendorId.collectAsStateWithLifecycle()
     var showPrinterScanDialog by remember { mutableStateOf(false) }
+    // Traza cruda del modo prueba de la impresora fiscal.
+    var trazaFiscal by remember { mutableStateOf<String?>(null) }
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showCambiarClaveNubeDialog by remember { mutableStateOf(false) }
@@ -1781,9 +1783,6 @@ colors = FilterChipDefaults.filterChipColors(
                     )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                    // Traza cruda del modo prueba de la impresora fiscal.
-                    var trazaFiscal by remember { mutableStateOf<String?>(null) }
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
