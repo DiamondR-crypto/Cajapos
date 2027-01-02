@@ -393,6 +393,17 @@ private fun RolesAndPermissionsTab() {
         )
 
         RoleCardItem(
+            roleName = "Vendedor (ORDERS)",
+            icon = Icons.Filled.ShoppingCart,
+            color = Color(0xFF0EA5E9),
+            permissions = listOf(
+                "Armar pedidos y cargarles productos.",
+                "Consultar existencias y precios.",
+                "No cobra ni factura: el cobro lo hace el cajero en el POS."
+            )
+        )
+
+        RoleCardItem(
             roleName = "Mesero / Atendedor (WAITER)",
             icon = Icons.Filled.Restaurant,
             color = Color(0xFF059669),
