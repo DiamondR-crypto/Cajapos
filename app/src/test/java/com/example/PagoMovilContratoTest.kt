@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.remote.PagoMovilConsulta
 import com.example.data.remote.PagoMovilRespuesta
+import com.example.data.repository.PagoMovilRepository
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
@@ -58,6 +59,71 @@ class PagoMovilContratoTest {
         assertEquals(1010, r.code)
         assertNull(r.data)
         assertEquals(200, r.status)
+    }
+
+    @Test
+    fun `el 1010 por datos mandatorios no es un pago inexistente`() {
+        val r = PagoMovilRepository.interpretar(
+            200,
+            PagoMovilRespuesta(
+                code = 1010,
+                message = "No se pudo validar el movimiento: Datos Mandatorios no pueden estar en null",
+                status = 200
+            ),
+            null
+        )
+        assertEquals(PagoMovilRepository.Estado.DATOS_INCOMPLETOS, r.estado)
+    }
+
+    @Test
+    fun `el 1010 de registro que no existe sigue siendo no encontrado`() {
+        val r = PagoMovilRepository.interpretar(
+            200,
+            PagoMovilRespuesta(
+                code = 1010,
+                message = "No se pudo validar el movimiento: Registro solicitado no existe",
+                status = 200
+            ),
+            null
+        )
+        assertEquals(PagoMovilRepository.Estado.NO_ENCONTRADO, r.estado)
+    }
+
+    @Test
+    fun `normaliza cedula telefonos referencia y banco antes de enviar`() {
+        val limpia = PagoMovilRepository.normalizar(
+            PagoMovilConsulta(
+                cedulaPagador = "v-12.345.678",
+                telefonoPagador = "0414-123 45 67",
+                telefonoDestino = "(0412) 714-1363",
+                referencia = "123.112.313",
+                fechaPago = "2026-12-29",
+                importe = "120,5",
+                bancoOrigen = "0102"
+            )
+        )!!
+        assertEquals("V12345678", limpia.cedulaPagador)
+        assertEquals("04141234567", limpia.telefonoPagador)
+        assertEquals("04127141363", limpia.telefonoDestino)
+        assertEquals("123112313", limpia.referencia)
+        assertEquals("120.50", limpia.importe)
+        assertEquals("0102", limpia.bancoOrigen)
+    }
+
+    @Test
+    fun `sin telefono del pagador no se consulta`() {
+        val falta = PagoMovilRepository.normalizar(
+            PagoMovilConsulta(
+                cedulaPagador = "V27037606",
+                telefonoPagador = "",
+                telefonoDestino = "04127141363",
+                referencia = "123112313",
+                fechaPago = "2026-12-29",
+                importe = "120.00",
+                bancoOrigen = "0102"
+            )
+        )
+        assertNull(falta)
     }
 
     @Test

@@ -108,10 +108,13 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = cedula,
-                    onValueChange = { cedula = it },
+                    onValueChange = { texto ->
+                        cedula = texto.uppercase().filter { it.isLetterOrDigit() }.take(12)
+                    },
                     label = { Text("Cedula del pagador") },
                     placeholder = { Text("V27037606") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_cedula")
                 )
                 OutlinedTextField(
@@ -120,11 +123,11 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = telefonoPagador,
-                    onValueChange = { telefonoPagador = it },
+                    onValueChange = { telefonoPagador = it.filter { c -> c.isDigit() }.take(11) },
                     label = { Text("Telefono del pagador") },
                     placeholder = { Text("04127141363") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_telefono_pagador")
                 )
                 OutlinedTextField(
@@ -133,10 +136,10 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = telefonoDestino,
-                    onValueChange = { telefonoDestino = it },
+                    onValueChange = { telefonoDestino = it.filter { c -> c.isDigit() }.take(11) },
                     label = { Text("Telefono destino (comercio)") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_telefono_destino")
                 )
                 OutlinedTextField(
@@ -145,9 +148,10 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = referencia,
-                    onValueChange = { referencia = it },
+                    onValueChange = { referencia = it.filter { c -> c.isDigit() }.take(20) },
                     label = { Text("Referencia del pago") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_referencia")
                 )
                 OutlinedTextField(
@@ -156,10 +160,11 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = fecha,
-                    onValueChange = { fecha = it },
+                    onValueChange = { fecha = it.filter { c -> c.isDigit() || c == '-' }.take(10) },
                     label = { Text("Fecha del pago (aaaa-mm-dd)") },
                     placeholder = { Text("2026-12-29") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_fecha")
                 )
                 OutlinedTextField(
@@ -168,7 +173,11 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = importe,
-                    onValueChange = { importe = it },
+                    onValueChange = { texto ->
+                        // Solo digitos y un punto, para que el banco reciba 120.00.
+                        val limpio = texto.filter { c -> c.isDigit() || c == '.' }
+                        importe = if (limpio.count { it == '.' } > 1) limpio.dropLast(1) else limpio
+                    },
                     label = { Text("Importe (punto decimal)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -180,10 +189,11 @@ fun PagoMovilDialog(
                         unfocusedContainerColor = MaterialTheme.campoFondo
                     ),
                                         value = banco,
-                    onValueChange = { banco = it },
+                    onValueChange = { banco = it.filter { c -> c.isDigit() }.take(4) },
                     label = { Text("Banco de origen") },
                     placeholder = { Text("0102") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().testTag("pago_movil_banco")
                 )
 

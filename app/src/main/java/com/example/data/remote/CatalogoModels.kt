@@ -89,7 +89,12 @@ data class PedidoCatalogo(
     @SerialName("metodo_pago") val metodoPago: String? = null,
     val correo: String? = null,
     @SerialName("descuento_usd") val descuentoUsd: Double? = null,
-    @SerialName("descuento_pct") val descuentoPct: Double? = null
+    @SerialName("descuento_pct") val descuentoPct: Double? = null,
+    /** 'confirmado' cuando el banco ya confirmo el pago movil. */
+    @SerialName("pago_estado") val pagoEstado: String? = null,
+    @SerialName("pago_referencia") val pagoReferencia: String? = null,
+    @SerialName("pago_banco_origen") val pagoBancoOrigen: String? = null,
+    @SerialName("pago_mensaje") val pagoMensaje: String? = null
 ) {
     /** Lineas del pedido, tolerando lista u objeto y filas que no se puedan leer. */
     fun lineasDetalle(): List<LineaPedidoCatalogo> {

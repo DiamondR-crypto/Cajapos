@@ -654,6 +654,8 @@ class PosViewModel(
                 val detalleNota = listOfNotNull(
                     p.nota?.trim()?.takeIf { it.isNotBlank() },
                     p.metodoPago?.trim()?.takeIf { it.isNotBlank() }?.let { "Pago: $it" },
+                    p.pagoReferencia?.trim()?.takeIf { it.isNotBlank() }?.let { "Ref: $it" },
+                    p.pagoBancoOrigen?.trim()?.takeIf { it.isNotBlank() }?.let { "Banco: $it" },
                     p.telefono?.trim()?.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
                     p.correo?.trim()?.takeIf { it.isNotBlank() }?.let { "Correo: $it" }
                 ).joinToString(" · ").take(500)
@@ -671,7 +673,9 @@ class PosViewModel(
                         customerDocument = documentoCliente,
                         origin = OrderOrigin.CATALOGO,
                         status = OrderStatus.PENDIENTE,
-                        paymentStatus = OrderPaymentStatus.POR_COBRAR,
+                        // Si el banco ya confirmo el pago movil, entra cobrado y solo falta facturar.
+                        paymentStatus = if (p.pagoEstado.equals("confirmado", ignoreCase = true))
+                            OrderPaymentStatus.COBRADO else OrderPaymentStatus.POR_COBRAR,
                         linesCount = items.size,
                         totalUsd = p.total,
                         notes = detalleNota,
@@ -703,6 +707,17 @@ class PosViewModel(
                             )
                         )
                     }
+                }
+                // El pago confirmado despues (a mano en el panel o por el banco) se refleja aca.
+                if (p.pagoEstado.equals("confirmado", ignoreCase = true) &&
+                    existente.paymentStatus != OrderPaymentStatus.COBRADO
+                ) {
+                    repository.updateOrder(
+                        existente.copy(
+                            paymentStatus = OrderPaymentStatus.COBRADO,
+                            updatedAtMs = nowMs
+                        )
+                    )
                 }
                 val objetivo = when (estado) {
                     "cobrado" -> OrderStatus.ENTREGADO

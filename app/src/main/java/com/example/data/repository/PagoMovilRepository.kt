@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
  */
 class PagoMovilRepository(private val prefs: PreferencesManager) {
 
-    enum class Estado { APROBADO, NO_ENCONTRADO, ERROR, SIN_CONEXION }
+    enum class Estado { APROBADO, NO_ENCONTRADO, DATOS_INCOMPLETOS, ERROR, SIN_CONEXION }
 
     data class Resultado(
         val estado: Estado,
@@ -86,15 +86,88 @@ class PagoMovilRepository(private val prefs: PreferencesManager) {
 
     fun fechaDeHoy(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    /** Deja el importe con punto decimal y dos decimales, como pide el manual. */
-    fun formatearImporte(valor: Double): String = String.format(Locale.US, "%.2f", valor)
+    companion object {
+        /* El banco pide los campos tal cual el manual: cedula V27037606 (letra y numeros),
+           telefonos y referencia solo digitos, y el importe con punto y dos decimales.
+           Si algo se pego con puntos, guiones o espacios, se limpia aca antes de enviar. */
+        fun soloDigitos(valor: String): String = valor.replace("[^0-9]".toRegex(), "")
 
-    suspend fun verificar(consulta: PagoMovilConsulta): Resultado = withContext(Dispatchers.IO) {
+        fun cedulaLimpia(valor: String): String {
+            val limpio = valor.uppercase().replace("[^A-Z0-9]".toRegex(), "")
+            return if (limpio.isEmpty()) "" else if (limpio.first().isDigit()) "V$limpio" else limpio
+        }
+
+        fun importeDosDecimales(valor: Double): String = String.format(Locale.US, "%.2f", valor)
+
+        /** Deja la consulta como la pide el manual; null si falta algun dato obligatorio. */
+        fun normalizar(consulta: PagoMovilConsulta): PagoMovilConsulta? {
+            val cedula = cedulaLimpia(consulta.cedulaPagador)
+            val telPagador = soloDigitos(consulta.telefonoPagador)
+            val telDestino = soloDigitos(consulta.telefonoDestino)
+            val referencia = soloDigitos(consulta.referencia)
+            val banco = soloDigitos(consulta.bancoOrigen)
+            val importe = importeDosDecimales(consulta.importe.replace(",", ".").toDoubleOrNull() ?: 0.0)
+            val fecha = consulta.fechaPago.trim()
+            if (cedula.length < 7 || telPagador.length < 10 || telDestino.length < 10 ||
+                referencia.isEmpty() || banco.length != 4 || fecha.isEmpty()
+            ) return null
+            return consulta.copy(
+                cedulaPagador = cedula,
+                telefonoPagador = telPagador,
+                telefonoDestino = telDestino,
+                referencia = referencia,
+                importe = importe,
+                bancoOrigen = banco
+            )
+        }
+
+        /** Traduce la respuesta del banco. 1010 significa dos cosas distintas en el manual. */
+        fun interpretar(http: Int, cuerpo: PagoMovilRespuesta?, errorBody: String?): Resultado {
+            val code = cuerpo?.code
+            val mensaje = cuerpo?.message.orEmpty().ifBlank { errorBody.orEmpty().take(300) }
+            return when {
+                code == 1000 -> Resultado(
+                    Estado.APROBADO,
+                    mensaje.ifBlank { "Pago movil confirmado por el banco." },
+                    codigo = code,
+                    monto = cuerpo?.data?.amount,
+                    motivo = cuerpo?.data?.reason
+                )
+                // El manual usa 1010 para dos casos: el pago no existe o falto un dato
+                // obligatorio. Si el mensaje habla de datos mandatorios, el problema es
+                // del formulario, no del pago.
+                code == 1010 && mensaje.contains("mandatorio", ignoreCase = true) -> Resultado(
+                    Estado.DATOS_INCOMPLETOS,
+                    "El banco respondio que faltan datos obligatorios: $mensaje",
+                    codigo = code
+                )
+                code == 1010 -> Resultado(
+                    Estado.NO_ENCONTRADO,
+                    mensaje.ifBlank { "El banco no encontro ese pago movil." },
+                    codigo = code
+                )
+                code != null -> Resultado(Estado.ERROR, "El banco respondio codigo $code: $mensaje", codigo = code)
+                http == 401 -> Resultado(Estado.ERROR, "La API key fue rechazada: $mensaje")
+                http >= 400 -> Resultado(Estado.ERROR, "El banco rechazo la consulta (HTTP $http): $mensaje")
+                else -> Resultado(Estado.ERROR, mensaje.ifBlank { "Respuesta inesperada del banco (HTTP $http)." })
+            }
+        }
+    }
+
+    /** Deja el importe con punto decimal y dos decimales, como pide el manual. */
+    fun formatearImporte(valor: Double): String = importeDosDecimales(valor)
+
+    suspend fun verificar(consultaOriginal: PagoMovilConsulta): Resultado = withContext(Dispatchers.IO) {
         val endpoint = prefs.pagoMovilEndpoint.trim()
         val apiKey = prefs.pagoMovilApiKey.trim()
         if (endpoint.isBlank() || apiKey.isBlank()) {
             return@withContext Resultado(Estado.ERROR, "Falta configurar el endpoint o la API key de pago movil.")
         }
+        val consulta = normalizar(consultaOriginal)
+            ?: return@withContext Resultado(
+                Estado.DATOS_INCOMPLETOS,
+                "Faltan datos para consultar: cedula, telefono del pagador, telefono destino, referencia, fecha, importe y banco de origen."
+            )
 
         val intentos = listOf(endpoint, conOtroEsquema(endpoint)).filterNotNull().distinct()
         var ultimoError = ""
@@ -124,26 +197,4 @@ class PagoMovilRepository(private val prefs: PreferencesManager) {
         else -> null
     }
 
-    private fun interpretar(http: Int, cuerpo: PagoMovilRespuesta?, errorBody: String?): Resultado {
-        val code = cuerpo?.code
-        val mensaje = cuerpo?.message.orEmpty().ifBlank { errorBody.orEmpty().take(300) }
-        return when {
-            code == 1000 -> Resultado(
-                Estado.APROBADO,
-                mensaje.ifBlank { "Pago movil confirmado por el banco." },
-                codigo = code,
-                monto = cuerpo?.data?.amount,
-                motivo = cuerpo?.data?.reason
-            )
-            code == 1010 -> Resultado(
-                Estado.NO_ENCONTRADO,
-                mensaje.ifBlank { "El banco no encontro ese pago movil." },
-                codigo = code
-            )
-            code != null -> Resultado(Estado.ERROR, "El banco respondio codigo $code: $mensaje", codigo = code)
-            http == 401 -> Resultado(Estado.ERROR, "La API key fue rechazada: $mensaje")
-            http >= 400 -> Resultado(Estado.ERROR, "El banco rechazo la consulta (HTTP $http): $mensaje")
-            else -> Resultado(Estado.ERROR, mensaje.ifBlank { "Respuesta inesperada del banco (HTTP $http)." })
-        }
-    }
 }
