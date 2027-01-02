@@ -648,6 +648,10 @@ class ConversationalAssistantEngine(
                 val startArg = (args["startDate"] as? String).orEmpty().trim()
                 val endArg = (args["endDate"] as? String).orEmpty().trim()
                 val range = resolveDateRangeFromArgs(periodArg, startArg, endArg)
+                    ?: return mapOf(
+                        "found" to false,
+                        "message" to "No puedo ver ese período. Puedo consultar hoy, ayer, esta semana, este mes, un mes por nombre o una fecha dd/mm."
+                    )
                 val filtered = sales
                     .filter { it.timestamp in range.startMillis..range.endMillis }
                     .sortedByDescending { it.timestamp }
@@ -1132,7 +1136,14 @@ class ConversationalAssistantEngine(
                 val startArg = (args["startDate"] as? String).orEmpty().trim()
                 val endArg = (args["endDate"] as? String).orEmpty().trim()
                 val range = resolveDateRangeFromArgs(periodArg, startArg, endArg)
-                buildInvoicesByDateReply(sales, range, bcvRate)
+                if (range == null) {
+                    ProcessResult.DirectReply(
+                        "No puedo ver ese período. Puedo darte facturas de hoy, de ayer, de esta semana, de este mes, " +
+                            "de un mes por nombre (por ejemplo diciembre) o de una fecha concreta (dd/mm)."
+                    )
+                } else {
+                    buildInvoicesByDateReply(sales, range, bcvRate)
+                }
             }
             "inspectListedInvoice" -> {
                 val reference = (args["reference"] as? String).orEmpty().trim()
@@ -2230,7 +2241,11 @@ class ConversationalAssistantEngine(
         return DateRangeResult(start, end, "Este Mes")
     }
 
-    private fun resolveDateRangeFromArgs(periodArg: String, startArg: String, endArg: String): DateRangeResult {
+    /**
+     * El rango que pidio Oli. Devuelve null si el periodo no se entiende: en ese caso hay que decir
+     * que no se puede ver, no contestar con el rango de hoy como si fuera el pedido.
+     */
+    private fun resolveDateRangeFromArgs(periodArg: String, startArg: String, endArg: String): DateRangeResult? {
         if (startArg.isNotBlank()) {
             val startCal = parseExplicitDateCal(startArg)
             val endCal = if (endArg.isNotBlank()) parseExplicitDateCal(endArg) else startCal
@@ -2242,7 +2257,9 @@ class ConversationalAssistantEngine(
                 return DateRangeResult(minOf(s, e), maxOf(s, e), label)
             }
         }
-        return parseDateRangeFromText(periodArg.lowercase(Locale.ROOT)) ?: todayRange()
+        val texto = periodArg.lowercase(Locale.ROOT)
+        if (texto.isBlank()) return todayRange()
+        return parseDateRangeFromText(texto)
     }
 
     /** Los meses por nombre, para poder contestar "cuanto vendi en diciembre". */
