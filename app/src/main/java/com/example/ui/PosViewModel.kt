@@ -4699,23 +4699,60 @@ class PosViewModel(
         }
     }
 
+    /**
+     * Emite la factura en la impresora fiscal y actualiza la venta con lo que la impresora conteste.
+     *
+     * Sin confirmacion de la impresora no hay factura: si rechaza un comando, no contesta o no
+     * devuelve el numero de control, la venta queda PENDIENTE con el motivo, igual que cuando falla
+     * la imprenta digital. Nunca se marca emitida por haber mandado los comandos.
+     */
     fun printFiscalInvoice(
         context: android.content.Context,
         sale: Sale,
         items: List<SaleItem>
     ) {
-        if (!prefs.isFiscalPrinter || !isPrinterConfigured()) return
+        if (!prefs.isFiscalPrinter) return
         viewModelScope.launch {
-            try {
-                val printerManager = com.example.utils.ThermalPrinterManager(context)
-                val fiscalPayload = com.example.utils.FiscalPrinterHelper.buildFiscalInvoiceCommands(
-                    sale = sale,
-                    items = items,
-                    brand = prefs.fiscalPrinterBrand
+            val datos = com.example.fiscal.EmisionFiscalVenta.datos(
+                rifEmisor = prefs.storeRif,
+                razonSocial = prefs.storeName,
+                direccion = prefs.storeAddress,
+                telefono = prefs.storePhone,
+                cajero = sale.cashRegisterNumber.ifBlank { "00001" },
+                sale = sale,
+                items = items,
+                igtfBs = sale.igtfUsd * (if (sale.rateBcv > 0.001) sale.rateBcv else 1.0)
+            )
+            val emisor = com.example.fiscal.EmisorFiscal(
+                com.example.fiscal.TransporteUsbFiscal(
+                    context = context,
+                    vendorId = prefs.printerUsbVendorId,
+                    productId = prefs.printerUsbProductId
                 )
-                printerManager.printFiscalCommands(prefs, fiscalPayload)
-            } catch (e: Exception) {
-                android.util.Log.e("PosViewModel", "Error al enviar factura a la impresora fiscal: ${e.message}")
+            )
+            when (val resultado = emisor.emitir(datos)) {
+                is com.example.fiscal.EmisorFiscal.Resultado.Emitida -> {
+                    val actualizada = sale.copy(
+                        fiscalStatus = "EMITIDA",
+                        fiscalDocNumber = resultado.numeroDocumento,
+                        fiscalControlNumber = resultado.numeroControl,
+                        fiscalErrorMessage = "",
+                        fiscalAssignedAt = java.text.SimpleDateFormat("dd/MM/yyyy hh:mm a", java.util.Locale.US)
+                            .format(java.util.Date())
+                    )
+                    repository.updateSale(actualizada)
+                    cloudSyncRepository.enqueueSaleUpdate(actualizada)
+                    android.util.Log.i("Fiscal", "Venta #${sale.id} emitida en impresora fiscal. Control ${resultado.numeroControl}.")
+                }
+                is com.example.fiscal.EmisorFiscal.Resultado.Pendiente -> {
+                    val actualizada = sale.copy(
+                        fiscalStatus = "PENDIENTE",
+                        fiscalErrorMessage = resultado.motivo.take(400)
+                    )
+                    repository.updateSale(actualizada)
+                    cloudSyncRepository.enqueueSaleUpdate(actualizada)
+                    android.util.Log.w("Fiscal", "Venta #${sale.id} pendiente: ${resultado.motivo}")
+                }
             }
         }
     }

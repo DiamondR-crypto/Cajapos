@@ -73,13 +73,17 @@ object TicketUtils {
 
         // Header - Fiscal vs. Internal Control Notice
         paint.isFakeBoldText = true
-        if (prefs.isFiscalPrinter) {
+        // La leyenda fiscal y el numero de comprobante solo van cuando una impresora fiscal
+        // confirmo la emision y devolvio el numero de control. Antes se ponia por tener la casilla
+        // activada, con el id de la venta como numero: un comprobante fiscal inventado.
+        val controlConfirmado = sale.fiscalControlNumber.trim()
+        if (controlConfirmado.isNotBlank()) {
             paint.textSize = if (is80mm) 16f else 13f
-            val brand = prefs.fiscalPrinterBrand.ifBlank { "FISCAL" }
+            // El origen importa: no es lo mismo la impresora fiscal que la imprenta digital.
+            val brand = if (prefs.isFiscalPrinter) prefs.fiscalPrinterBrand.ifBlank { "FISCAL" } else "IMPRENTA DIGITAL"
             canvas.drawText("SENIAT - FACTURA FISCAL ($brand)", xCenter, y, paint)
             y += if (is80mm) 20f else 16f
-            val fiscalInvoiceStr = String.format(Locale.getDefault(), "COMPROBANTE FISCAL N°: %08d", sale.id)
-            canvas.drawText(fiscalInvoiceStr, xCenter, y, paint)
+            canvas.drawText("COMPROBANTE FISCAL N°: $controlConfirmado", xCenter, y, paint)
             y += if (is80mm) 22f else 18f
         } else {
             paint.textSize = if (is80mm) 14f else 11f

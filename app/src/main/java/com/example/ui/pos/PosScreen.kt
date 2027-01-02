@@ -1204,6 +1204,9 @@ colors = ButtonDefaults.outlinedButtonColors(
                 customerName = ""
                 customerDoc = ""
                 customerEmail = ""
+                // Si hay impresora fiscal activada, la factura se emite y solo queda EMITIDA cuando
+                // la impresora confirma con su numero de control.
+                viewModel.printFiscalInvoice(context, sale, items)
             }
         )
     }
