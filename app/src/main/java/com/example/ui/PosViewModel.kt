@@ -2404,7 +2404,7 @@ class PosViewModel(
                 )
                 val result = printerManager.printFiscalCommands(prefs, fiscalPayload, onStatus)
                 result.onSuccess {
-                    onResult(true, "¡Protocolo fiscal de ${prefs.fiscalPrinterBrand} verificado con éxito!")
+                    onResult(true, "Prueba enviada a la impresora. Esto no verifica emisión fiscal: la emisión por impresora física todavía no está implementada.")
                 }.onFailure { err ->
                     onResult(false, err.message ?: "Error en protocolo de impresora fiscal")
                 }

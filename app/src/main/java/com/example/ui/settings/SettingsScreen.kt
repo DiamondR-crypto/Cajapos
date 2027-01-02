@@ -4052,7 +4052,7 @@ fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
 
                 TermSection(
                     title = "2. Facturación Digital y Validez Legal",
-                    body = "El uso del sistema de facturación digital está sujeto a la legislación tributaria aplicable. **Sin una impresora fiscal homologada conectada o un usuario/API de Imprenta Digital activa, no se pueden emitir facturas legales válidas ante el ente fiscal**, emitiéndose en su lugar únicamente tickets de control interno, presupuestos o notas de entrega."
+                    body = "El uso del sistema de facturación digital está sujeto a la legislación tributaria aplicable. **Hoy las facturas fiscales se emiten únicamente con un usuario y una API de Imprenta Digital activos. La emisión por impresora fiscal física todavía no está implementada.** Sin imprenta digital activa, la app emite tickets de control interno, presupuestos o notas de entrega."
                 )
 
                 TermSection(

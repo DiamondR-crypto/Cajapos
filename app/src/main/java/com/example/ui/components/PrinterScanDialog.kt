@@ -377,7 +377,7 @@ colors = FilterChipDefaults.filterChipColors(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        if (isFiscalPrinter) "Emite facturas fiscales sin aviso no fiscal" else "Genera recibos internos de control de ventas",
+                                        if (isFiscalPrinter) "Todavía no emite fiscal: imprime el ticket interno" else "Genera recibos internos de control de ventas",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
