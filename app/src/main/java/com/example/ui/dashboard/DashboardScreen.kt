@@ -68,158 +68,51 @@ fun DashboardScreen(viewModel: PosViewModel) {
     val isUsingCustomMonth = dateFilter.preset == DateFilterPreset.THIS_MONTH
     val periodTitle = if (isUsingCustomMonth) monthTitle else dateFilter.label
 
-    // Filtered collections for the active date/range/month
-    val periodSales = remember(allSales, dateFilter) {
-        allSales.filter { dateFilter.matches(it.timestamp) }
-    }
-    val periodSaleIds = remember(periodSales) { periodSales.map { it.id }.toSet() }
-    val periodSaleItems = remember(allSaleItems, periodSaleIds) {
-        allSaleItems.filter { periodSaleIds.contains(it.saleId) }
-    }
-    val periodPurchaseInvoices = remember(allPurchaseInvoices, dateFilter) {
-        allPurchaseInvoices.filter { dateFilter.matches(it.timestamp) }
-    }
-
-    val casheaMetrics = remember(allSales, allCasheaSettlements, dateFilter) {
-        calculateCasheaMetrics(allSales, allCasheaSettlements, dateFilter)
-    }
-    val periodCasheaCommissionsUsd = casheaMetrics.periodCommissionUnrealizedUsd
-
-    // Financial Metrics (subtracting Cashea commissions from net revenue & profit)
-    // El IGTF (3%) se cobra pero no es ingreso del negocio: se muestra aparte y no suma.
-    val periodIgtfUsd = remember(periodSales) { periodSales.sumOf { it.igtfUsd } }
-    val grossRevenueUsd = remember(periodSales) { periodSales.sumOf { it.totalUsd - it.igtfUsd } }
-    val grossRevenueBs = remember(periodSales, effectiveRate) {
-        periodSales.sumOf { it.totalBs.let { bs -> if (bs > 0.001) bs else it.totalUsd * effectiveRate } }
-    }
-    val netRevenueUsd = remember(grossRevenueUsd, periodCasheaCommissionsUsd) {
-        grossRevenueUsd - periodCasheaCommissionsUsd
-    }
-    val netRevenueBs = netRevenueUsd * effectiveRate
-
-    val productMap = remember(allProducts) { allProducts.associateBy { it.id } }
-    val totalCogsUsd = remember(periodSaleItems, productMap) {
-        periodSaleItems.sumOf { item ->
-            val product = productMap[item.productId]
-            (product?.costPriceUsd ?: 0.0) * item.quantity
-        }
-    }
-
-    val grossProfitUsd = remember(netRevenueUsd, totalCogsUsd) { netRevenueUsd - totalCogsUsd }
-    val grossProfitMarginPct = remember(netRevenueUsd, grossProfitUsd) {
-        if (netRevenueUsd > 0.001) (grossProfitUsd / netRevenueUsd) * 100.0 else 0.0
-    }
-
-    val purchaseInvoicesCount = remember(periodPurchaseInvoices) { periodPurchaseInvoices.size }
-    val totalPurchasesSpentUsd = remember(periodPurchaseInvoices) { periodPurchaseInvoices.sumOf { it.totalAmount } }
-    val merchandiseInflowUnits = remember(periodPurchaseInvoices) {
-        periodPurchaseInvoices.sumOf { inv -> if (inv.description.contains("unid", ignoreCase = true)) 10.0 else 1.0 }
-    }
-
-    val inventoryValuation = remember(allProducts) { calculateInventoryValuation(allProducts) }
-    val totalAvailableStockUnits = inventoryValuation.totalStockUnits
-    val unitProductsCount = inventoryValuation.unitProductsCount
-    val netInvestedCapitalUsd = inventoryValuation.netInvestedCapitalUsd
-    val totalRetailInventoryValueUsd = inventoryValuation.totalRetailValueUsd
-    val netInvestedCapitalBs = netInvestedCapitalUsd * effectiveRate
-    val totalRetailInventoryValueBs = totalRetailInventoryValueUsd * effectiveRate
-    val projectedInventoryGainUsd = totalRetailInventoryValueUsd - netInvestedCapitalUsd
-    val projectedInventoryMarginPct = if (totalRetailInventoryValueUsd > 0.001) {
-        (projectedInventoryGainUsd / totalRetailInventoryValueUsd) * 100.0
-    } else 0.0
-
-    val recipeComboCount = remember(allProducts) { allProducts.count { it.isCombo || it.isRecipe } }
-
-    // Daily Bar Chart Buckets adapted to selected date range or month
-    val chartDayBuckets = remember(periodSales, dateFilter) {
-        val dayFmt = SimpleDateFormat("dd/MM", Locale.getDefault())
-        if (dateFilter.startTimestamp != null && dateFilter.endTimestamp != null) {
-            val startDay = DateFilterUtils.startOfDay(dateFilter.startTimestamp!!)
-            val endDay = DateFilterUtils.startOfDay(dateFilter.endTimestamp!!)
-            val daysCount = (((endDay - startDay) / (24L * 60 * 60 * 1000L)).toInt() + 1).coerceIn(1, 62)
-            val buckets = FloatArray(daysCount)
-            val labels = Array(daysCount) { "" }
-            val cal = Calendar.getInstance().apply { timeInMillis = startDay }
-            for (i in 0 until daysCount) {
-                labels[i] = dayFmt.format(cal.time)
-                cal.add(Calendar.DAY_OF_MONTH, 1)
-            }
-            for (sale in periodSales) {
-                val saleDay = DateFilterUtils.startOfDay(sale.timestamp)
-                val idx = ((saleDay - startDay) / (24L * 60 * 60 * 1000L)).toInt()
-                if (idx in 0 until daysCount) {
-                    buckets[idx] += sale.totalUsd.toFloat()
-                }
-            }
-            buckets.toList().zip(labels.toList())
-        } else {
-            val grouped = periodSales.groupBy { DateFilterUtils.startOfDay(it.timestamp) }
-                .toSortedMap()
-                .entries
-                .toList()
-                .takeLast(31)
-            if (grouped.isEmpty()) {
-                listOf(0f to "Sin datos")
-            } else {
-                grouped.map { (dayTs, daySales) ->
-                    daySales.sumOf { it.totalUsd }.toFloat() to dayFmt.format(Date(dayTs))
-                }
-            }
-        }
-    }
-
-    val topSellingProducts = remember(periodSaleItems) {
-        periodSaleItems.groupBy { it.productName }
-            .map { (name, items) ->
-                DashboardProductRank(
-                    productName = name,
-                    quantitySold = items.sumOf { it.quantity },
-                    totalRevenueUsd = items.sumOf { it.priceUsd * it.quantity }
-                )
-            }
-            .sortedByDescending { it.quantitySold }
-            .take(8)
-    }
-
-    val topFrequentCustomers = remember(periodSales) {
-        periodSales.filter { it.customerName.isNotBlank() && !it.customerName.contains("Consumidor", ignoreCase = true) }
-            .groupBy { if (it.customerDocument.isNotBlank()) it.customerDocument else it.customerName }
-            .map { (_, custSales) ->
-                val sample = custSales.first()
-                DashboardCustomerRank(
-                    customerName = sample.customerName,
-                    document = sample.customerDocument,
-                    transactionCount = custSales.size,
-                    totalSpentUsd = custSales.sumOf { it.totalUsd }
-                )
-            }
-            .sortedByDescending { it.transactionCount }
-            .take(6)
-    }
-
-    val paymentCashUsd = remember(periodSales) { periodSales.sumOf { it.paymentCashUsd } }
-    val paymentMobileBs = remember(periodSales) { periodSales.sumOf { it.paymentMobileBs } }
-    val paymentCardBs = remember(periodSales) { periodSales.sumOf { it.paymentCardBs } }
-    val paymentCasheaUsd = remember(periodSales) { periodSales.sumOf { it.paymentCasheaUsd } }
-    val paymentCashBs = remember(periodSales) { periodSales.sumOf { it.paymentCashBs } }
-    val paymentBiopagoBs = remember(periodSales) { periodSales.sumOf { it.paymentBiopagoBs } }
-    val paymentDivisasElectronicasUsd = remember(periodSales) {
-        periodSales.sumOf { it.paymentDivisasElectronicasUsd }
-    }
-    val paymentCreditUsd = remember(periodSales) { periodSales.sumOf { it.paymentCreditUsd } }
-
-    val paymentBreakdown = remember(paymentCashUsd, paymentMobileBs, paymentCardBs, paymentCasheaUsd, paymentCreditUsd, effectiveRate) {
-        mapOf(
-            "Efectivo USD" to paymentCashUsd,
-            "Pago Móvil" to (paymentMobileBs / effectiveRate),
-            "Punto de Venta" to (paymentCardBs / effectiveRate),
-            "Cashea" to paymentCasheaUsd,
-            "Efectivo Bs" to paymentCashBs / effectiveRate,
-            "Biopago" to paymentBiopagoBs / effectiveRate,
-            "Divisas Electrónicas" to paymentDivisasElectronicasUsd,
-            "Ventas a Crédito" to paymentCreditUsd
+    // Todos los numeros del periodo salen de ReporteGerencial: la pantalla muestra y Oli genera el
+    // PDF con la misma cuenta, sin una segunda copia.
+    val datos = remember(
+        allSales, allSaleItems, allProducts, allPurchaseInvoices, allCasheaSettlements, dateFilter, effectiveRate
+    ) {
+        ReporteGerencial.calcular(
+            allSales = allSales,
+            allSaleItems = allSaleItems,
+            allProducts = allProducts,
+            allPurchaseInvoices = allPurchaseInvoices,
+            allCasheaSettlements = allCasheaSettlements,
+            filtro = dateFilter,
+            tasa = effectiveRate
         )
     }
+    val periodSales = datos.periodSales
+    val periodSaleItems = datos.periodSaleItems
+    val periodPurchaseInvoices = datos.periodPurchaseInvoices
+    val periodIgtfUsd = datos.periodIgtfUsd
+    val grossRevenueUsd = datos.grossRevenueUsd
+    val grossRevenueBs = datos.grossRevenueBs
+    val periodCasheaCommissionsUsd = datos.periodCasheaCommissionsUsd
+    val netRevenueUsd = datos.netRevenueUsd
+    val netRevenueBs = datos.netRevenueBs
+    val totalCogsUsd = datos.totalCogsUsd
+    val grossProfitUsd = datos.grossProfitUsd
+    val grossProfitMarginPct = datos.grossProfitMarginPct
+    val purchaseInvoicesCount = datos.purchaseInvoicesCount
+    val totalPurchasesSpentUsd = datos.totalPurchasesSpentUsd
+    val merchandiseInflowUnits = datos.merchandiseInflowUnits
+    val inventoryValuation = datos.inventario
+    val totalAvailableStockUnits = datos.totalAvailableStockUnits
+    val unitProductsCount = datos.unitProductsCount
+    val netInvestedCapitalUsd = datos.netInvestedCapitalUsd
+    val totalRetailInventoryValueUsd = datos.totalRetailInventoryValueUsd
+    val netInvestedCapitalBs = datos.netInvestedCapitalBs
+    val totalRetailInventoryValueBs = datos.totalRetailInventoryValueBs
+    val projectedInventoryGainUsd = datos.projectedInventoryGainUsd
+    val projectedInventoryMarginPct = datos.projectedInventoryMarginPct
+    val recipeComboCount = datos.recipeComboCount
+    val chartDayBuckets = datos.chartDayBuckets
+    val topSellingProducts = datos.topSellingProducts
+    val topFrequentCustomers = datos.topFrequentCustomers
+    val paymentBreakdown = datos.paymentBreakdownUsd
+    val casheaMetrics = datos.cashea
 
     LazyColumn(
         modifier = Modifier
