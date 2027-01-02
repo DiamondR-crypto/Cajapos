@@ -1159,8 +1159,10 @@ fun MainApp(viewModel: PosViewModel) {
         }
 
         // Draggable floating assistant chat bubble positioned comfortably above interface buttons
+        val estadoLive by viewModel.geminiLiveStatus.collectAsStateWithLifecycle()
         DraggableAssistantBubble(
             canUseAssistant = canUseAssistant,
+            escuchando = estadoLive != com.example.utils.GeminiLiveStatus.DISCONNECTED,
             onOpenChat = { showAssistantChat = true }
         )
 
@@ -1193,6 +1195,7 @@ fun MainApp(viewModel: PosViewModel) {
                         }
                     }
                 },
+                onMinimize = { showAssistantChat = false },
                 onDismiss = { showAssistantChat = false }
             )
         }
@@ -1273,7 +1276,9 @@ fun FondoDeApp(
 @Composable
 fun DraggableAssistantBubble(
     canUseAssistant: Boolean,
-    onOpenChat: () -> Unit
+    onOpenChat: () -> Unit,
+    /** La sesion de voz sigue abierta aunque el chat este minimizado. */
+    escuchando: Boolean = false
 ) {
     if (!canUseAssistant) return
 
@@ -1351,6 +1356,18 @@ fun DraggableAssistantBubble(
                     tint = Color.White,
                     modifier = Modifier.size(26.dp)
                 )
+                // Punto verde: la sesion de voz sigue escuchando con el chat minimizado.
+                if (escuchando) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 6.dp, end = 6.dp)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF22C55E))
+                            .testTag("assistant_bubble_escuchando")
+                    )
+                }
             }
         }
     }

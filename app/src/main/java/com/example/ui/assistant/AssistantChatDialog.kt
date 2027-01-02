@@ -73,6 +73,7 @@ fun AssistantChatDialog(
     viewModel: PosViewModel,
     onNavigateToRoute: (String) -> Unit = {},
     onEjecutarAccion: (com.example.ui.navigation.OrdenApp) -> Unit = {},
+    onMinimize: () -> Unit = onDismiss,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -428,6 +429,20 @@ fun AssistantChatDialog(
                                     Icons.Filled.Refresh,
                                     contentDescription = "Reiniciar Chat",
                                     modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            // Minimizar deja el chat en la burbuja y no corta la conversacion en vivo.
+                            IconButton(
+                                onClick = onMinimize,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("assistant_minimize_button"),
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFF94A3B8))
+                            ) {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = "Minimizar a la burbuja",
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             IconButton(
