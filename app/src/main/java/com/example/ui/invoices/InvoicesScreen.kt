@@ -674,7 +674,7 @@ fun InvoicesScreen(
                                         )
 
                                         Text(
-                                            text = "${sale.customerName} (${sale.customerDocument})",
+                                            text = nombreConDocumento(sale.customerName, sale.customerDocument),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -944,7 +944,7 @@ fun InvoicesScreen(
                                             }
                                         )
 
-                                        Text("${note.customerName} (${note.customerDocument})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(nombreConDocumento(note.customerName, note.customerDocument), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
                                         ResponsiveActionRow(
                                             breakpoint = 290.dp,
@@ -1066,7 +1066,7 @@ fun InvoicesScreen(
                                                 }
                                             }
                                         )
-                                        Text("${quote.customerName} (${quote.customerDocument})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(nombreConDocumento(quote.customerName, quote.customerDocument), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         ResponsiveActionRow(
                                             breakpoint = 290.dp,
                                             content = {
@@ -1516,4 +1516,16 @@ private fun RetencionFiscalDialog(
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
+}
+
+/**
+ * El nombre del cliente con su documento, sin parentesis vacios.
+ *
+ * Hay ventas viejas guardadas sin nombre: antes se mostraban como "()", que parece un error de la
+ * app. Ahora dicen "Consumidor Final" y el documento solo aparece si existe.
+ */
+private fun nombreConDocumento(nombre: String, documento: String): String {
+    val nombreLimpio = nombre.trim().ifBlank { "Consumidor Final" }
+    val documentoLimpio = documento.trim()
+    return if (documentoLimpio.isBlank()) nombreLimpio else "$nombreLimpio ($documentoLimpio)"
 }

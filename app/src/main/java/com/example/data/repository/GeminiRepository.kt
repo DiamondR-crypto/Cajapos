@@ -416,6 +416,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             8. Lo que no sabes no lo afirmas: nada de compatibilidades, medidas ni especificaciones de productos sin respaldo. Si no tenes el dato, decilo en una linea y ofrece buscar o preguntar, en vez de suponer.
             9. Si ya diste un dato y despues resulta que no lo tenias, decilo claro en la misma respuesta y explica por que te corregis. Nunca cambies una respuesta a mitad de conversacion sin decir que estas corrigiendo lo anterior.
             10. Si no tenes el dato y la pregunta no es de la app ni de los datos de la tienda, usa 'buscarEnInternet' una vez y responde con lo que encuentres. Si la busqueda tampoco lo resuelve, decilo en una linea.
+            11. NUNCA inventes un numero del negocio. Ventas, facturas, totales, stock, clientes y deudas se contestan solo con lo que devuelva una consulta. Si no consultaste, no hay numero: deci que no podes verlo.
+            12. Si la consulta devuelve cero, distingui "no hay movimientos en ese periodo" de "no pude consultar". Nunca digas cero cuando en realidad no pudiste leer la base.
+            13. Los totales van con su periodo y su moneda, en dolares y en bolivares, como los muestra la pantalla de Facturas.
         """.trimIndent()
 
         // Dynamic block ALWAYS at the end

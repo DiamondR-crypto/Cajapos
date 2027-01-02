@@ -1792,7 +1792,15 @@ class ConversationalAssistantEngine(
         if (!mentionsInvoices) return null
         if (lower.contains("proveedor") || lower.contains("registrar")) return null
 
-        val range = parseDateRangeFromText(lower) ?: return null
+        val range = parseDateRangeFromText(lower)
+        if (range == null) {
+            // Antes esto devolvia null y la pregunta seguia hasta el modelo, que contestaba un numero
+            // inventado. Un cero suena a dato: mejor decir que no se puede ver ese periodo.
+            return ProcessResult.DirectReply(
+                "No puedo ver ese período. Puedo darte facturas de hoy, de ayer, de esta semana, de este mes, " +
+                    "de un mes por nombre (por ejemplo diciembre) o de una fecha concreta (dd/mm)."
+            )
+        }
         return buildInvoicesByDateReply(sales, range, bcvRate)
     }
 
@@ -1925,7 +1933,12 @@ class ConversationalAssistantEngine(
         val sb = StringBuilder()
         sb.append("$headerTitle\n")
         sb.append("• N° Factura: **#${invoice.id}** • Fecha: **$dateStr**\n")
-        sb.append("• Cliente: **${invoice.customerName}** (${invoice.customerDocument})\n")
+        val nombreCliente = invoice.customerName.trim().ifBlank { "Consumidor Final" }
+        val documentoCliente = invoice.customerDocument.trim()
+        sb.append(
+            "• Cliente: **$nombreCliente**" +
+                if (documentoCliente.isBlank()) "\n" else " ($documentoCliente)\n"
+        )
         if (invoice.cashierName.isNotBlank()) {
             val cajaInfo = if (invoice.cashRegisterNumber.isNotBlank()) " • Caja ${invoice.cashRegisterNumber}" else ""
             sb.append("• Cajero: ${invoice.cashierName}$cajaInfo\n")
@@ -2232,6 +2245,12 @@ class ConversationalAssistantEngine(
         return parseDateRangeFromText(periodArg.lowercase(Locale.ROOT)) ?: todayRange()
     }
 
+    /** Los meses por nombre, para poder contestar "cuanto vendi en diciembre". */
+    private val nombresDeMes = listOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+    )
+
     private fun parseDateRangeFromText(lower: String): DateRangeResult? {
         if (lower.contains("hoy")) return todayRange()
         if (lower.contains("anteayer") || lower.contains("antes de ayer")) {
@@ -2248,6 +2267,28 @@ class ConversationalAssistantEngine(
         }
         if (lower.contains("mes")) {
             return currentMonthRange()
+        }
+
+        // Un mes por nombre ("diciembre", "marzo de 2026"). Sin año, se toma el mas reciente que ya
+        // paso: hoy en enero, "diciembre" es el de diciembre del año pasado, no el que viene.
+        nombresDeMes.forEachIndexed { indice, nombre ->
+            if (!lower.contains(nombre)) return@forEachIndexed
+            val anioExplicito = Regex("""\b(\d{4})\b""").find(lower)?.groupValues?.get(1)?.toIntOrNull()
+            val ahora = Calendar.getInstance()
+            val anio = anioExplicito ?: run {
+                val mesActual = ahora.get(Calendar.MONTH)
+                if (indice <= mesActual) ahora.get(Calendar.YEAR) else ahora.get(Calendar.YEAR) - 1
+            }
+            val desde = Calendar.getInstance().apply {
+                set(Calendar.YEAR, anio)
+                set(Calendar.MONTH, indice)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }
+            val hasta = (desde.clone() as Calendar).apply {
+                set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            }
+            val etiqueta = nombre.replaceFirstChar { it.uppercase() } + " " + anio
+            return DateRangeResult(startOfDayMillis(desde), endOfDayMillis(hasta), etiqueta)
         }
 
         val dateMatches = Regex("(\\d{1,2})[/-](\\d{1,2})(?:[/-](\\d{2,4}))?").findAll(lower).toList()
