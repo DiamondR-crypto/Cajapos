@@ -1181,7 +1181,9 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             .ifBlank { "Equipo" }
         val dto = SupaChatDevice(id = id, ownerEmail = ownerEmail.lowercase(), name = nombre.take(60))
         scope.launch {
-            outboxHelper.enqueueUpsert("chat_devices", id, json.encodeToString(dto))
+            // Solo se crea si falta: si el dueno ya le cambio el nombre o la foto desde NOMA Chat,
+            // la app del POS no se los pisa en cada arranque.
+            outboxHelper.enqueueUpsert("chat_devices", id, json.encodeToString(dto), ignoreDuplicates = true)
             flushPendingWrites(ignoreBackoff = true)
         }
     }
