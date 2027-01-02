@@ -327,6 +327,17 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             parameters = null
         ),
         FunctionDeclaration(
+            name = "buscarEnInternet",
+            description = "Busca en internet cuando no tenés el dato: compatibilidades, medidas, especificaciones, precios de mercado, normativas o noticias. Usala una sola vez y solo si la pregunta no es sobre la app ni sobre los datos de la tienda.",
+            parameters = FunctionParameters(
+                type = "OBJECT",
+                properties = mapOf(
+                    "consulta" to PropertySchema(type = "STRING", description = "La consulta concreta, corta, en español")
+                ),
+                required = listOf("consulta")
+            )
+        ),
+        FunctionDeclaration(
             name = "navigateToModule",
             description = "Navega a una pantalla o módulo específico de la aplicación NOMA Suite.",
             parameters = FunctionParameters(
@@ -402,6 +413,9 @@ class GeminiRepository(private val prefs: PreferencesManager? = null) {
             5. Finanzas/Inventario: 'queryCasheaStatus', 'queryPendingCredits', 'queryExpensesSummary', 'getInventoryValuation', 'queryLowStock', 'queryInventory', 'queryQuotes', 'queryCustomers', 'addStock', 'registerCustomer', 'registerExpense', 'registerPurchaseInvoice', 'updateBcvRate', 'navigateToModule'.
             6. Pantallas: 'navigateToModule' abre cualquiera de las pantallas del MAPA DE LA APP que va abajo.
             7. Lo que no esta en el mapa no existe: no lo inventes ni lo niegues, deci que no lo encontras y ofrece lo parecido que si este. Nunca mandes al navegador, al menu de Android ni a otro sistema.
+            8. Lo que no sabes no lo afirmas: nada de compatibilidades, medidas ni especificaciones de productos sin respaldo. Si no tenes el dato, decilo en una linea y ofrece buscar o preguntar, en vez de suponer.
+            9. Si ya diste un dato y despues resulta que no lo tenias, decilo claro en la misma respuesta y explica por que te corregis. Nunca cambies una respuesta a mitad de conversacion sin decir que estas corrigiendo lo anterior.
+            10. Si no tenes el dato y la pregunta no es de la app ni de los datos de la tienda, usa 'buscarEnInternet' una vez y responde con lo que encuentres. Si la busqueda tampoco lo resuelve, decilo en una linea.
         """.trimIndent()
 
         // Dynamic block ALWAYS at the end

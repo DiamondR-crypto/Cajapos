@@ -8,6 +8,7 @@ import com.example.data.local.Sale
 import com.example.data.local.SaleItem
 import com.example.data.repository.GeminiRepository
 import com.example.ui.assistant.ConversationalAssistantEngine
+import com.example.ui.components.DateFilterUtils
 import com.example.ui.assistant.PendingAssistantAction
 import com.example.ui.assistant.ProcessResult
 import kotlinx.coroutines.runBlocking
@@ -329,20 +330,29 @@ class ConversationalAssistantEngineTest {
         assertTrue(lastText.contains("Cashea"))
 
         // 2. Date summary (hoy) -> numbered list (#102 first, #101 second)
-        val listResult = engine.processMessage(
-            rawText = "Resumen de facturas de hoy",
-            currentPendingAction = null,
-            products = emptyList(),
-            suppliers = emptyList(),
-            sales = sales,
-            bcvRate = 50.0,
-            todaySalesTotalUsd = 35.0,
-            todaySalesTotalBs = 1750.0,
-            todaySalesCount = 2,
-            saleItems = saleItems
-        )
-        assertTrue(listResult is ProcessResult.DirectReply)
-        val listText = (listResult as ProcessResult.DirectReply).text
+        // Si el reloj cruza la medianoche justo entre armar las ventas y preguntar, "hoy" cambia y
+        // las dos ventas quedan de ayer. Se rearma una vez con el dia nuevo y se vuelve a preguntar.
+        var listText = ""
+        var intento = 0
+        while (intento < 3) {
+            val diaAntes = DateFilterUtils.startOfDay(System.currentTimeMillis())
+            val listResult = engine.processMessage(
+                rawText = "Resumen de facturas de hoy",
+                currentPendingAction = null,
+                products = emptyList(),
+                suppliers = emptyList(),
+                sales = sales,
+                bcvRate = 50.0,
+                todaySalesTotalUsd = 35.0,
+                todaySalesTotalBs = 1750.0,
+                todaySalesCount = 2,
+                saleItems = saleItems
+            )
+            assertTrue(listResult is ProcessResult.DirectReply)
+            listText = (listResult as ProcessResult.DirectReply).text
+            if (DateFilterUtils.startOfDay(System.currentTimeMillis()) == diaAntes) break
+            intento++
+        }
         assertTrue(listText.contains("2 factura(s)"))
         assertTrue(listText.contains("#102"))
         assertTrue(listText.contains("#101"))

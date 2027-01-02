@@ -382,6 +382,27 @@ class ConversationalAssistantEngine(
             is AssistantApiResponse.Message -> ProcessResult.DirectReply(apiResult.text)
             is AssistantApiResponse.Error -> ProcessResult.DirectReply(apiResult.errorMessage)
             is AssistantApiResponse.Function -> {
+                // Busqueda pedida por Oli cuando no tiene el dato (compatibilidades, medidas,
+                // especificaciones). Se resuelve aca porque necesita el repositorio y el permiso.
+                if (apiResult.functionName in setOf("buscarEnInternet", "searchWeb", "webSearch")) {
+                    val consulta = (apiResult.args["consulta"] as? String)
+                        ?: (apiResult.args["query"] as? String)
+                        ?: trimmed
+                    if (!allowWebSearch) {
+                        return ProcessResult.DirectReply("No tengo búsqueda web en tu licencia.")
+                    }
+                    val bloqueo = beforeCloudCall?.invoke()
+                    if (bloqueo != null) {
+                        return ProcessResult.DirectReply(bloqueo)
+                    }
+                    return when (val web = geminiRepository.searchWeb(userPrompt = consulta, bcvRate = bcvRate)) {
+                        is AssistantApiResponse.Message -> ProcessResult.DirectReply(web.text)
+                        is AssistantApiResponse.Error -> ProcessResult.DirectReply(web.errorMessage)
+                        is AssistantApiResponse.Function -> ProcessResult.DirectReply(
+                            "Busqué y no encontré el dato. Si me decís la marca y el modelo exactos, lo intento de nuevo."
+                        )
+                    }
+                }
                 handleGeminiFunctionCall(
                     name = apiResult.functionName,
                     args = apiResult.args,
