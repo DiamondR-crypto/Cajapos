@@ -173,8 +173,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        // El rol interno sigue siendo ORDERS: solo cambia como se muestra.
-                                        val roleDisplay = if (user.role.equals("ORDERS", ignoreCase = true)) "Vendedor" else user.role
+                                        val roleDisplay = if (user.role.equals("ORDERS", ignoreCase = true)) ordersLabel else user.role
                                         Text("Rol: $roleDisplay", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -388,7 +387,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                             onDismissRequest = { roleExpanded = false }
                         ) {
                             roles.forEach { r ->
-                                val roleItemLabel = if (r.equals("ORDERS", ignoreCase = true)) "Vendedor" else r
+                                val roleItemLabel = if (r.equals("ORDERS", ignoreCase = true)) ordersLabel else r
                                 DropdownMenuItem(
                                     text = { Text(roleItemLabel) },
                                     onClick = {
@@ -493,7 +492,7 @@ fun UsersScreen(viewModel: PosViewModel) {
                     val isOrdersRole = selectedRole.equals("ORDERS", ignoreCase = true)
                     if (isOrdersRole) {
                         Text(
-                            text = "El rol Vendedor solo entra a $ordersLabel: arma los pedidos y no cobra ni factura. El cobro queda para el cajero.",
+                            text = "El rol $ordersLabel tiene acceso exclusivo al módulo de $ordersLabel.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
