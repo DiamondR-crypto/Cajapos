@@ -322,7 +322,8 @@ fun InvoicesScreen(
                     modifier = Modifier.testTag("filtro_imprenta_chip"),
                     label = {
                         Text(
-                            "Imprenta: $pendientesCount pendientes, $fallidasCount fallidas",
+                            "Imprenta: ${pluralCorto(pendientesCount, "pendiente", "pendientes")}, " +
+                                pluralCorto(fallidasCount, "fallida", "fallidas"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1535,3 +1536,7 @@ private fun nombreConDocumento(nombre: String, documento: String): String {
     val documentoLimpio = documento.trim()
     return if (documentoLimpio.isBlank()) nombreLimpio else "$nombreLimpio ($documentoLimpio)"
 }
+
+/** "1 pendiente" / "3 pendientes": la etiqueta del filtro se lee bien con cualquier cantidad. */
+private fun pluralCorto(cantidad: Int, singular: String, varios: String): String =
+    if (cantidad == 1) "1 $singular" else "$cantidad $varios"

@@ -23,7 +23,9 @@ import com.example.ui.FondoDeApp
 import com.example.ui.PosViewModel
 import com.example.ui.invoices.InvoicesScreen
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,6 +124,14 @@ class CapturasFacturasTest {
             FirestoreSyncRepository(repositorio, contexto)
         )
         shadowOf(Looper.getMainLooper()).idle()
+
+        // La pantalla lee el estado del ViewModel, que arranca vacio y se llena cuando Room emite.
+        // Sin esta espera la captura puede salir con la lista vacia y no probaria nada.
+        runBlocking {
+            withTimeout(10_000) {
+                viewModel.allSalesIncludingVoided.first { it.size >= 3 }
+            }
+        }
     }
 
     private fun capturar(nombre: String, contenido: @Composable () -> Unit) {
