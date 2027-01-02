@@ -63,10 +63,16 @@ object EjecutorAcciones {
         }
     }
 
-    /** Si Oli puede ejecutar esta accion sin ayuda de la persona. */
-    fun puedeEjecutar(accion: AccionApp): Boolean =
-        accion.tipo == TipoAccion.EJECUTAR &&
-            (manejadores.containsKey(accion.id) || accion.funcion != null)
+    /**
+     * Si Oli puede ejecutar esta accion sin ayuda de la persona: navegar siempre que tenga su
+     * manejador, ejecutar si tiene manejador o una funcion de Oli que ya lo hace. Las consultas y
+     * las informativas no se disparan desde aca.
+     */
+    fun puedeEjecutar(accion: AccionApp): Boolean = when (accion.tipo) {
+        TipoAccion.NAVEGAR -> manejadores.containsKey(accion.id)
+        TipoAccion.EJECUTAR -> manejadores.containsKey(accion.id) || accion.funcion != null
+        TipoAccion.CONSULTAR, TipoAccion.INFORMATIVA -> false
+    }
 
     /** Resuelve una accion por id. Devuelve null si no se puede ejecutar o no existe. */
     fun ejecutar(id: String, args: Map<String, Any> = emptyMap()): OrdenApp? {
@@ -75,12 +81,20 @@ object EjecutorAcciones {
         return manejadores[id]?.invoke(args)
     }
 
-    /** La accion que corresponde a una frase dicha, si alguna coincide. */
+    /**
+     * La accion que corresponde a una frase dicha, si alguna coincide.
+     *
+     * Gana la frase mas larga: "exportar el dashboard" tiene que poder mas que "dashboard", que es
+     * solo abrir la pantalla.
+     */
     fun porFrase(frase: String): AccionApp? {
         val limpio = frase.trim().lowercase()
         if (limpio.isBlank()) return null
         return AccionesApp.todas
             .filter { puedeEjecutar(it) }
-            .firstOrNull { accion -> accion.frases.any { limpio.contains(it.lowercase()) } }
+            .flatMap { accion -> accion.frases.map { it.lowercase() to accion } }
+            .filter { (texto, _) -> limpio.contains(texto) }
+            .maxByOrNull { (texto, _) -> texto.length }
+            ?.second
     }
 }

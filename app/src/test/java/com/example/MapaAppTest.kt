@@ -135,8 +135,14 @@ class MapaAppTest {
     }
 
     @Test
+    fun `navegar es ejecutable y una informativa no`() {
+        assertTrue(EjecutorAcciones.puedeEjecutar(AccionesApp.porId("abrir_inicio")!!))
+        assertFalse(EjecutorAcciones.puedeEjecutar(AccionesApp.porId("cobrar_venta")!!))
+    }
+
+    @Test
     fun `una frase que no existe no devuelve accion`() {
         assertNull(EjecutorAcciones.porFrase("mandame la factura por fax a la luna"))
-        assertFalse(EjecutorAcciones.puedeEjecutar(AccionesApp.porId("abrir_inicio")!!))
+        assertFalse(EjecutorAcciones.puedeEjecutar(AccionesApp.porId("anular_venta")!!))
     }
 }
