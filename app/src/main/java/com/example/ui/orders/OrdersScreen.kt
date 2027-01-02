@@ -153,7 +153,8 @@ fun OrdersScreen(
     Scaffold(
         containerColor = Color.Transparent,
         floatingActionButton = {
-            if (!isOrdersOnlyRole && canCharge) {
+            // El vendedor (rol de solo pedidos) tambien crea pedidos: lo que no puede es cobrar.
+            if (canCharge || isOrdersOnlyRole) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreateManualDialog = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
