@@ -973,20 +973,34 @@ fun MainApp(viewModel: PosViewModel) {
                             onReporteAbierto = { reportePendiente = null }
                         )
                     }
-                    composable(Screen.Inventory.route) { InventoryScreen(viewModel) }
+                    composable(Screen.Inventory.route) {
+                        InventoryScreen(
+                            viewModel = viewModel,
+                            abrirReporte = reportePendiente == com.example.ui.navigation.ReporteApp.INVENTARIO,
+                            onReporteAbierto = { reportePendiente = null }
+                        )
+                    }
                     composable(Screen.Invoices.route) {
                         InvoicesScreen(
                             viewModel = viewModel,
                             busquedaInicial = busquedaFacturasPendiente,
                             abrirImprenta = pestanaImprentaPendiente,
+                            abrirReporte = reportePendiente == com.example.ui.navigation.ReporteApp.VENTAS,
                             onFiltroAplicado = {
                                 busquedaFacturasPendiente = null
                                 pestanaImprentaPendiente = false
-                            }
+                            },
+                            onReporteAbierto = { reportePendiente = null }
                         )
                     }
                     composable(Screen.Cashea.route) { CasheaScreen(viewModel) }
-                    composable(Screen.PosTerminals.route) { PosTerminalRecordsScreen(viewModel) }
+                    composable(Screen.PosTerminals.route) {
+                        PosTerminalRecordsScreen(
+                            viewModel = viewModel,
+                            abrirReporte = reportePendiente == com.example.ui.navigation.ReporteApp.PUNTOS_DE_VENTA,
+                            onReporteAbierto = { reportePendiente = null }
+                        )
+                    }
                     composable(Screen.Expenses.route) { ExpensesScreen(viewModel) }
                     composable(Screen.Withholdings.route) { WithholdingsScreen(viewModel) }
                     composable(Screen.Summary.route) {
@@ -1189,7 +1203,9 @@ fun MainApp(viewModel: PosViewModel) {
                             val ruta = when (orden.reporte) {
                                 com.example.ui.navigation.ReporteApp.DASHBOARD -> Screen.Dashboard.route
                                 com.example.ui.navigation.ReporteApp.RESUMEN -> Screen.Summary.route
-                                else -> Screen.Home.route
+                                com.example.ui.navigation.ReporteApp.INVENTARIO -> Screen.Inventory.route
+                                com.example.ui.navigation.ReporteApp.PUNTOS_DE_VENTA -> Screen.PosTerminals.route
+                                com.example.ui.navigation.ReporteApp.VENTAS -> Screen.Invoices.route
                             }
                             navigateToRoute(ruta)
                         }

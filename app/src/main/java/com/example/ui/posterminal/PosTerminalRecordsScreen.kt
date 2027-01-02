@@ -36,7 +36,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
+fun PosTerminalRecordsScreen(
+    viewModel: PosViewModel,
+    abrirReporte: Boolean = false,
+    onReporteAbierto: () -> Unit = {}
+) {
     val context = LocalContext.current
     val allRecords by viewModel.allPosTerminalRecords.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
@@ -49,6 +53,14 @@ fun PosTerminalRecordsScreen(viewModel: PosViewModel) {
     var editingRecord by remember { mutableStateOf<PosTerminalRecord?>(null) }
     var recordToDelete by remember { mutableStateOf<PosTerminalRecord?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
+
+    // Si Oli pidio el PDF de los registros, se abre el dialogo de exportar.
+    LaunchedEffect(abrirReporte) {
+        if (abrirReporte) {
+            showExportDialog = true
+            onReporteAbierto()
+        }
+    }
 
     val filteredRecords = remember(allRecords, dateFilter, searchQuery, selectedStatusFilter) {
         val q = searchQuery.trim()

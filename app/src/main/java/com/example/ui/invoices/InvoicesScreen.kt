@@ -51,7 +51,9 @@ fun InvoicesScreen(
     viewModel: PosViewModel,
     busquedaInicial: String? = null,
     abrirImprenta: Boolean = false,
-    onFiltroAplicado: () -> Unit = {}
+    abrirReporte: Boolean = false,
+    onFiltroAplicado: () -> Unit = {},
+    onReporteAbierto: () -> Unit = {}
 ) {
     val context = LocalContext.current
     // Se incluyen las anuladas para poder verlas marcadas en la lista; los totales usan solo las activas.
@@ -107,6 +109,14 @@ fun InvoicesScreen(
     // Buscador: por nombre de cliente o por numero de factura. Se aplica a lo que muestra la
     // pestaña de facturas y a la de pendientes de imprenta.
     var busquedaFacturas by remember { mutableStateOf("") }
+
+    // Si Oli pidio el reporte de ventas del periodo, se abre su dialogo.
+    LaunchedEffect(abrirReporte) {
+        if (abrirReporte) {
+            showPeriodReportPdfDialog = true
+            onReporteAbierto()
+        }
+    }
 
     // Si Oli pidio buscar algo o abrir la pestaña de imprenta, se aplica al entrar.
     LaunchedEffect(busquedaInicial, abrirImprenta) {

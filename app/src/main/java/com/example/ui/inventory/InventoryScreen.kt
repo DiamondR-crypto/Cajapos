@@ -59,7 +59,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun InventoryScreen(viewModel: PosViewModel) {
+fun InventoryScreen(
+    viewModel: PosViewModel,
+    abrirReporte: Boolean = false,
+    onReporteAbierto: () -> Unit = {}
+) {
     val context = LocalContext.current
     val products by viewModel.allProducts.collectAsStateWithLifecycle()
     val purchaseInvoices by viewModel.allPurchaseInvoices.collectAsStateWithLifecycle()
@@ -79,6 +83,14 @@ fun InventoryScreen(viewModel: PosViewModel) {
     var showLicenseDialog by remember { mutableStateOf(false) }
     var showLimitReachedDialog by remember { mutableStateOf(false) }
     var showImportExportDialog by remember { mutableStateOf(false) }
+
+    // Si Oli pidio el PDF del inventario, se abre el dialogo de exportar.
+    LaunchedEffect(abrirReporte) {
+        if (abrirReporte) {
+            showImportExportDialog = true
+            onReporteAbierto()
+        }
+    }
     var showInventoryPdfDialog by remember { mutableStateOf(false) }
 
     var showAddDialog by remember { mutableStateOf(false) }
