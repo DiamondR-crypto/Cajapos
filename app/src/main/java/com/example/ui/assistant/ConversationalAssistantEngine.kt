@@ -1800,7 +1800,10 @@ class ConversationalAssistantEngine(
         val mentionsInvoices = lower.contains("facturas") ||
             (lower.contains("factura") && (lower.contains("resumen") || lower.contains("del ") || lower.contains("de hoy") ||
                 lower.contains("de ayer") || lower.contains("semana") || lower.contains("mes") || lower.contains("entre") || lower.contains("rango")))
-        if (!mentionsInvoices) return null
+        // "cuanto vendi en diciembre" es la misma pregunta que el resumen de facturas de ese mes.
+        val mentionsSales = lower.contains("vendí") || lower.contains("vendi") ||
+            lower.contains("vendido") || lower.contains("ventas")
+        if (!mentionsInvoices && !mentionsSales) return null
         if (lower.contains("proveedor") || lower.contains("registrar")) return null
 
         val range = parseDateRangeFromText(lower)
@@ -2282,7 +2285,9 @@ class ConversationalAssistantEngine(
             val startCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -6) }
             return DateRangeResult(startOfDayMillis(startCal), todayRange().endMillis, "Últimos 7 días")
         }
-        if (lower.contains("mes")) {
+        // "mes" como palabra suelta: "trimestre" tambien contiene "mes" y se contestaba como si
+        // fuera este mes, con los numeros de hoy.
+        if (Regex("""\bmes\b""").containsMatchIn(lower)) {
             return currentMonthRange()
         }
 
