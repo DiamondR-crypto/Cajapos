@@ -168,8 +168,12 @@ class CapturasFacturasTest {
             }
         }
         actividad.setContentView(vista)
-        shadowOf(Looper.getMainLooper()).idle()
-        shadowOf(Looper.getMainLooper()).idle()
+        // Robolectric no avanza solo: se bombean varios cuadros para que los LaunchedEffect de la
+        // pantalla (abrir la pestaña de imprenta, aplicar la busqueda inicial) corran antes de la foto.
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(16)
+        }
 
         val decor = actividad.window.decorView
         val metricas = actividad.resources.displayMetrics
