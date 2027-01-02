@@ -38,6 +38,30 @@ fun DispositivoUsuarioDialog(
         onDismissRequest = {},
         title = { Text("¿Quién usará este dispositivo?", fontWeight = FontWeight.Bold) },
         text = {
+            ContenidoUsuarioDispositivo(
+                sugerencias = sugerencias,
+                nombre = nombre,
+                onNombreChange = { nombre = it }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onGuardar(nombre) }, enabled = nombre.isNotBlank()) {
+                Text("Guardar")
+            }
+        }
+    )
+}
+
+/**
+ * El cuerpo del popup, aparte del dialogo: asi se puede dibujar y mirar en una captura, porque
+ * el dialogo se pinta en su propia ventana y no sale en la captura de la pantalla.
+ */
+@Composable
+fun ContenidoUsuarioDispositivo(
+    sugerencias: List<String>,
+    nombre: String,
+    onNombreChange: (String) -> Unit
+) {
             Column {
                 Text(
                     "Se pregunta una sola vez. El nombre queda guardado con este equipo y es el que aparece en el chat de la tienda.",
@@ -46,7 +70,7 @@ fun DispositivoUsuarioDialog(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = nombre,
-                    onValueChange = { nombre = it.take(60) },
+                    onValueChange = { onNombreChange(it.take(60)) },
                     label = { Text("Nombre del equipo o de quien lo usa") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dispositivo_usuario")
@@ -67,17 +91,10 @@ fun DispositivoUsuarioDialog(
                             else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { nombre = sugerencia }
+                                .clickable { onNombreChange(sugerencia) }
                                 .padding(vertical = 8.dp)
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onGuardar(nombre) }, enabled = nombre.isNotBlank()) {
-                Text("Guardar")
-            }
-        }
-    )
 }

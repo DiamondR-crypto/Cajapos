@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,7 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import com.example.ui.components.DispositivoUsuarioDialog
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.ContenidoUsuarioDispositivo
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -70,14 +81,35 @@ class CapturasDispositivoTest {
     @Test
     @Config(sdk = [34], qualifiers = "w411dp-h891dp-port-xxhdpi")
     fun popupEnTelefono() = capturar("dispositivo-usuario-411x891.png") {
+        // El dialogo se pinta en su propia ventana y no sale en la captura de la pantalla: se
+        // dibuja el mismo cuerpo, en una tarjeta con el ancho que usa el dialogo en un telefono.
         Box(
             modifier = Modifier.fillMaxSize().background(Color(0xFFDCE3EA)),
             contentAlignment = Alignment.Center
         ) {
-            DispositivoUsuarioDialog(
-                sugerencias = listOf("Caja 1", "María", "José"),
-                onGuardar = {}
-            )
+            Surface(
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(24.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text("¿Quién usará este dispositivo?", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+                    ContenidoUsuarioDispositivo(
+                        sugerencias = listOf("Caja 1", "María", "José"),
+                        nombre = "Caja 1",
+                        onNombreChange = {}
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+                    Text(
+                        "Guardar",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1B5E20),
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
         }
     }
 }
