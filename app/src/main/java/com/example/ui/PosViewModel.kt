@@ -3368,45 +3368,29 @@ class PosViewModel(
         _avisoTasaBcv.value = null
     }
 
+    /**
+     * Al entrar se consulta la tasa en vivo (antes se hacia una vez por dia y quedaba una tasa
+     * vieja todo el dia). Si falla, no se usa la vieja: se avisa y se pide a mano.
+     */
     private fun checkAndForceDailyBcvRateUpdate() {
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val lastUpdate = prefs.lastBcvAutoUpdateTimestamp
-            val oneDayMs = 24 * 60 * 60 * 1000L
-            if (lastUpdate == 0L || (now - lastUpdate) > oneDayMs) {
-                try {
-                    val rate = repository.getBcvRate()
-                    if (rate > 0) {
-                        _bcvRate.value = rate
-                        prefs.lastBcvRate = rate.toFloat()
-                        prefs.lastBcvAutoUpdateTimestamp = now
-                        if (prefs.lastBcvRateFromNetwork) {
-                            android.util.Log.i("PosViewModel", "Tasa BCV actualizada: $rate (valor ${prefs.lastBcvRateDate})")
-                        } else {
-                            // Quedo la tasa vieja: se avisa en vez de mostrarla como si fuera de hoy.
-                            _avisoTasaBcv.value =
-                                "No se pudo consultar la tasa del BCV. Se está usando la última conocida" +
-                                    (if (prefs.lastBcvRateDate.isNotBlank()) " (valor ${prefs.lastBcvRateDate})" else "") + "."
-                        }
-                    }
-                } catch (e: Throwable) {
-                    android.util.Log.w("PosViewModel", "No se pudo actualizar tasa BCV automáticamente al ingresar: ${e.message}")
-                }
+            val rate = tasaEnVivo()
+            if (rate != null) {
+                prefs.lastBcvAutoUpdateTimestamp = System.currentTimeMillis()
+                android.util.Log.i("PosViewModel", "Tasa BCV consultada: $rate (valor ${prefs.lastBcvRateDate})")
             }
         }
     }
 
     fun forceVerifyBcvRateOnEntry(context: android.content.Context) {
         viewModelScope.launch {
-            val rate = repository.fetchLatestBcvRateOrNull()
+            val rate = tasaEnVivo()
             if (rate != null) {
-                _bcvRate.value = rate
-                prefs.lastBcvRate = rate.toFloat()
                 prefs.lastBcvAutoUpdateTimestamp = System.currentTimeMillis()
             } else {
                 android.widget.Toast.makeText(
                     context.applicationContext,
-                    "Error de verificación: no se pudo obtener la tasa BCV más reciente.",
+                    "No se pudo consultar la tasa del BCV. Escribila a mano para cobrar en bolívares.",
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
@@ -3483,24 +3467,58 @@ class PosViewModel(
         }
     }
 
-    fun refreshRate() {
-        viewModelScope.launch {
-            try {
-                val rate = repository.getBcvRate()
-                if (rate > 0) {
-                    _bcvRate.value = rate
-                    prefs.lastBcvRate = rate.toFloat()
-                }
-            } catch (e: Throwable) {
-                android.util.Log.d("PosViewModel", "No se pudo actualizar tasa BCV remota: ${e.message}")
-            }
+    /** Cuanto vale una tasa consultada antes de volver a preguntar: 5 minutos. */
+    private val tasaEnVivoVigenciaMs = 5 * 60 * 1000L
+
+    /**
+     * La tasa para operar, consultada en vivo.
+     *
+     * Si hay una tasa pedida a mano, vale esa: la escribio el dueno a proposito. Si la ultima
+     * consulta tiene menos de 5 minutos, se usa esa para no golpear la fuente en cada pantalla.
+     * Si no, se consulta ahora. Si la consulta falla NO se usa la vieja por su cuenta: se avisa,
+     * se deja la tasa en cero y el cajero la escribe a mano.
+     */
+    private suspend fun tasaEnVivo(): Double? {
+        val manual = prefs.lastBcvRateManual
+        val guardada = prefs.lastBcvRate.toDouble()
+        if (manual && guardada > 1.0) return guardada
+        val ahora = System.currentTimeMillis()
+        if (guardada > 1.0 && ahora - prefs.lastBcvRateAt <= tasaEnVivoVigenciaMs) return guardada
+
+        val fresca = repository.fetchLatestBcvRateOrNull()
+        if (fresca != null && fresca > 1.0) {
+            prefs.lastBcvRate = fresca.toFloat()
+            prefs.lastBcvRateAt = ahora
+            prefs.lastBcvRateManual = false
+            prefs.lastBcvRateFromNetwork = true
+            _bcvRate.value = fresca
+            _avisoTasaBcv.value = null
+            return fresca
         }
+        // No se pudo consultar: no se sigue con la vieja como si fuera de hoy.
+        prefs.lastBcvRateManual = false
+        _bcvRate.value = 0.0
+        _avisoTasaBcv.value =
+            "No se pudo consultar la tasa del BCV. Escribila a mano para cobrar en bolívares."
+        return null
+    }
+
+    /** Consulta la tasa ahora (boton de la tasa y al abrir la pantalla de cobro). */
+    fun refrescarTasaEnVivo() {
+        viewModelScope.launch { tasaEnVivo() }
+    }
+
+    fun refreshRate() {
+        viewModelScope.launch { tasaEnVivo() }
     }
 
     fun setBcvRate(rate: Double) {
         if (rate > 0) {
             _bcvRate.value = rate
             prefs.lastBcvRate = rate.toFloat()
+            prefs.lastBcvRateAt = System.currentTimeMillis()
+            prefs.lastBcvRateManual = true
+            _avisoTasaBcv.value = null
             cloudSyncRepository.enqueueCompanyProfile()
             viewModelScope.launch {
                 if (!prefs.supabaseOnly) firestoreSyncRepository.syncCompanySettingsOnly()
@@ -4243,9 +4261,22 @@ class PosViewModel(
         if (_bcvRate.value <= 0.001) {
             saleInFlight.set(false)
             onError?.invoke(
-                "No hay tasa del BCV: no se puede cobrar sin tasa. Actualizala desde el boton de la tasa " +
-                    "o cargala a mano, y volve a intentar."
+                "No hay tasa del BCV: no se puede cobrar sin tasa. Consultala con el boton de la tasa " +
+                    "o escribila a mano, y volve a intentar."
             )
+            return false
+        }
+        // Una venta no usa una tasa de hace horas: si vencio y no la escribio el dueno, se consulta
+        // ahora. Si la consulta falla, la tasa queda en cero y el cobro se corta en el chequeo de arriba.
+        if (!prefs.lastBcvRateManual &&
+            System.currentTimeMillis() - prefs.lastBcvRateAt > tasaEnVivoVigenciaMs
+        ) {
+            saleInFlight.set(false)
+            onError?.invoke(
+                "La tasa del BCV que hay en pantalla está vencida. Estamos consultando la actual: " +
+                    "tocá Cobrar otra vez en un segundo."
+            )
+            refrescarTasaEnVivo()
             return false
         }
         val rate = _bcvRate.value

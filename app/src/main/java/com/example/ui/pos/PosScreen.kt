@@ -940,6 +940,8 @@ fun PosScreen(
 
                         Button(
                             onClick = {
+                                // La tasa se consulta al momento de cobrar, no se usa la de la mañana.
+                                viewModel.refrescarTasaEnVivo()
                                 if (!viewModel.canProcessMoreInvoicesToday()) {
                                     showLimitInvoiceDialog = true
                                 } else {

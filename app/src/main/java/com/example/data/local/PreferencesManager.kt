@@ -187,6 +187,19 @@ class PreferencesManager(
         get() = prefs.getBoolean("lastBcvRateFromNetwork", false)
         set(value) = prefs.edit().putBoolean("lastBcvRateFromNetwork", value).apply()
 
+    /** Cuando se obtuvo la tasa que hay guardada (ms). Sirve para saber si esta vencida. */
+    var lastBcvRateAt: Long
+        get() = prefs.getLong("lastBcvRateAt", 0L)
+        set(value) = prefs.edit().putLong("lastBcvRateAt", value).apply()
+
+    /**
+     * La tasa la escribio el dueno a mano. Una tasa pedida a mano vale hasta que se pueda
+     * consultar de nuevo: el dueno la puso a proposito.
+     */
+    var lastBcvRateManual: Boolean
+        get() = prefs.getBoolean("lastBcvRateManual", false)
+        set(value) = prefs.edit().putBoolean("lastBcvRateManual", value).apply()
+
     var appTheme: String
         get() = prefs.getString("appTheme", "DARK") ?: "DARK"
         set(value) = prefs.edit().putString("appTheme", value).apply()
