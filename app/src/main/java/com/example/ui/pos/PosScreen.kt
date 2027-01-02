@@ -502,10 +502,13 @@ fun PosScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            "Tasa BCV: Bs. ${String.format("%.2f", bcvRate)}",
+                            // Sin tasa no se muestra "Bs. 0,00" ni "1,00": se dice que no hay tasa.
+                            if (bcvRate > 0.0) "Tasa BCV: Bs. ${String.format("%.2f", bcvRate)}"
+                            else "Tasa BCV: sin tasa",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (bcvRate > 0.0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error
                         )
                         Icon(
                             Icons.Filled.Edit,
@@ -892,9 +895,11 @@ fun PosScreen(
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    "Tasa: Bs. ${String.format("%.2f", bcvRate)}",
+                                    if (bcvRate > 0.0) "Tasa: Bs. ${String.format("%.2f", bcvRate)}"
+                                    else "Tasa: sin tasa",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (bcvRate > 0.0) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.error
                                 )
                             }
 
@@ -923,10 +928,12 @@ fun PosScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    "• Bs. ${String.format("%.2f", totalBs)}",
+                                    if (bcvRate > 0.0) "• Bs. ${String.format("%.2f", totalBs)}"
+                                    else "• sin tasa",
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (bcvRate > 0.0) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.error
                                 )
                             }
                         }

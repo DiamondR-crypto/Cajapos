@@ -217,7 +217,9 @@ class CatalogoRepository(
                     put("tasa", CatalogoLogic.round2(tasaBcv))
                     // La fecha que se publica es la de VALOR de la tasa del BCV, no la de hoy: el
                     // BCV publica la del dia habil siguiente y la tienda mostraba la fecha de sync.
-                    put("tasa_fecha", prefs.lastBcvRateDate.trim().ifBlank { currentIsoDate() })
+                    // Si no sabemos la fecha de valor, no se publica ninguna: inventar la de hoy
+                    // seria fechar la tasa con un dato que no tenemos. Queda la ultima publicada.
+                    prefs.lastBcvRateDate.trim().takeIf { it.isNotBlank() }?.let { put("tasa_fecha", it) }
                     put("tasa_fuente", "cajapos-android")
                 }
             }

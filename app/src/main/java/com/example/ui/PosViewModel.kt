@@ -3616,7 +3616,9 @@ class PosViewModel(
         onSuccess: () -> Unit = {}
     ) {
         viewModelScope.launch {
-            val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+            // Sin tasa no se inventa 1,0: el gasto queda en dolares y el equivalente en bolivares
+            // en cero, en vez de decir que un dolar vale un bolivar.
+            val rate = _bcvRate.value
             val amountBs = amountUsd * rate
             val registeredUser = _currentUser.value?.username ?: "Administrador"
 
@@ -3659,7 +3661,8 @@ class PosViewModel(
             val safePct = commissionPercentage.coerceIn(0.0, 100.0)
             val commissionAmountUsd = safeGross * (safePct / 100.0)
             val netReceivedUsd = maxOf(0.0, safeGross - commissionAmountUsd)
-            val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+            // Sin tasa no se inventa 1,0 (ver addExpense): queda el monto en dolares.
+            val rate = _bcvRate.value
             val registeredUser = _currentUser.value?.username ?: "Administrador"
 
             val settlement = CasheaSettlement(
@@ -4235,7 +4238,17 @@ class PosViewModel(
         val ivaUsd = baseTaxableUsd * 0.16
         val productsTotalUsd = baseTaxableUsd + baseExemptUsd + ivaUsd
 
-        val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+        // Sin tasa del BCV no se cobra: antes se usaba 1,0 y una venta de 100 USD se habria
+        // cobrado en 100 Bs. Se avisa y se deja el carrito como esta.
+        if (_bcvRate.value <= 0.001) {
+            saleInFlight.set(false)
+            onError?.invoke(
+                "No hay tasa del BCV: no se puede cobrar sin tasa. Actualizala desde el boton de la tasa " +
+                    "o cargala a mano, y volve a intentar."
+            )
+            return false
+        }
+        val rate = _bcvRate.value
 
         // IGTF 3% applies exclusively to payments made in foreign currency (divisas en efectivo)
         val igtfUsd = if (paymentCashUsd > 0.001) paymentCashUsd * 0.03 else 0.0
@@ -4766,7 +4779,9 @@ class PosViewModel(
                 sale = sale,
                 items = items,
                 medios = com.example.fiscal.MediosPagoHka.desde(prefs.fiscalMediosPago),
-                igtfBs = sale.igtfUsd * (if (sale.rateBcv > 0.001) sale.rateBcv else 1.0)
+                // Si la venta guardada no tiene tasa, el IGTF en bolivares queda en cero: no se
+                // inventa 1,0 para completar el numero.
+                igtfBs = sale.igtfUsd * sale.rateBcv
             )
             val emisor = com.example.fiscal.EmisorFiscal(
                 com.example.fiscal.TransporteUsbFiscal(
@@ -5750,7 +5765,15 @@ class PosViewModel(
             onLimitReached?.invoke(movementLimitMessage())
             return false
         }
-        val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+        // Sin tasa del BCV no se emite: antes se usaba 1,0 y el total en bolivares salia 1 a 1.
+        if (_bcvRate.value <= 0.001) {
+            onLimitReached?.invoke(
+                "No hay tasa del BCV: no se puede emitir sin tasa. Actualizala desde el boton de la tasa " +
+                    "o cargala a mano, y volve a intentar."
+            )
+            return false
+        }
+        val rate = _bcvRate.value
         val totalUsd = currentCart.sumOf { it.effectivePrice * it.quantity }
         val totalBs = totalUsd * rate
         val currencyNormalized = if (displayCurrency.equals("BS", ignoreCase = true)) "BS" else "USD"
@@ -5819,7 +5842,15 @@ class PosViewModel(
             return false
         }
         val currentCart = _cart.value
-        val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+        // Sin tasa del BCV no se emite: antes se usaba 1,0 y el total en bolivares salia 1 a 1.
+        if (_bcvRate.value <= 0.001) {
+            onLimitReached?.invoke(
+                "No hay tasa del BCV: no se puede emitir sin tasa. Actualizala desde el boton de la tasa " +
+                    "o cargala a mano, y volve a intentar."
+            )
+            return false
+        }
+        val rate = _bcvRate.value
         val totalUsd = currentCart.sumOf { it.effectivePrice * it.quantity }
         val totalBs = totalUsd * rate
         val currencyNormalized = if (displayCurrency.equals("BS", ignoreCase = true)) "BS" else "USD"
@@ -6017,7 +6048,8 @@ class PosViewModel(
         val ivaUsd = baseTaxableUsd * 0.16
         val totalUsd = baseTaxableUsd + baseExemptUsd + ivaUsd
 
-        val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+        // Presupuesto: si no hay tasa, el equivalente en bolivares queda en cero (no 1 a 1).
+        val rate = _bcvRate.value
         val totalBs = totalUsd * rate
 
         val now = System.currentTimeMillis()
@@ -6887,7 +6919,8 @@ class PosViewModel(
                 val now = System.currentTimeMillis()
                 val safeValidityDays = action.validityDays.coerceIn(1, 365)
                 val validUntil = now + safeValidityDays.toLong() * 24L * 60L * 60L * 1000L
-                val rate = if (_bcvRate.value > 0.001) _bcvRate.value else 1.0
+                // Presupuesto del asistente: sin tasa, el equivalente en bolivares queda en cero.
+                val rate = _bcvRate.value
                 val quoteNumber = repository.getNextQuoteNumber()
 
                 val quote = Quote(

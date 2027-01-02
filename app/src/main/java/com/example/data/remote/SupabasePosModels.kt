@@ -19,7 +19,8 @@ data class SupaCompanyProfile(
     val storeRif: String = "",
     val storePhone: String = "",
     val storeAddress: String = "",
-    val bcvRate: Double = 1.0,
+    /** Tasa BCV publicada. null = no se toca la que ya esta en la nube. */
+    val bcvRate: Double? = null,
     val minProfitMarginEnabled: Boolean = false,
     val minProfitMarginPercent: Double = 0.0,
     val cashRegisterCommissionEnabled: Boolean = false,

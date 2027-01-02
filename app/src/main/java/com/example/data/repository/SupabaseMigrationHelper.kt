@@ -213,7 +213,7 @@ object SupabaseMigrationHelper {
                 storeRif = prefs.storeRif,
                 storePhone = prefs.storePhone,
                 storeAddress = prefs.storeAddress,
-                bcvRate = maxOf(1.0, prefs.lastBcvRate.toDouble()),
+                bcvRate = prefs.lastBcvRate.toDouble().takeIf { it > 1.0 },
                 minProfitMarginEnabled = prefs.isMinProfitMarginEnabled,
                 minProfitMarginPercent = prefs.minProfitMarginPercent.toDouble(),
                 cashRegisterCommissionEnabled = prefs.isCashRegisterCommissionEnabled,
@@ -474,7 +474,7 @@ object SupabaseMigrationHelper {
             prefs.companyGoogleAccount = normalizedEmail
             prefs.isCompanyRegistered = true
         }
-        if (pkg.bcvRate > 1.0) {
+        if ((pkg.bcvRate ?: 0.0) > 1.0) {
             prefs.lastBcvRate = pkg.bcvRate.toFloat()
         }
 

@@ -39,7 +39,8 @@ data class FsCompanyProfile(
     val storeRif: String = "",
     val storePhone: String = "",
     val storeAddress: String = "",
-    val bcvRate: Double = 1.0,
+    /** 0 = sin tasa conocida. Nunca 1,0: un dolar a un bolivar arruina todos los precios. */
+    val bcvRate: Double = 0.0,
     val minProfitMarginEnabled: Boolean = false,
     val minProfitMarginPercent: Double = 30.0,
     val cashRegisterCommissionEnabled: Boolean = false,
@@ -54,7 +55,7 @@ data class FsCompanyProfile(
         "storeRif" to storeRif.take(40),
         "storePhone" to storePhone.take(40),
         "storeAddress" to storeAddress.take(300),
-        "bcvRate" to maxOf(1.0, bcvRate),
+        "bcvRate" to maxOf(0.0, bcvRate),
         "minProfitMarginEnabled" to minProfitMarginEnabled,
         "minProfitMarginPercent" to maxOf(0.0, minProfitMarginPercent),
         "cashRegisterCommissionEnabled" to cashRegisterCommissionEnabled,
@@ -63,19 +64,24 @@ data class FsCompanyProfile(
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
-    fun toUpdateMap(): Map<String, Any> = mapOf(
-        "googleEmail" to googleEmail.take(200),
-        "storeName" to storeName.take(120),
-        "storeRif" to storeRif.take(40),
-        "storePhone" to storePhone.take(40),
-        "storeAddress" to storeAddress.take(300),
-        "bcvRate" to maxOf(1.0, bcvRate),
-        "minProfitMarginEnabled" to minProfitMarginEnabled,
-        "minProfitMarginPercent" to maxOf(0.0, minProfitMarginPercent),
-        "cashRegisterCommissionEnabled" to cashRegisterCommissionEnabled,
-        "commissionEnabledRegisters" to commissionEnabledRegisters.take(200),
-        "updatedAt" to FieldValue.serverTimestamp()
-    )
+    fun toUpdateMap(): Map<String, Any> {
+        val mapa = mutableMapOf<String, Any>(
+            "googleEmail" to googleEmail.take(200),
+            "storeName" to storeName.take(120),
+            "storeRif" to storeRif.take(40),
+            "storePhone" to storePhone.take(40),
+            "storeAddress" to storeAddress.take(300),
+            "minProfitMarginEnabled" to minProfitMarginEnabled,
+            "minProfitMarginPercent" to maxOf(0.0, minProfitMarginPercent),
+            "cashRegisterCommissionEnabled" to cashRegisterCommissionEnabled,
+            "commissionEnabledRegisters" to commissionEnabledRegisters.take(200),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        // La tasa solo se publica cuando se conoce: si este equipo todavia no la tiene, no se pisa
+        // la que ya publico otro. Antes se mandaba maxOf(1.0, ...) y la nube quedaba en 1.
+        if (bcvRate > 1.0) mapa["bcvRate"] = bcvRate
+        return mapa
+    }
 }
 
 @Keep
@@ -214,7 +220,7 @@ data class FsSale(
         "customerName" to customerName.take(160),
         "customerDocument" to customerDocument.take(60),
         "timestampMs" to maxOf(0L, timestampMs),
-        "rateBcv" to maxOf(1.0, rateBcv),
+        "rateBcv" to maxOf(0.0, rateBcv),
         "totalUsd" to maxOf(0.0, totalUsd),
         "totalBs" to maxOf(0.0, totalBs),
         "paymentCashUsd" to maxOf(0.0, paymentCashUsd),
@@ -455,7 +461,7 @@ data class FsQuote(
         "timestampMs" to maxOf(0L, timestampMs),
         "validityDays" to validityDays.coerceIn(1, 3650),
         "validUntil" to maxOf(0L, validUntil),
-        "rateBcv" to maxOf(1.0, rateBcv),
+        "rateBcv" to maxOf(0.0, rateBcv),
         "baseTaxableUsd" to maxOf(0.0, baseTaxableUsd),
         "baseExemptUsd" to maxOf(0.0, baseExemptUsd),
         "ivaUsd" to maxOf(0.0, ivaUsd),
@@ -532,7 +538,7 @@ data class FsDeliveryNote(
         "timestampMs" to maxOf(0L, timestampMs),
         "totalEstimatedUsd" to maxOf(0.0, totalEstimatedUsd),
         "totalEstimatedBs" to maxOf(0.0, totalEstimatedBs),
-        "rateBcv" to maxOf(1.0, rateBcv),
+        "rateBcv" to maxOf(0.0, rateBcv),
         "status" to normalizedStatus(),
         "cashierName" to cashierName.take(80),
         "cashRegisterNumber" to cashRegisterNumber.take(40),
@@ -590,7 +596,7 @@ data class FsExpense(
         "invoiceNumber" to invoiceNumber.take(80),
         "amountUsd" to maxOf(0.0, amountUsd),
         "amountBs" to maxOf(0.0, amountBs),
-        "bcvRateUsed" to maxOf(1.0, bcvRateUsed),
+        "bcvRateUsed" to maxOf(0.0, bcvRateUsed),
         "paymentMethod" to paymentMethod.take(60),
         "description" to description.take(400),
         "timestampMs" to maxOf(0L, timestampMs),

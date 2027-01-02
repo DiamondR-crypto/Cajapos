@@ -77,6 +77,15 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         prettyPrint = false
     }
 
+    /** Igual que [json], pero omite los campos nulos: asi un perfil sin tasa no publica ninguna. */
+    private val jsonSinNulos = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = true
+        prettyPrint = false
+        explicitNulls = false
+    }
+
     fun isConfigured(): Boolean {
         return try {
             val url = BuildConfig.SUPABASE_URL.trim()
@@ -759,7 +768,9 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             storeRif = prefs.storeRif,
             storePhone = prefs.storePhone,
             storeAddress = prefs.storeAddress,
-            bcvRate = maxOf(1.0, prefs.lastBcvRate.toDouble()),
+            // Solo se publica la tasa cuando se conoce. Si no, el campo se omite y la nube conserva
+            // la ultima publicada, en vez de quedar en 1,0 (un dolar a un bolivar).
+            bcvRate = prefs.lastBcvRate.toDouble().takeIf { it > 1.0 },
             minProfitMarginEnabled = prefs.isMinProfitMarginEnabled,
             minProfitMarginPercent = prefs.minProfitMarginPercent.toDouble(),
             cashRegisterCommissionEnabled = prefs.isCashRegisterCommissionEnabled,
@@ -769,7 +780,7 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
             fiscalNextNumber = prefs.fiscalNextNumber
         )
         scope.launch {
-            outboxHelper.enqueueUpsert("pos_company_profiles", ownerEmail, json.encodeToString(dto))
+            outboxHelper.enqueueUpsert("pos_company_profiles", ownerEmail, jsonSinNulos.encodeToString(dto))
             flushPendingWrites(ignoreBackoff = true)
         }
     }
