@@ -23,9 +23,12 @@ import com.example.ui.FondoDeApp
 import com.example.ui.PosViewModel
 import com.example.ui.invoices.InvoicesScreen
 import com.example.ui.theme.MyApplicationTheme
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +53,12 @@ class CapturasFacturasTest {
 
     private lateinit var contexto: Context
     private lateinit var viewModel: PosViewModel
+    private var calentador: Job? = null
+
+    @After
+    fun apagar() {
+        calentador?.cancel()
+    }
 
     @Before
     fun preparar() {
@@ -125,12 +134,26 @@ class CapturasFacturasTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
 
-        // La pantalla lee el estado del ViewModel, que arranca vacio y se llena cuando Room emite.
-        // Sin esta espera la captura puede salir con la lista vacia y no probaria nada.
-        runBlocking {
-            withTimeout(10_000) {
-                viewModel.allSalesIncludingVoided.first { it.size >= 3 }
-            }
+        // Deja el estado del ViewModel caliente: la pantalla lee un StateFlow que arranca vacio y
+        // solo se llena cuando alguien lo observa y Room emite en el hilo principal.
+        calentador = CoroutineScope(Dispatchers.Default).launch {
+            viewModel.allSalesIncludingVoided.collect { }
+        }
+        esperarVentas()
+    }
+
+    /**
+     * Room emite en un hilo de fondo y el ViewModel publica en el hilo principal. Aca no se puede
+     * esperar con runBlocking: el test corre en el hilo principal y lo dejaria bloqueado, sin que
+     * la emision llegue nunca. Se bombea el looper hasta que las tres ventas esten en el estado.
+     */
+    private fun esperarVentas(cantidad: Int = 3) {
+        var intentos = 0
+        while (viewModel.allSalesIncludingVoided.value.size < cantidad) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+            intentos++
+            check(intentos < 400) { "La base de prueba no emitio las ventas" }
         }
     }
 
