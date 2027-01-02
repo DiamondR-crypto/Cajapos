@@ -345,10 +345,7 @@ fun InvoicesScreen(
                             onClick = { selectedTab = 0 },
                             modifier = Modifier.testTag("invoices_tab_sales"),
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.Receipt, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Text("Facturas ${filteredSales.size}", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
-                                }
+                                Text("Facturas ${filteredSales.size}", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
                             }
                         )
                         Tab(
@@ -356,30 +353,21 @@ fun InvoicesScreen(
                             onClick = { selectedTab = 1 },
                             modifier = Modifier.testTag("invoices_tab_notes"),
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.LocalShipping, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Text("Notas ${filteredDeliveryNotes.size}", fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
-                                }
+                                Text("Notas ${filteredDeliveryNotes.size}", fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
                             }
                         )
                         Tab(
                             selected = selectedTab == 2,
                             onClick = { selectedTab = 2 },
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.PauseCircle, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Text("Espera ${heldSales.size}", fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
-                                }
+                                Text("Espera ${heldSales.size}", fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
                             }
                         )
                         Tab(
                             selected = selectedTab == 3,
                             onClick = { selectedTab = 3 },
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.RequestQuote, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Text("Presup. ${filteredQuotes.size}", fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
-                                }
+                                Text("Presup. ${filteredQuotes.size}", fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal, fontSize = 11.sp)
                             }
                         )
                         Tab(
@@ -389,10 +377,7 @@ fun InvoicesScreen(
                                 showDebtsDialog = true
                             },
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(13.dp))
-                                    Text("Deudas ${pendingCustomerCredits.size}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFD97706))
-                                }
+                                Text("Deudas ${pendingCustomerCredits.size}", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFFD97706))
                             }
                         )
                         Tab(
@@ -400,14 +385,11 @@ fun InvoicesScreen(
                             onClick = { selectedTab = 4 },
                             modifier = Modifier.testTag("invoices_tab_imprenta"),
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Text(
+                                Text(
                                         "Imprenta $pendientesCount/$fallidasCount",
                                         fontWeight = if (selectedTab == 4) FontWeight.Bold else FontWeight.Normal,
-                                        fontSize = 12.sp
+                                        fontSize = 11.sp
                                     )
-                                }
                             }
                         )
                     }
