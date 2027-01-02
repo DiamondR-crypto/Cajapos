@@ -309,6 +309,30 @@ fun InvoicesScreen(
             )
             
 
+            // Filtro de imprenta a la vista: la fila de pestañas no entra completa en un teléfono,
+            // así que el filtro que pidió el usuario tiene que poder tocarse sin deslizar nada.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = if (selectedTab == 4) 0 else 4 },
+                    modifier = Modifier.testTag("filtro_imprenta_chip"),
+                    label = {
+                        Text(
+                            "Imprenta: $pendientesCount pendientes, $fallidasCount fallidas",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                )
+            }
+
             // Compact Date / Range Filter Bar
             DateRangeFilterBar(
                 state = dateFilter,
