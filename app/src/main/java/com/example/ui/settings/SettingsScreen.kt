@@ -1870,7 +1870,10 @@ colors = ButtonDefaults.outlinedButtonColors(
                             label = { Text("Números de medio (01,02,03,…)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("fiscal_medios_pago_campo"),
-                            colors = OutlinedTextFieldDefaults.colors(containerColor = MaterialTheme.campoFondo)
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.campoFondo,
+                                unfocusedContainerColor = MaterialTheme.campoFondo
+                            )
                         )
                         Text(
                             com.example.fiscal.MediosPagoHka.descripcion(medios),
