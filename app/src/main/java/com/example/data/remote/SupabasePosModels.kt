@@ -390,6 +390,24 @@ data class SupaDevice(
 )
 
 /**
+ * Un reporte de error o una sugerencia que manda el dueno desde Ajustes.
+ *
+ * Va a `pos_reportes`, con la version, el equipo y el usuario para que sirva de algo al leerlo.
+ */
+@Serializable
+data class SupaReporte(
+    val id: String,
+    val ownerEmail: String,
+    val tipo: String,
+    val mensaje: String,
+    val appVersion: String = "",
+    val deviceId: String = "",
+    val deviceModel: String = "",
+    val usuario: String = "",
+    val capturaPath: String? = null
+)
+
+/**
  * Fila de `chat_devices`, la tabla que lee NOMA Chat. La escribe la app del POS cuando se registra
  * el equipo, asi el equipo aparece en el chat sin tener que registrarlo dos veces.
  */

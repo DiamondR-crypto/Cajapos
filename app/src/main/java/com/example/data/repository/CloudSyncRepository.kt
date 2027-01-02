@@ -36,6 +36,7 @@ import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import kotlinx.coroutines.*
@@ -1162,6 +1163,55 @@ class CloudSyncRepository(private val localRepository: AppRepository) {
         }
         // El mismo equipo, en la tabla que lee NOMA Chat.
         registerChatDevice()
+    }
+
+    /**
+     * Manda un reporte de error o una sugerencia: la fila a `pos_reportes` por la cola (se reintenta
+     * si no hay red) y la captura, si hay, al bucket privado `reportes`.
+     */
+    fun enviarReporte(tipo: String, mensaje: String, usuario: String, captura: android.graphics.Bitmap?) {
+        val (ownerEmail, _) = resolvedOwnerIdentity() ?: return
+        val prefs = localRepository.prefs
+        val modelo = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
+        scope.launch {
+            val ruta = captura?.let { subirCapturaReporte(it) }
+            val dto = SupaReporte(
+                id = java.util.UUID.randomUUID().toString(),
+                ownerEmail = ownerEmail.lowercase(),
+                tipo = if (tipo == "sugerencia") "sugerencia" else "error",
+                mensaje = mensaje.trim().take(4000),
+                appVersion = BuildConfig.VERSION_NAME,
+                deviceId = prefs.deviceUniqueId,
+                deviceModel = modelo.take(80),
+                usuario = usuario.trim().take(60),
+                capturaPath = ruta
+            )
+            outboxHelper.enqueueUpsert("pos_reportes", dto.id, json.encodeToString(dto))
+            flushPendingWrites(ignoreBackoff = true)
+        }
+    }
+
+    /** Sube la captura al bucket privado `reportes`, en la carpeta del dueno. Devuelve la ruta. */
+    private suspend fun subirCapturaReporte(captura: android.graphics.Bitmap): String? = withContext(Dispatchers.IO) {
+        val client = supabase ?: return@withContext null
+        val (ownerEmail, _) = resolvedOwnerIdentity() ?: return@withContext null
+        if (!hasActiveSupabaseSession()) return@withContext null
+        val bytes = try {
+            java.io.ByteArrayOutputStream().use { salida ->
+                captura.compress(android.graphics.Bitmap.CompressFormat.PNG, 80, salida)
+                salida.toByteArray()
+            }
+        } catch (t: Throwable) {
+            null
+        } ?: return@withContext null
+        val ruta = "${ownerEmail.lowercase()}/${java.util.UUID.randomUUID()}.png"
+        try {
+            client.storage.from("reportes").upload(ruta, bytes)
+            ruta
+        } catch (t: Throwable) {
+            Log.w(TAG, "No se pudo subir la captura del reporte: ${t.message}")
+            null
+        }
     }
 
     /**

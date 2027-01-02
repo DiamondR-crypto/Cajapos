@@ -145,6 +145,21 @@ class PosViewModel(
     private val _preguntarUsuarioDelDispositivo = MutableStateFlow(prefs.deviceUser.isBlank())
     val preguntarUsuarioDelDispositivo = _preguntarUsuarioDelDispositivo.asStateFlow()
 
+    /**
+     * Manda un reporte de error o una sugerencia desde Ajustes, con la captura de la pantalla si
+     * la pidio. Va por la cola de escrituras: si no hay red, se reintenta y no se pierde.
+     */
+    fun enviarReporte(tipo: String, mensaje: String, conCaptura: android.graphics.Bitmap?) {
+        val limpio = mensaje.trim()
+        if (limpio.isBlank()) return
+        cloudSyncRepository.enviarReporte(
+            tipo = tipo,
+            mensaje = limpio,
+            usuario = _currentUser.value?.username ?: "Administrador",
+            captura = conCaptura
+        )
+    }
+
     /** Guarda quien usa el equipo y lo registra en la nube, incluida la tabla que lee NOMA Chat. */
     fun guardarUsuarioDelDispositivo(nombre: String) {
         val limpio = nombre.trim().take(60)

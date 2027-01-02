@@ -3627,6 +3627,9 @@ colors = ButtonDefaults.outlinedButtonColors(
             }
         }
 
+        // --- REPORTAR UN ERROR O UNA SUGERENCIA ---
+        com.example.ui.components.ReporteErrorCard(viewModel = viewModel)
+
         // --- INTERFAZ LIGERA ---
         com.example.ui.update.InterfazLigeraCard(viewModel = viewModel)
 
