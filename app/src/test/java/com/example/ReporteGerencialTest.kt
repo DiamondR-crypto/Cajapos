@@ -21,7 +21,7 @@ class ReporteGerencialTest {
     private val filtro = DateFilterUtils.allTime()
 
     private fun venta(
-        id: Long,
+        id: Int,
         totalUsd: Double,
         igtf: Double = 0.0,
         cashea: Double = 0.0,
@@ -46,8 +46,8 @@ class ReporteGerencialTest {
     @Test
     fun `los numeros del periodo salen como se esperan`() {
         val productos = listOf(
-            Product(id = 1, code = "A", name = "Harina Pan", priceUsd = 2.0, costPriceUsd = 1.0, stock = 10.0),
-            Product(id = 2, code = "B", name = "Aceite", priceUsd = 5.0, costPriceUsd = 3.0, stock = 4.0)
+            Product(id = 1, code = "A", name = "Harina Pan", priceUsd = 2.0, costPriceUsd = 1.0, stock = 10.0, category = "Víveres"),
+            Product(id = 2, code = "B", name = "Aceite", priceUsd = 5.0, costPriceUsd = 3.0, stock = 4.0, category = "Víveres")
         )
         val ventas = listOf(
             venta(1, totalUsd = 100.0, igtf = 3.0, efectivo = 100.0, cliente = "María", documento = "V-1"),
