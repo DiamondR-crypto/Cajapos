@@ -154,7 +154,9 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                     prefs.isCompanyRegistered = true
                 }
                 prefs.imprentaFallbackEmail = p.imprentaFallbackEmail.trim()
-                if (p.bcvRate > 1.0) prefs.lastBcvRate = p.bcvRate.toFloat()
+                // La tasa puede venir sin valor: no se pisa la local con un 1,0 ni con un nulo.
+                val tasaRemota = p.bcvRate ?: 0.0
+                if (tasaRemota > 1.0) prefs.lastBcvRate = tasaRemota.toFloat()
                 prefs.isMinProfitMarginEnabled = p.minProfitMarginEnabled
                 if (p.minProfitMarginPercent > 0.0) prefs.minProfitMarginPercent = p.minProfitMarginPercent.toFloat()
                 prefs.isCashRegisterCommissionEnabled = p.cashRegisterCommissionEnabled
@@ -731,7 +733,8 @@ class SupabaseRealtimeHelper(private val localRepository: AppRepository) {
                 "pos_company_profiles" -> if (action is PostgresAction.Insert || action is PostgresAction.Update) {
                     val p = if (action is PostgresAction.Insert) action.decodeRecord<SupaCompanyProfile>() else (action as PostgresAction.Update).decodeRecord<SupaCompanyProfile>()
                     if (p.ownerEmail.equals(ownerEmail, true)) {
-                        if (p.bcvRate > 1.0) localRepository.prefs.lastBcvRate = p.bcvRate.toFloat()
+                        val tasaRemota = p.bcvRate ?: 0.0
+                        if (tasaRemota > 1.0) localRepository.prefs.lastBcvRate = tasaRemota.toFloat()
                         localRepository.prefs.isMinProfitMarginEnabled = p.minProfitMarginEnabled
                         if (p.minProfitMarginPercent > 0.0) localRepository.prefs.minProfitMarginPercent = p.minProfitMarginPercent.toFloat()
                         localRepository.prefs.isCashRegisterCommissionEnabled = p.cashRegisterCommissionEnabled
